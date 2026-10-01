@@ -102,7 +102,9 @@ pub fn retry_cleanup_for_session(session: &Session) -> Result<ForgetCleanupView,
         reason_code: soul_policy::ReasonCode::Routine.as_str().to_owned(),
         explanation: STORE_UNAVAILABLE_NOTICE.to_owned(),
     })?;
-    let mut store = shared.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let mut store = shared
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     Ok(ForgetCleanupView {
         cleanup: soul_memory::retry_forget_cleanup(&mut *store),
     })

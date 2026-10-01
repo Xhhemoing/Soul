@@ -139,7 +139,10 @@ mod outcome_tests {
             checkpointed_frames: 0,
         };
         assert!(complete.confirms_truncate());
-        assert_eq!(ForgetCleanup::from_checkpoint(complete), ForgetCleanup::Complete);
+        assert_eq!(
+            ForgetCleanup::from_checkpoint(complete),
+            ForgetCleanup::Complete
+        );
         for (busy, log_frames, checkpointed_frames) in [
             (1, 5, 3),
             (1, 5, 5),

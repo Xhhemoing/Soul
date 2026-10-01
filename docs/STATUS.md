@@ -36,7 +36,7 @@
 
 ## 未闭环与后续顺序
 
-1. **遗忘预览的影响面变化仍是 P0。** 当前 Session 校验预览编号／对象后执行，matched_preview 在返回回执时比较；本轮没有把影响面比较移动到销毁前，不能宣称阻止了预览后内容变化导致的超范围销毁。需在同一存储锁保护下重新比较再执行，并增加真实事务回归。
+1. ~~**遗忘预览的影响面变化仍是 P0。**~~ **已在本分支闭环（2026-09-30）。** `Session::forget_memory` 现在在拿到存储锁后、销毁前重算影响面（`memory_commands::preview_forget`），与持有预览的 `impact` 比较：不匹配则写 `hitl.deny`／`PLAN_HASH_MISMATCH` 审计（持锁直写 `append_or_store_error`，避开 `append_audit` 的二次锁）、返回新拒绝 `FORGET_IMPACT_CHANGED_NOTICE`、并消费掉持有预览（陈旧预览不可重放）。锁跨「重算＋比较＋销毁」，进程内写入无法落在两者之间（单连接 SQLite，锁内 BEGIN IMMEDIATE 串行）。真实事务回归：`forget_reruns_the_impact_under_the_lock_and_refuses_a_stale_preview`（预览→编辑→确认被拒→审计核对→同预览重放仍被拒→重新预览→成功）。soulcore 全套 228 通过（含全部既有 forget 拒绝/重放/审计断言），唯一失败仍是 `install_smoke_script` 5 例（环境缺 pwsh，与改动无关）。
 2. **独立撤权仍是 P0。** Session 长任务的准备／锁外执行／提交、撤权优先路径、取消与来源变化后的提交拒绝尚未实现。新清理命令仍受现有锁模型约束。
 3. 补真实 Rust／SQLCipher、现有回归、React／Vitest、完整构建与原生 IPC 测试，再做独立评审。源码已接线不等于产品已验收。
 4. 继续按原许可处理 G-L/G-W/G-M 与主干集成。G-L 暂缓，NSIS 安装／卸载和 G-M 跳过；没有据此勾选或免除任何关闭条件。

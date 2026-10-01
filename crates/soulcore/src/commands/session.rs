@@ -137,6 +137,10 @@ pub const NO_ANSWERS_NOTICE: &str = "这份问卷一道题都没有答，所以�
 pub const FORGET_NOT_PREVIEWED_NOTICE: &str = "这次遗忘对不上你刚才看过的那份影响面预览。\
     什么都没有销毁：先看一遍这条记忆现在的预览，再决定。";
 
+/// What a forget is told when the world moved under the preview it echoed.
+pub const FORGET_IMPACT_CHANGED_NOTICE: &str = "这条记忆在你看过预览之后又有了变化，\
+    刚才那份影响面已经不是现在的样子。什么都没有销毁：请重新看一遍预览，再决定。";
+
 /// What collection is, stated once, on the page that offers it.
 ///
 /// PRODUCT_LOCK's sentence for this slice — 仅前台应用使用时长，窗口标题不采 —
@@ -1270,12 +1274,24 @@ impl Session {
     /// about forgets that ran and nothing at all about the ones that were
     /// turned away.
     ///
-    /// The preview is matched before it is taken, and a refusal leaves it
-    /// where it was. A mismatched confirmation destroyed nothing, so the
-    /// preview the Memory screen is still showing is still the one a correct
-    /// confirmation may spend — taking it would have meant a stale echo, or a
-    /// second window, silently cost the user the screen in front of them and
-    /// made the button they had already read do nothing.
+    /// The echo is matched before anything opens the store, and that
+    /// refusal leaves the held preview where it was: a mismatched
+    /// confirmation destroyed nothing, so the preview the Memory screen is
+    /// still showing is still the one a correct confirmation may spend —
+    /// taking it would have meant a stale echo, or a second window,
+    /// silently cost the user the screen in front of them and made the
+    /// button they had already read do nothing.
+    ///
+    /// The impact is then recomputed under the same lock that will run the
+    /// destruction, and compared against what the preview quoted. Between
+    /// the preview on the screen and the confirm that follows, the memory
+    /// may have changed — an edit reseals a different blob, another entry
+    /// is retained — and what the user read is no longer what would be
+    /// destroyed. That forget is refused and the held preview is spent:
+    /// handing it back would let the next confirmation run against an
+    /// impact nobody was shown. The lock spans both the recomputation and
+    /// the destruction, so no write can land in between: what the user read
+    /// is what is destroyed, or nothing is.
     pub fn forget_memory(
         &mut self,
         confirmation: &ForgetConfirmation,
@@ -1293,6 +1309,21 @@ impl Session {
             .take()
             .expect("the confirmation matched the held preview");
         let mut store = hold(&store);
+
+        let current = memory_commands::preview_forget(&store, held.memory_id)?;
+        if current != held.impact {
+            // The lock is already held, so [`Session::append_audit`] — which
+            // locks the store again — would deadlock; write the denial
+            // through the guard instead, exactly as [`Session::refuse_forget`
+            // ] would have.
+            let entry = AuditContent::denied(AuditAction::HitlDeny, ReasonCode::PlanHashMismatch);
+            append_or_store_error(&mut *store, entry, at)?;
+            return Err(SessionRefusal {
+                reason_code: ReasonCode::PlanHashMismatch.as_str().to_owned(),
+                explanation: FORGET_IMPACT_CHANGED_NOTICE.to_owned(),
+            });
+        }
+
         let receipt = memory_commands::forget(&mut store, held.memory_id, at)?;
         Ok(ForgetReceiptView::of(
             held.memory_id,
