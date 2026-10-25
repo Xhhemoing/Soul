@@ -10,6 +10,18 @@
 
 Soul 是灵魂级个人软件：根据你授权的社交媒体档案、电脑（后期含手机）操作和日常生活记录，在本机复刻一个电子版的你——含人格、记忆、心理倾向和人脉图——并以此帮你处理电脑/手机事务、起草回复、执行简单工作、分析生活中的人与事。Windows 本地部署优先；本机采集与浅层处理，云端仅在你显式开启后做深度分析。行为数据可在你授权下用于行为预测研究。
 
+## 当前定位（2026-10-25，D116–D122）
+
+Soul 以**本机数据存储**为根本，以**本地分析 + 经批准的 API 调用**完成处理；中期支持作者**自建服务中心（Soul Hub）连接多端**；后期在单独同意下**上传部分脱敏/聚合信息到云端**做综合分析与研究。
+
+| 阶段 | 形态 | 数据边界 |
+| --- | --- | --- |
+| 现在 | 单机桌面：Tauri UI + 本机核心 | 数据只在本机；出网仅经单次批准、脱敏的 API 调用 |
+| 中期 | Soul Hub：同一核心以服务运行，桌面/手机/网页作为客户端 | Hub 是唯一数据所有者；设备配对、TLS、按设备授权 |
+| 后期 | 研究上传 | 按用途单独同意、预览、可撤销清单；原始正文默认不上传 |
+
+产品骨架是数据主链：**接入 → 存储 → 处理 → 索引 → 选取 → 能力（回复、人物分析、记忆回顾、建议）**。QQ（本人账号、仅本机、只读）是正式接入来源（D117）。下文 v0.1 条目除被 D116–D122 明确修订的部分外继续有效；排期与架构见[项目重整计划](plans/2026-10-25-project-reset-plan.md)与 [ARCHITECTURE](ARCHITECTURE.md)。
+
 ## 作者原意（不得稀释）
 
 1. 根据社交媒体数据、电脑/手机操作，以及后期的学习情况和日常生活记录，复刻电子版的你。
@@ -72,7 +84,7 @@ Soul 是灵魂级个人软件：根据你授权的社交媒体档案、电脑（
 | 平台 | v0.1 仅 Windows 11 x64；Win10 22H2 尽力。后续核心部署 Linux / macOS / Windows，接入端含 macOS / Linux / Windows / Android；Android 排在 v0.3（D65）。这不把多端加入 v0.1 验收 |
 | 技术栈 | Tauri 2 + Rust 核心 + React/TypeScript UI；pnpm + Cargo + just |
 | 许可 | 私有期 All Rights Reserved |
-| v0.1 导入 | 仅两种：`soul-import-v1` JSONL；Telegram Desktop「Settings → Advanced → Export Telegram data」全量导出的 `result.json`（Machine-readable JSON；单聊 Export chat history 是另一形状，拒收）。无文件则问卷回退。OAuth 不在 v0.1。微信/QQ 不做非官方抓取 |
+| v0.1 导入 | 仅两种：`soul-import-v1` JSONL；Telegram Desktop「Settings → Advanced → Export Telegram data」全量导出的 `result.json`（Machine-readable JSON；单聊 Export chat history 是另一形状，拒收）。无文件则问卷回退。OAuth 不在 v0.1。微信不做非官方抓取；QQ 按 D117 仅允许本人账号、仅本机、只读读取，经 `soul-import-v1` JSONL 入库 |
 | 出站消息 | v0.1 只起草，不发送 |
 | 心理模型 | 可替换特质轴（默认五条类大五方向轴，不是分数、不是量表）。推断带证据与弱/中/强档。用户纠正锁定且优先 |
 | 人脉图 | 节点=人，边=互动强度/关系类型/最近接触/证据。第三人数据默认不出本机 |

@@ -1,0 +1,32 @@
+---
+id: EXP-004
+title: 自动带上下文后回复是否更可用、更像本人
+stage: model
+status: planned
+dataset: DS-002, DS-005
+metrics: acceptable_rate, edit_ratio_median, severe_error_rate, task_seconds_median
+decision: 待定
+created: 2026-10-25
+---
+
+# EXP-004 回复质量随上下文配置变化
+
+## 问题
+
+阶段 3 的 S1 闭环用自动取材替代手工粘贴。需要比较：只有待回消息、加会话片段、再加人物摘要与相关记忆，回复的可接受率与编辑负担如何变化，决定默认带哪些材料。沿用 S1 的 C0/C1/C2 设计与[战略 §4.3/§4.4](../../../docs/plans/2026-10-23-long-term-strategy.md#44-指标口径) 的字段和分母。
+
+## 假设与预期
+
+- 加人物摘要与相关记忆（C2+）比只有会话片段（C1）可接受率高，严重错误率不升。
+- 真实使用 20 次是探索性观察，只用来定方向，不当作显著性结论。
+
+## 设计
+
+- 数据集：DS-002（合成，先验证流程与统计）→ DS-005（作者真实待回消息，需单独授权）。
+- 条件：C0 只有待回消息 / C1 + 会话片段 / C2 + 人物摘要 / C2+ + 相关记忆。
+- 指标：`acceptable_rate`、`edit_ratio_median`、`severe_error_rate`、`task_seconds_median`；未生成、未评与缺测单独计数。
+- 停止条件：连续两次生成失败即停并定位原因（沿用 R4 的失败停止规则）。
+
+## 结论
+
+未运行。
