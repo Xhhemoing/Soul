@@ -31,6 +31,7 @@ pub mod hitl;
 pub mod injection;
 pub mod net_guard;
 pub mod redactor;
+pub mod reply_intent;
 
 pub use audit::{AuditContent, AuditContentError, ReasonCode};
 pub use clinical::{assert_non_clinical, NonClinicalViolation};

@@ -45,6 +45,7 @@ import {
   type MemoryDraftPlan,
   type InsightDraftPlan,
   type AssistanceContextView,
+  type ReplyIntent,
 } from "../core";
 import { asRefusal, Refused } from "../refusal";
 import {
@@ -58,6 +59,8 @@ import { draftAssistanceSelection, draftInsightSelection, draftMaterialSelection
 import { DraftAssistance } from "./DraftAssistance";
 import { getRouteAddress, subscribeRouteAddress, useRouteAddress } from "../routeAddress";
 import { DraftScopedVoice } from "./DraftScopedVoice";
+import { DraftConversation } from "./DraftConversation";
+import { ReplyIntentFields, replyIntentProblem } from "./ReplyIntentFields";
 
 /** What the core said, in the shape the screen renders it. */
 type Outcome =
@@ -75,6 +78,7 @@ const DEGRADED: Record<string, string> = {
 };
 
 export function Draft(): React.JSX.Element {
+  const [inputMode, setInputMode] = useState<"paste" | "conversation">("paste");
   const address = useRouteAddress();
   const material = useSyncExternalStore(draftMaterialSelection.subscribe, draftMaterialSelection.generation);
   const lane = useSyncExternalStore(draftLane.subscribe, draftLane.snapshot);
@@ -92,13 +96,23 @@ export function Draft(): React.JSX.Element {
     }, () => { draftLane.finish(slot, true); });
   };
   return scoped ? <DraftScopedVoice onExit={() => setScope(null)} /> : <>
-    <section className="panel"><button type="button" disabled={hasMaterials || lane.busy || lane.uncertain} onClick={enter}>按联系人和场合本地起草</button>
+    <section className="panel"><label className="field" htmlFor="draft-input-mode">输入方式</label>
+      <select id="draft-input-mode" value={inputMode} onChange={(event) => {
+        if (address !== getRouteAddress()) return;
+        requestDraftDiscard();
+        setInputMode(event.target.value === "conversation" ? "conversation" : "paste");
+      }}><option value="paste">粘贴收到的消息</option><option value="conversation">选择已导入的一对一会话</option></select>
+    </section>
+    {inputMode === "conversation" ? <DraftConversation Confirmation={Confirm}
+      renderResult={(draft, attempt) => <Result key={attempt} draft={draft} />}
+    /> : <><section className="panel"><button type="button" disabled={hasMaterials || lane.busy || lane.uncertain} onClick={enter}>按联系人和场合本地起草</button>
       <p className="muted">这是普通本地模板的可选范围。使用手选记忆、Insight 或 Assistance 时，先结束材料选择再进入。</p></section>
-    <OrdinaryDraft />
+    <OrdinaryDraft /></>}
   </>;
 }
 
 function OrdinaryDraft(): React.JSX.Element {
+  const [intent, setIntent] = useState<ReplyIntent>({ kind: "answer_only", note: "" });
   const [input, setInput] = useState({ text: "", revision: 0 });
   const [requests] = useState(() => new DraftRequests());
   const lane = useSyncExternalStore(draftLane.subscribe, draftLane.snapshot);
@@ -252,11 +266,13 @@ function OrdinaryDraft(): React.JSX.Element {
    * again because there is no variable here that survives one.
    */
   const describe = (expected?: DraftQuote): void => {
+    if (replyIntentProblem(intent) !== null) return;
+    const capturedIntent = { ...intent, note: intent.note.trim() };
     const ticket = start(expected === undefined ? "prepare" : "original", expected);
     if (ticket === null) return;
     run(ticket, async () => {
       if ((selection !== null || assistance?.kind === "insight") && insight?.context_id !== null && insight?.context_id !== undefined) {
-        const material = await prepareDraftWithInsight(ticket.text, insight.context_id, insight.include_counts, expected !== undefined, insight.include_goal);
+        const material = await prepareDraftWithInsight(ticket.text, insight.context_id, insight.include_counts, expected !== undefined, insight.include_goal, capturedIntent);
         const next = requests.remember(ticket, material.prepared.plan);
         if (finish(ticket) && next !== null) {
           setQuote(next); setOutcome({ kind: "none" }); setInsightPlan(material);
@@ -266,8 +282,8 @@ function OrdinaryDraft(): React.JSX.Element {
         return;
       }
       const material = memory?.context.context_id === undefined || memory.context.context_id === null
-        ? null : await prepareDraftWithMemory(ticket.text, memory.context.context_id, memory.owner_ids, expected !== undefined);
-      const prepared = material === null ? await prepareDraft(ticket.text, expected !== undefined) : material.prepared.plan;
+        ? null : await prepareDraftWithMemory(ticket.text, memory.context.context_id, memory.owner_ids, expected !== undefined, capturedIntent);
+      const prepared = material === null ? await prepareDraft(ticket.text, expected !== undefined, capturedIntent) : material.prepared.plan;
       const next = requests.remember(ticket, prepared);
       if (finish(ticket) && next !== null) {
         setQuote(next);
@@ -326,11 +342,20 @@ function OrdinaryDraft(): React.JSX.Element {
 
   const memoryEdit = (): void => {
     if (address !== getRouteAddress()) return;
-    if (quote !== null || memory !== null || insight !== null || draftLane.isPreparing()) requestDraftDiscard();
+    const held = requests.hasQuote() || quote !== null || memory !== null || insight !== null || draftLane.isPreparing();
+    const revision = requests.invalidate();
+    if (held) requestDraftDiscard();
     setMemory(null); setMemoryPlan(null); setQuote(null); setOutcome({ kind: "none" });
     setInsight(null); setInsightPlan(null);
     setAssistance(null);
-    setInput((previous) => ({ ...previous, revision: requests.invalidate() }));
+    setInput((previous) => ({ ...previous, revision }));
+  };
+  const editIntent = (next: ReplyIntent): void => {
+    if (address !== getRouteAddress()) return;
+    pasteGeneration.current += 1;
+    setPasteRevision(pasteGeneration.current);
+    memoryEdit();
+    setIntent(next);
   };
   const unusableMemory = memory !== null && memory.context.context_id === null;
   const unusableInsight = selection !== null && (insight === null || insight.context_id === null);
@@ -339,6 +364,7 @@ function OrdinaryDraft(): React.JSX.Element {
 
   return (
     <>
+      <ReplyIntentFields value={intent} onChange={editIntent} />
       <section className="panel" aria-labelledby="paste-heading">
         <h2 id="paste-heading">你收到的消息</h2>
         <p className="muted">
@@ -369,7 +395,7 @@ function OrdinaryDraft(): React.JSX.Element {
           <button
             type="button"
             onClick={() => describe()}
-            disabled={input.text.trim() === "" || lane.busy || lane.uncertain || unusableMemory || unusableInsight || unusableAssistance}
+            disabled={input.text.trim() === "" || lane.busy || lane.uncertain || unusableMemory || unusableInsight || unusableAssistance || replyIntentProblem(intent) !== null}
           >
             用你自己的模型端点写
           </button>
@@ -455,6 +481,7 @@ interface ConfirmProps {
   /** The second confirmation: prepare this same paste again, unplaceheld. */
   readonly onCarryOriginal: () => void;
   readonly onAbandon: () => void;
+  readonly segment?: boolean;
 }
 
 /**
@@ -483,6 +510,7 @@ function Confirm({
   onApprove,
   onCarryOriginal,
   onAbandon,
+  segment = false,
 }: ConfirmProps): React.JSX.Element {
   return (
     <section className="panel" aria-labelledby="confirm-heading">
@@ -497,8 +525,8 @@ function Confirm({
         </li>
         <li data-testid="e1-exempted">
           {plan.carries_exempted_original
-            ? "有一段是你二次确认过、按原文带上的。"
-            : "没有任何一段按原文带上。"}
+            ? segment ? "本次选中片段已二次确认，完整脱敏正文将用于这一次生成。" : "有一段是你二次确认过、按原文带上的。"
+            : segment ? "本次片段所有正文均保持占位，包括本人历史消息。" : "没有任何一段按原文带上。"}
         </li>
         <li data-testid="e1-plan-hash">
           计划哈希：<code>{plan.plan_hash}</code>
@@ -516,7 +544,7 @@ function Confirm({
         </button>
         {plan.carries_exempted_original ? null : (
           <button type="button" data-testid="e1-carry-original" onClick={onCarryOriginal}>
-            这一条按原文带上
+            {segment ? "本次片段按原文带上" : "这一条按原文带上"}
           </button>
         )}
         <button type="button" onClick={onAbandon}>

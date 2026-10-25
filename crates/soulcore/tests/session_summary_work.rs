@@ -159,7 +159,7 @@ fn withdrawal_and_reads_finish_while_summary_http_is_blocked() {
         assert!(session.people().is_ok());
         assert!(session.audit().is_ok());
         assert!(session.store().unwrap().try_lock().is_ok());
-        let snapshot = session.clear_user_endpoint();
+        let snapshot = session.clear_user_endpoint().unwrap();
         let counts = session.person_summary(&contact).unwrap();
         assert_eq!(counts.source, "counts");
         tx.send(snapshot).unwrap();
@@ -185,7 +185,7 @@ fn summary_and_draft_share_one_physical_worker_until_completion_is_accounted_for
     let work = session.begin_person_summary(&contact).unwrap();
     assert!(session.begin_person_summary(&contact).is_err());
     assert!(session.prepare_draft("synthetic", None).is_err());
-    session.clear_user_endpoint();
+    session.clear_user_endpoint().unwrap();
     assert_eq!(session.person_summary(&contact).unwrap().source, "counts");
     session.set_user_endpoint(&endpoint.base_url()).unwrap();
     assert!(session.begin_person_summary(&contact).is_err());
@@ -199,7 +199,7 @@ fn summary_and_draft_share_one_physical_worker_until_completion_is_accounted_for
     let draft_work = session.begin_draft(&approved).unwrap();
     assert!(session.begin_person_summary(&contact).is_err());
     assert_eq!(endpoint.request_count(), 1);
-    session.clear_user_endpoint();
+    session.clear_user_endpoint().unwrap();
     assert_eq!(session.person_summary(&contact).unwrap().source, "counts");
     session.set_user_endpoint(&endpoint.base_url()).unwrap();
     assert!(session.begin_person_summary(&contact).is_err());
@@ -269,7 +269,7 @@ fn mutate(session: &mut Session, kind: &str, endpoint: &str, memory_id: &str) {
             session.set_user_endpoint(endpoint).unwrap();
         }
         "clear" => {
-            session.clear_user_endpoint();
+            session.clear_user_endpoint().unwrap();
         }
         "voice" => {
             session.set_voice("register", "formal").unwrap();

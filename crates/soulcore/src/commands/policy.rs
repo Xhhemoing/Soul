@@ -12,7 +12,7 @@
 //! be written twice by a caller that also audits.
 
 use soul_policy::audit::AuditContent;
-use soul_policy::e1::{E1Purpose, E1RequestPlan};
+use soul_policy::e1::{E1Purpose, E1RequestPlan, EndpointTransport};
 use soul_policy::hitl::{
     check_action, ActionKind, ActionRequest, ApprovedAction, CapabilityScope, CapabilityToken,
     HitlDenial, PlanHash, RequestOrigin, TokenIssuer,
@@ -33,6 +33,7 @@ pub struct PolicySession {
     guard: NetGuard,
     issuer: TokenIssuer,
     redactor: Redactor,
+    transport: Option<EndpointTransport>,
 }
 
 impl PolicySession {
@@ -48,6 +49,7 @@ impl PolicySession {
             guard: NetGuard::new(egress),
             issuer: TokenIssuer::new(),
             redactor: Redactor::new(identifiers),
+            transport: None,
         }
     }
 
@@ -80,8 +82,23 @@ impl PolicySession {
     /// and `NetGuard` holds the answer, so the first packet still waits for
     /// [`PolicySession::e1_generate`] and the approval in front of it.
     pub fn set_user_endpoint(&mut self, url: &str) -> Result<(), OriginError> {
-        self.guard = NetGuard::new(EgressConfig::with_user_endpoint(url)?);
+        let guard = NetGuard::new(EgressConfig::with_user_endpoint(url)?);
+        self.revoke_transport();
+        self.guard = guard;
         Ok(())
+    }
+
+    pub(crate) fn configure_endpoint(&mut self, guard: NetGuard, transport: EndpointTransport) {
+        self.revoke_transport();
+        self.issuer = TokenIssuer::new();
+        self.guard = guard;
+        self.transport = Some(transport);
+    }
+
+    fn revoke_transport(&mut self) {
+        if let Some(transport) = self.transport.take() {
+            transport.revoke();
+        }
     }
 
     /// Re-point the redactor at a set of identifiers the shell has just read.
@@ -109,6 +126,8 @@ impl PolicySession {
     /// is the same state [`PolicySession::closed`] is in rather than a weaker
     /// one that merely has no URL to hand.
     pub fn clear_user_endpoint(&mut self) {
+        self.revoke_transport();
+        self.issuer = TokenIssuer::new();
         self.guard = NetGuard::closed();
     }
 
@@ -249,8 +268,14 @@ impl PolicySession {
         let class = permit.class();
 
         let carries_original = body.carries_exempted_original();
+        let mut request = E1RequestPlan::chat_completions_for(purpose, permit, model, body);
+        if let Some(transport) = &self.transport {
+            request = request
+                .with_transport(transport)
+                .map_err(|_| E1Refusal::NotConfigured)?;
+        }
         Ok(E1Dispatch {
-            request: E1RequestPlan::chat_completions_for(purpose, permit, model, body),
+            request,
             plan_hash: approved.plan_hash,
             token_id,
             egress_class: class,

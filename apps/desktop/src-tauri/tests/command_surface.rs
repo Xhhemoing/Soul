@@ -306,6 +306,7 @@ fn the_command_layer_stays_thin() {
             *name,
             "authorize_directory"
                 | "set_user_endpoint"
+                | "configure_user_endpoint"
                 | "preview_soul_import_v1"
                 | "preview_telegram"
                 | "commit_soul_import_v1"

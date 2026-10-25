@@ -11,22 +11,19 @@
 //!
 //! ## What lives on disk, and what deliberately does not
 //!
-//! Next to `soul.db` sits [`CONFIG_FILE_NAME`], and it has two fields:
-//! whether the first-run wizard finished, and which directories the user
-//! authorized for read-only scanning. That is the whole file.
+//! Next to `soul.db` sits [`CONFIG_FILE_NAME`]. It remembers the wizard,
+//! authorized directories, and explicitly saved E1 settings. Endpoint bearer
+//! keys are DPAPI ciphertext in that same atomic record. The legacy
+//! `set_user_endpoint` path remains session-only.
 //!
-//! There is no field in it for collection, for the cloud, or for a model
-//! endpoint, and the absence is the point. AC-02 says those three are off
-//! after the wizard; a file that could say otherwise is a file that could be
-//! edited, corrupted, or written by a future version into a state the user
-//! never chose. [`StoredConfig`] is `deny_unknown_fields`, so a file that
-//! names one of them does not load at all — the session reports the problem
-//! and runs closed. "A restart cannot reopen anything" is therefore a
-//! statement about the shape of the file rather than about the care taken by
-//! the code that reads it.
+//! Collection consent, cloud permission, tokens and prepared or running work
+//! have no fields here. A restart can restore a configured E1 destination,
+//! but every generation still requires its own user-triggered approval.
+//! [`StoredConfig`] denies unknown fields; invalid settings run closed and
+//! report the problem rather than silently enabling a capability.
 //!
 //! No memory, no draft and no scan result is written here. The store is the
-//! place for content; this file holds two answers the user gave the shell.
+//! place for content; this file holds settings the user gave the shell.
 //!
 //! ## Key material
 //!
@@ -94,6 +91,18 @@ use crate::commands::profile::{
 use crate::commands::shell::{self, CloudNotice, ConfigSnapshot, WizardAnswers, WizardRefused};
 use crate::commands::store::{self as store_commands, AuditChainView, ResearchPreviewView};
 use crate::config::Config;
+
+#[path = "session_endpoint.rs"]
+mod endpoint;
+pub use endpoint::{EndpointConfiguration, EndpointKeyUpdate, StoredEndpoint};
+#[path = "session_segment.rs"]
+mod segment;
+pub use super::conversation::{
+    ConversationDraftRequest, ConversationKey, ConversationLocalDraftRequest,
+    ConversationSegmentMessage, ConversationSegmentRequest, ConversationSegmentView,
+    ConversationTimelineRequest, ConversationTimelineView, ConversationsRequest, ConversationsView,
+};
+use segment::{HeldSegment, PendingSegment, SegmentExecution};
 
 #[path = "session_import.rs"]
 mod import_work;
@@ -394,8 +403,7 @@ fn key_provider(directory: &Path) -> (Box<dyn soul_store::KeyProvider>, KeyProte
 
 /// Everything that survives a restart.
 ///
-/// Two fields, and neither of them can switch a capability on. See the module
-/// docs for why that is the design rather than an omission.
+/// Endpoint settings may survive, but consent and issued work never do.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct StoredConfig {
@@ -403,14 +411,15 @@ pub struct StoredConfig {
     pub wizard_completed: bool,
     #[serde(default)]
     pub authorized_roots: Vec<PathBuf>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub endpoint: Option<StoredEndpoint>,
 }
 
 impl StoredConfig {
     /// The running configuration this file describes.
     ///
-    /// Everything else is [`Config::default`], which is to say off. The three
-    /// capabilities AC-02 names are not read from disk because they are not
-    /// written to it.
+    /// Start closed except for authorized directories. Session open separately
+    /// validates and decrypts an optional endpoint before installing it.
     pub fn to_config(&self) -> Config {
         Config {
             authorized_roots: self.authorized_roots.clone(),
@@ -433,7 +442,10 @@ pub fn read_stored_config(directory: impl AsRef<Path>) -> Result<StoredConfig, C
         }
         Err(error) => return Err(ConfigFileError::Io(error.to_string())),
     };
-    serde_json::from_str(&text).map_err(|error| ConfigFileError::Unreadable(error.to_string()))
+    // Deserializer diagnostics can quote a malformed value (including a key
+    // pasted into the wrong field). No file-controlled value belongs in IPC.
+    serde_json::from_str(&text)
+        .map_err(|_| ConfigFileError::Unreadable("字段或 JSON 格式无效".to_owned()))
 }
 
 /// Write the file, with the rename that keeps a half-written one from being
@@ -482,6 +494,10 @@ pub struct Session {
     store: StoreHandle,
     key_protection: KeyProtection,
     config: Config,
+    stored_endpoint: Option<StoredEndpoint>,
+    held_segment: Option<HeldSegment>,
+    pending_segment: Option<PendingSegment>,
+    segment_current: Option<Arc<AtomicBool>>,
     wizard_completed: bool,
     /// What went wrong with the file on disk, if anything. Shown rather than
     /// swallowed: a session whose configuration will not persist is one whose
@@ -671,6 +687,7 @@ pub struct SessionDraftWork {
     memory: Option<soul_memory::ContextSelection>,
     insight: Option<super::insights::SelectedInsightContext>,
     assistance: Option<assistance::AssistanceBinding>,
+    segment: Option<SegmentExecution>,
 }
 
 /// Must be returned to the same Session, even if the invoking page disappeared.
@@ -683,6 +700,7 @@ pub struct SessionDraftCompletion {
     memory: Option<soul_memory::ContextSelection>,
     insight: Option<super::insights::SelectedInsightContext>,
     assistance: Option<assistance::AssistanceBinding>,
+    segment: Option<SegmentExecution>,
 }
 
 /// A summary snapshot; only an actual E1 dispatch occupies the shared slot.
@@ -757,12 +775,22 @@ impl SessionDraftWork {
         execute: impl FnOnce(draft::DraftWork) -> draft::DraftExecution,
     ) -> SessionDraftCompletion {
         let expires_at = self.work.expires_at;
-        let execution =
+        let execution = if self
+            .segment
+            .as_ref()
+            .is_some_and(|segment| !segment.is_current())
+        {
+            draft::DraftExecution {
+                result: Err(DraftRefusal::SourceChanged),
+                egress_audit: Vec::new(),
+            }
+        } else {
             std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| execute(self.work)))
                 .unwrap_or_else(|_| draft::DraftExecution {
                     result: Err(DraftRefusal::WorkerFailed),
                     egress_audit: Vec::new(),
-                });
+                })
+        };
         SessionDraftCompletion {
             id: self.id,
             revision: self.revision,
@@ -772,6 +800,7 @@ impl SessionDraftWork {
             memory: self.memory,
             insight: self.insight,
             assistance: self.assistance,
+            segment: self.segment,
         }
     }
 }
@@ -850,6 +879,10 @@ impl Session {
             store,
             key_protection,
             config,
+            stored_endpoint: stored.endpoint,
+            held_segment: None,
+            pending_segment: None,
+            segment_current: None,
             wizard_completed: stored.wizard_completed,
             config_problem,
             fileplan,
@@ -895,6 +928,7 @@ impl Session {
         // The pair starts from `closed_session`, which knows nobody. This is
         // where a launch on a store that has people in it learns their names.
         session.sync_identifiers();
+        session.restore_endpoint();
         session
     }
 
@@ -923,7 +957,9 @@ impl Session {
     }
 
     pub fn snapshot(&self) -> ConfigSnapshot {
-        ConfigSnapshot::of(&self.config)
+        let mut snapshot = ConfigSnapshot::of(&self.config);
+        self.endpoint_snapshot(&mut snapshot);
+        snapshot
     }
 
     /// What the shell needs to know that is not about capabilities: whether
@@ -1232,6 +1268,7 @@ impl Session {
     /// did not open leaves the neutral voice, which is what a blank profile
     /// would have said anyway.
     pub fn draft_pasted(&mut self, pasted: &str) -> Result<DraftValue, SessionRefusal> {
+        self.clear_segment();
         self.clear_scoped_draft();
         self.require_store_idle()?;
         self.held_insight = None;
@@ -1273,6 +1310,15 @@ impl Session {
         pasted: &str,
         include_original: Option<bool>,
     ) -> Result<E1DraftPlan, SessionRefusal> {
+        self.prepare_draft_with_intent(pasted, include_original, None)
+    }
+    pub fn prepare_draft_with_intent(
+        &mut self,
+        pasted: &str,
+        include_original: Option<bool>,
+        intent: Option<draft::ReplyIntent>,
+    ) -> Result<E1DraftPlan, SessionRefusal> {
+        self.clear_segment();
         self.clear_scoped_draft();
         self.require_store_idle()?;
         self.require_draft_slot()?;
@@ -1285,12 +1331,13 @@ impl Session {
         // and their name is what this call is deciding whether to send.
         self.sync_identifiers();
         let brief = self.owner_brief();
-        let prepared = draft::prepare_pasted(
+        let prepared = draft::prepare_pasted_with_intent(
             &mut self.draft,
             &mut self.policy,
             brief,
             pasted,
             include_original == Some(true),
+            intent,
         );
         let plan = prepared.map_err(|refusal| self.refuse_draft(refusal))?;
         if let Err(refusal) =
@@ -1325,6 +1372,9 @@ impl Session {
     /// Serialized with mutations and withdrawal by the shell's Session lock.
     pub fn begin_draft(&mut self, approval: &Approval) -> Result<SessionDraftWork, SessionRefusal> {
         self.require_draft_slot()?;
+        let segment = self
+            .segment_for_dispatch(approval)
+            .map_err(|_| self.refuse_draft(DraftRefusal::SourceChanged))?;
         let memory = self
             .memory_for_dispatch(approval)
             .map_err(|_| self.refuse_draft(DraftRefusal::SourceChanged))?;
@@ -1377,6 +1427,7 @@ impl Session {
             memory,
             insight,
             assistance,
+            segment,
         })
     }
 
@@ -1414,6 +1465,13 @@ impl Session {
         if let Some(selection) = &completed.insight {
             self.revalidate_insight(selection)
                 .map_err(|_| self.refuse_draft(DraftRefusal::SourceChanged))?;
+        }
+        if completed
+            .segment
+            .as_ref()
+            .is_some_and(|segment| !segment.is_current())
+        {
+            return Err(self.refuse_draft(DraftRefusal::SourceChanged));
         }
         if Instant::now() >= completed.expires_at {
             return Err(self.refuse_draft(DraftRefusal::Expired));
@@ -1466,6 +1524,7 @@ impl Session {
     /// endpoint parse. Background foreground-duration events are not inputs
     /// to the current draft or person summary and do not use this revision.
     fn invalidate_drafts(&mut self) -> bool {
+        let segment_changed = self.clear_segment();
         let scoped_changed = self.clear_scoped_draft();
         self.held_memory = None;
         self.pending_memory = None;
@@ -1480,7 +1539,7 @@ impl Session {
                 .as_ref()
                 .is_some_and(|active| !active.finished.load(Ordering::Acquire));
         self.draft_revision = Uuid::now_v7();
-        changed || scoped_changed
+        changed || scoped_changed || segment_changed
     }
 
     /// Write down what a refused draft owes the chain, and hand it back.
@@ -1559,12 +1618,9 @@ impl Session {
     /// one. The guard is re-pointed, so an approved generation has somewhere to
     /// go; the in-memory [`Config`] records that there is an endpoint, so the
     /// snapshot the interface renders says 已填写; and `persist` is not
-    /// called. [`StoredConfig`] has no field this could be written to and
-    /// this method does not give it one, which is what makes AC-02 true of the
-    /// endpoint the same way it is true of collection consent: the next launch
-    /// starts from [`draft::closed_session`] because there is no file that
-    /// could tell it otherwise, rather than because something remembered to
-    /// clear one.
+    /// called. This legacy path never writes `StoredConfig::endpoint`.
+    /// An existing saved configuration must use `configure_user_endpoint`
+    /// instead, so a legacy call cannot inherit credentials or write settings.
     ///
     /// Nothing is contacted. `Origin::parse` reads a string and `NetGuard`
     /// holds the answer; the first packet still waits for the plan on the
@@ -1587,6 +1643,12 @@ impl Session {
     /// trailing slash are all dropped by the parser, and the field should say
     /// what Soul would actually reach.
     pub fn set_user_endpoint(&mut self, url: &str) -> Result<ConfigSnapshot, SessionRefusal> {
+        if self.stored_endpoint.is_some() {
+            return Err(SessionRefusal {
+                reason_code: ReasonCode::Routine.as_str().to_owned(),
+                explanation: "已有保存的端点设置，请使用端点配置入口修改或清除。".to_owned(),
+            });
+        }
         // The error is dropped rather than forwarded. Every variant of it
         // quotes the string back, and [`ENDPOINT_UNPARSABLE_NOTICE`] says why
         // that is not something to put on a screen.
@@ -1613,17 +1675,21 @@ impl Session {
     /// [`PolicySession::clear_user_endpoint`] puts the guard back to
     /// `NetGuard::closed()`, which refuses every origin including loopback, so
     /// what is left is the state a fresh launch is in rather than a weaker one
-    /// that merely has no URL to hand. Nothing is persisted here either; there
-    /// was never anything on disk to remove.
+    /// that merely has no URL to hand. Saved settings are removed atomically
+    /// before the live destination is withdrawn; a failed write is a refusal.
     ///
     /// A prepared body goes with it, as in [`Session::set_user_endpoint`]: a
     /// plan that named an address the session no longer has is not something
     /// an approval can still be given for.
-    pub fn clear_user_endpoint(&mut self) -> ConfigSnapshot {
+    pub fn clear_user_endpoint(&mut self) -> Result<ConfigSnapshot, SessionRefusal> {
+        if self.stored_endpoint.is_some() {
+            self.persist_endpoint(None)?;
+        }
         self.policy.clear_user_endpoint();
         self.invalidate_drafts();
         self.config.llm_endpoint = None;
-        self.snapshot()
+        self.stored_endpoint = None;
+        Ok(self.snapshot())
     }
 
     // ------------------------------------------------------- WP06: import ---
@@ -2362,6 +2428,7 @@ impl Session {
         let stored = StoredConfig {
             wizard_completed: self.wizard_completed,
             authorized_roots: self.config.authorized_roots.clone(),
+            endpoint: self.stored_endpoint.clone(),
         };
         self.config_problem = write_stored_config(&self.directory, &stored)
             .err()
@@ -2670,7 +2737,7 @@ mod draft_worker_tests {
         session.authorize(root.to_str().unwrap()).unwrap();
         let work = session.begin_file_plan(root.to_str().unwrap()).unwrap();
         assert!(session.commit_telegram("{}").is_err());
-        session.clear_user_endpoint();
+        session.clear_user_endpoint().unwrap();
         let completed = work.execute();
         assert!(session.complete_file_plan(completed).is_err());
         assert!(session

@@ -83,7 +83,9 @@ describe("起草页", () => {
     noSendButton();
 
     // Only drafting inputs and local memory/task filters; no message composer.
-    const fields = screen.getAllByRole("textbox").map((field) => field.id);
+    const intentNote = screen.getByLabelText("补充说明（用于模型回复）");
+    expect(intentNote).toHaveValue("");
+    const fields = screen.getAllByRole("textbox").filter((field) => field !== intentNote).map((field) => field.id);
     expect(fields.sort()).toEqual(["draft-text", "memory-query", "pasted", "task-information"]);
   });
 
@@ -180,6 +182,7 @@ describe("起草页", () => {
     expect(core.callsTo("prepare_draft")[0]?.payload).toEqual({
       pasted: PASTED,
       includeOriginal: false,
+      intent: { kind: "answer_only", note: "" },
     });
     expect(core.callsTo("generate_draft")).toHaveLength(0);
 
@@ -258,6 +261,7 @@ describe("起草页", () => {
     expect(core.callsTo("prepare_draft")[1]?.payload).toEqual({
       pasted: PASTED,
       includeOriginal: true,
+      intent: { kind: "answer_only", note: "" },
     });
     expect(screen.getByTestId("e1-counts")).toHaveTextContent("已占位 0 段");
     expect(screen.getByTestId("e1-plan-hash")).toHaveTextContent(exempted.plan_hash);
@@ -308,6 +312,7 @@ describe("起草页", () => {
     expect(core.callsTo("prepare_draft")[2]?.payload).toEqual({
       pasted: PASTED,
       includeOriginal: false,
+      intent: { kind: "answer_only", note: "" },
     });
   });
 

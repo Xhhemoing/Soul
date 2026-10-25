@@ -38,6 +38,85 @@ const THIRD_PARTY_BODY: &str = "明天上午十点在公司门口见，别迟到
 const NAME: &str = "李雷";
 const PHONE: &str = "13800138000";
 
+#[test]
+fn bearer_credentials_are_origin_bound_and_absent_from_body_and_debug() {
+    use soul_policy::e1::{BearerKey, EndpointTransport};
+    use soul_policy::Origin;
+    let mock = MockLlm::start().unwrap();
+    let elsewhere = MockLlm::start().unwrap();
+    let key = "synthetic-auth-key";
+    let transport = EndpointTransport::new(
+        Origin::parse(&mock.base_url()).unwrap(),
+        30,
+        Some(BearerKey::new(key.to_owned()).unwrap()),
+    )
+    .unwrap();
+    let permit = guard_for(&mock)
+        .authorize_e1(&mock.chat_completions_url())
+        .unwrap();
+    let plan = E1RequestPlan::chat_completions(permit, MODEL, default_body())
+        .with_transport(&transport)
+        .unwrap();
+    assert!(!format!("{plan:?}").contains(key));
+    assert!(!plan.encoded_body().contains(key));
+    send(&plan).unwrap();
+    let requests = mock.requests();
+    assert!(requests[0]
+        .headers
+        .iter()
+        .any(|(name, value)| name.eq_ignore_ascii_case("authorization")
+            && value == "Bearer synthetic-auth-key"));
+    assert!(!requests[0].body.contains(key));
+    let permit = guard_for(&elsewhere)
+        .authorize_e1(&elsewhere.chat_completions_url())
+        .unwrap();
+    assert!(
+        E1RequestPlan::chat_completions(permit, MODEL, default_body())
+            .with_transport(&transport)
+            .is_err()
+    );
+    mock.set_redirect(elsewhere.chat_completions_url());
+    assert!(matches!(
+        send(&plan),
+        Err(EgressError::CrossOriginRedirect { .. })
+    ));
+    assert_eq!(elsewhere.request_count(), 0);
+}
+
+#[test]
+fn configured_timeout_bounds_a_slow_loopback_response() {
+    use soul_policy::e1::EndpointTransport;
+    use soul_policy::Origin;
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+    use std::time::{Duration, Instant};
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let server = std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        stream
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
+        let mut bytes = [0; 8192];
+        let _ = stream.read(&mut bytes).unwrap();
+        std::thread::sleep(Duration::from_millis(1500));
+        let _ = stream
+            .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}");
+    });
+    let guard = NetGuard::new(EgressConfig::with_user_endpoint(&url).unwrap());
+    let permit = guard
+        .authorize_e1(&format!("{url}/v1/chat/completions"))
+        .unwrap();
+    let transport = EndpointTransport::new(Origin::parse(&url).unwrap(), 1, None).unwrap();
+    let plan = E1RequestPlan::chat_completions(permit, MODEL, default_body())
+        .with_transport(&transport)
+        .unwrap();
+    let started = Instant::now();
+    assert!(matches!(send(&plan), Err(EgressError::Transport(_))));
+    assert!(started.elapsed() < Duration::from_secs(3));
+    server.join().unwrap();
+}
+
 fn guard_for(mock: &MockLlm) -> NetGuard {
     NetGuard::new(EgressConfig::with_user_endpoint(&mock.base_url()).expect("the user's endpoint"))
 }
@@ -301,11 +380,15 @@ fn non_success_statuses_are_errors_without_exposing_their_bodies() {
         let permit = guard
             .authorize_e1(&format!("{}/v1/chat/completions", endpoint.base_url()))
             .expect("permit");
-        let error = refusal(&E1RequestPlan::chat_completions(
-            permit,
-            MODEL,
-            default_body(),
-        ));
+        let plan = E1RequestPlan::chat_completions(permit, MODEL, default_body());
+        let expected_request_bytes = plan.encoded_body().len();
+        let error = refusal(&plan);
+
+        assert_eq!(
+            endpoint.request_body_bytes(),
+            expected_request_bytes,
+            "the status fixture must consume the complete request before closing",
+        );
 
         assert!(
             matches!(
@@ -377,6 +460,7 @@ fn refusal(plan: &E1RequestPlan) -> EgressError {
 #[derive(Debug)]
 struct StatusEndpoint {
     addr: std::net::SocketAddr,
+    request_body_bytes: std::sync::Arc<std::sync::atomic::AtomicUsize>,
     worker: Option<std::thread::JoinHandle<()>>,
 }
 
@@ -386,6 +470,8 @@ impl StatusEndpoint {
 
         let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("bind loopback");
         let addr = listener.local_addr().expect("the bound address");
+        let request_body_bytes = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let received_body_bytes = std::sync::Arc::clone(&request_body_bytes);
         let worker = std::thread::spawn(move || {
             let Ok((mut socket, _)) = listener.accept() else {
                 return;
@@ -394,10 +480,53 @@ impl StatusEndpoint {
             let _ = socket.set_read_timeout(timeout);
             let _ = socket.set_write_timeout(timeout);
 
-            let mut request = [0u8; 1024];
-            if socket.read(&mut request).is_err() {
-                return;
+            // Closing with unread request bytes can reset the connection and
+            // mask this fixture's HTTP status as a transport failure. One read
+            // is insufficient even for the fixed v2 instruction alone.
+            let mut request = Vec::new();
+            let mut chunk = [0u8; 1024];
+            let header_end = loop {
+                let read = socket
+                    .read(&mut chunk)
+                    .expect("read synthetic request header");
+                assert!(read > 0, "synthetic request ended before its headers");
+                request.extend_from_slice(&chunk[..read]);
+                if let Some(index) = request.windows(4).position(|bytes| bytes == b"\r\n\r\n") {
+                    break index + 4;
+                }
+                assert!(
+                    request.len() <= 64 * 1024,
+                    "synthetic request headers too large"
+                );
+            };
+            let header = std::str::from_utf8(&request[..header_end])
+                .expect("synthetic request headers are UTF-8");
+            let content_length = header
+                .lines()
+                .filter_map(|line| line.split_once(':'))
+                .find(|(name, _)| name.eq_ignore_ascii_case("content-length"))
+                .expect("synthetic request declares its body length")
+                .1
+                .trim()
+                .parse::<usize>()
+                .expect("synthetic request body length is numeric");
+            let mut received = request.len() - header_end;
+            assert!(
+                received <= content_length,
+                "request exceeded its declared length"
+            );
+            while received < content_length {
+                let remaining = (content_length - received).min(chunk.len());
+                let read = socket
+                    .read(&mut chunk[..remaining])
+                    .expect("read synthetic request body");
+                assert!(
+                    read > 0,
+                    "synthetic request ended before its declared length"
+                );
+                received += read;
             }
+            received_body_bytes.store(received, std::sync::atomic::Ordering::Release);
             let response = format!(
                 "HTTP/1.1 {status} {reason}\r\ncontent-type: text/plain\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
                 body.len(),
@@ -407,12 +536,18 @@ impl StatusEndpoint {
 
         StatusEndpoint {
             addr,
+            request_body_bytes,
             worker: Some(worker),
         }
     }
 
     fn base_url(&self) -> String {
         format!("http://127.0.0.1:{}", self.addr.port())
+    }
+
+    fn request_body_bytes(&self) -> usize {
+        self.request_body_bytes
+            .load(std::sync::atomic::Ordering::Acquire)
     }
 }
 

@@ -3656,6 +3656,7 @@ dependencies = [
  "thiserror 2.0.20",
  "unicode-normalization",
  "uuid",
+ "zeroize",
 ]
 
 [[package]]
@@ -3776,8 +3777,10 @@ dependencies = [
  "soul-schema",
  "soul-store",
  "soul-store-api",
+ "soul-win-dpapi",
  "thiserror 2.0.20",
  "uuid",
+ "zeroize",
 ]
 
 [[package]]

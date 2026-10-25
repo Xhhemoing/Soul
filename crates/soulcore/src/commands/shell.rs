@@ -41,10 +41,8 @@ pub const CLOUD_NOT_YET_AVAILABLE_EXPLANATION: &str =
 
 /// What the endpoint form says about the address typed into it.
 ///
-/// Three claims, and all three are about the core rather than about the page.
-/// "只在这次运行里有效" is [`StoredConfig`](crate::commands::session::StoredConfig)
-/// having no field an endpoint could be written to, so the next launch starts
-/// from a closed guard without anything having to remember to clear one.
+/// The legacy session-only endpoint notice. Explicitly saved settings use
+/// [`LLM_ENDPOINT_SAVED_NOTICE`] instead.
 /// "填写的时候不会访问这个地址" is
 /// [`Session::set_user_endpoint`](crate::commands::session::Session::set_user_endpoint)
 /// parsing a string and handing the origin to a `NetGuard`: naming a host is
@@ -67,23 +65,32 @@ pub const LLM_ENDPOINT_SESSION_ONLY_NOTICE: &str = "地址只在这次运行里�
     退出 Soul 再打开需要重新填写。填写的时候不会访问这个地址，\
     只有你在起草页确认生成、或在人脉图上看某个人的摘要时才会。";
 
+pub const LLM_ENDPOINT_SAVED_NOTICE: &str = "端点设置会保存在本机，密钥仅由 Windows DPAPI 加密保存。保存设置不会访问端点；只有你在起草页确认生成、或在人脉图上看某个人的摘要时才会请求。";
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EndpointSnapshot {
+    pub origin: String,
+    pub model: String,
+    pub timeout_secs: u64,
+    pub key_configured: bool,
+}
+
 /// What the shell may display about the current configuration.
 ///
-/// Not [`Config`] itself: the endpoint the user typed is their own business
-/// and the shell has no view in v0.1 that needs it, so this carries whether
-/// one is configured rather than what it is. Everything else is a count or a
-/// flag, which is also what makes it safe to hand to a WebView.
+/// Saved endpoint settings expose only canonical origin, model, timeout and
+/// whether a key is saved. Credentials have no serializable representation.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ConfigSnapshot {
     pub collect_enabled: bool,
     pub cloud: CloudNotice,
     /// True once the user has entered their own OpenAI-compatible endpoint.
-    /// The URL itself is not part of this value.
     pub llm_endpoint_configured: bool,
-    /// What the user is told about that address: it lives in this process, and
-    /// entering it contacts nothing. Fixed for the build, like the cloud
-    /// switch's explanation, and carried here for the same reason.
+    #[serde(default)]
+    pub llm_endpoint: Option<EndpointSnapshot>,
+    /// Whether the endpoint is session-only or explicitly saved, and that
+    /// entering it contacts nothing.
     pub llm_endpoint_notice: String,
     pub authorized_root_count: usize,
     /// Nothing is switched on. A fresh install and a finished wizard must both
@@ -99,6 +106,7 @@ impl ConfigSnapshot {
             collect_enabled: config.collect_enabled,
             cloud: CloudNotice::of(config),
             llm_endpoint_configured: config.llm_endpoint.is_some(),
+            llm_endpoint: None,
             llm_endpoint_notice: LLM_ENDPOINT_SESSION_ONLY_NOTICE.to_owned(),
             authorized_root_count: config.authorized_roots.len(),
             fully_closed: config.is_fully_closed(),

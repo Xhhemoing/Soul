@@ -1,5 +1,5 @@
 use serde_json::Value;
-use soul_policy::e1::{DRAFTING_INSTRUCTION, QUOTE_CLOSE, QUOTE_OPEN};
+use soul_policy::e1::DRAFTING_INSTRUCTION;
 use soul_schema::common::SealedSubject;
 use soul_schema::contact::ContactClass;
 use soul_store::{DpapiKeyProvider, KeyProvider, TestKeyProvider};
@@ -188,6 +188,6 @@ pub fn capture(
     assert!(messages[0]["content"] == DRAFTING_INSTRUCTION);
     assert!(messages[1]["role"] == "user");
     let material = messages[1]["content"].as_str().unwrap();
-    assert!(material == format!("{QUOTE_OPEN}\n{preview}\n{QUOTE_CLOSE}"));
+    assert_eq!(material, preview);
     material.to_owned()
 }

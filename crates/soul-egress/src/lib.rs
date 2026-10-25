@@ -41,9 +41,6 @@ use soul_policy::ReasonCode;
 /// tidy-up, not enough to be a chain.
 const MAX_SAME_ORIGIN_REDIRECTS: usize = 3;
 
-/// How long a generation request may take before it is abandoned.
-const REQUEST_TIMEOUT: Duration = Duration::from_secs(120);
-
 /// How long the connection itself may take to establish.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -61,6 +58,12 @@ pub const MAX_RESPONSE_BYTES: u64 = 4 * 1024 * 1024;
 
 #[derive(Debug, thiserror::Error)]
 pub enum EgressError {
+    #[error("the endpoint configuration changed before this request was sent")]
+    ConfigurationChanged,
+
+    #[error("the configured authentication header is invalid")]
+    AuthenticationHeader,
+
     #[error("the request was redirected off {permitted}, which is not allowed")]
     CrossOriginRedirect { permitted: String },
 
@@ -103,13 +106,27 @@ pub struct E1Response {
 /// a redacted body, so a caller who wants to reach an unapproved host has to
 /// change `soul-policy` first — and that is where the review attention is.
 pub fn send(plan: &E1RequestPlan) -> Result<E1Response, EgressError> {
+    if !plan.configuration_is_current() {
+        return Err(EgressError::ConfigurationChanged);
+    }
     let permitted = plan.permit().origin().clone();
-    let client = build_client(&permitted)?;
+    let client = build_client(&permitted, Duration::from_secs(plan.timeout_secs()))?;
 
-    let response = client
+    let mut request = client
         .post(plan.url())
         .header("content-type", "application/json")
-        .body(plan.encoded_body())
+        .body(plan.encoded_body());
+    if let Some(key) = plan.bearer_token() {
+        let mut header = reqwest::header::HeaderValue::from_str(&format!("Bearer {key}"))
+            .map_err(|_| EgressError::AuthenticationHeader)?;
+        header.set_sensitive(true);
+        request = request.header(reqwest::header::AUTHORIZATION, header);
+    }
+    // Client/body construction does not grant a revoked request a socket.
+    if !plan.configuration_is_current() {
+        return Err(EgressError::ConfigurationChanged);
+    }
+    let response = request
         .send()
         .map_err(|error| classify(error, &permitted))?;
 
@@ -144,7 +161,7 @@ fn read_capped(
     let read = response
         .take(MAX_RESPONSE_BYTES + 1)
         .read_to_end(&mut body)
-        .map_err(|error| EgressError::Transport(redact_error(&error.to_string(), permitted)))?;
+        .map_err(|error| classify_io(error, permitted))?;
     if read as u64 > MAX_RESPONSE_BYTES {
         return Err(EgressError::ResponseTooLarge {
             limit: MAX_RESPONSE_BYTES,
@@ -161,7 +178,10 @@ pub fn class_of(plan: &E1RequestPlan) -> EgressClass {
     plan.permit().class()
 }
 
-fn build_client(permitted: &Origin) -> Result<reqwest::blocking::Client, EgressError> {
+fn build_client(
+    permitted: &Origin,
+    timeout: Duration,
+) -> Result<reqwest::blocking::Client, EgressError> {
     let allowed = permitted.clone();
     let policy = reqwest::redirect::Policy::custom(move |attempt| {
         let same_origin = Origin::parse(attempt.url().as_str())
@@ -182,7 +202,7 @@ fn build_client(permitted: &Origin) -> Result<reqwest::blocking::Client, EgressE
 
     reqwest::blocking::Client::builder()
         .redirect(policy)
-        .timeout(REQUEST_TIMEOUT)
+        .timeout(timeout)
         .connect_timeout(CONNECT_TIMEOUT)
         // No proxy: a system proxy would send the request to a host the guard
         // never approved.
@@ -217,7 +237,22 @@ fn classify(error: reqwest::Error, permitted: &Origin) -> EgressError {
             permitted: permitted.to_string(),
         };
     }
-    EgressError::Transport(redact_error(&error.to_string(), permitted))
+    EgressError::Transport(redact_error(&error, permitted))
+}
+
+fn classify_io(error: std::io::Error, permitted: &Origin) -> EgressError {
+    if error.kind() == std::io::ErrorKind::TimedOut {
+        return EgressError::Transport(format!("request to {permitted} timed out"));
+    }
+    // reqwest's blocking Read can wrap its typed error in an Other io::Error.
+    // get_ref retains that wrapper even when source() skips directly past it.
+    if let Some(inner) = error
+        .get_ref()
+        .and_then(|inner| inner.downcast_ref::<reqwest::Error>())
+    {
+        return EgressError::Transport(redact_error(inner, permitted));
+    }
+    EgressError::Transport(format!("request to {permitted} failed"))
 }
 
 fn chain_contains_cross_origin(error: &reqwest::Error) -> bool {
@@ -236,14 +271,205 @@ fn chain_contains_cross_origin(error: &reqwest::Error) -> bool {
 /// A hostile endpoint controls the error message it produces, and error
 /// strings end up in logs. Only the permitted origin and the error's own
 /// classification survive.
-fn redact_error(message: &str, permitted: &Origin) -> String {
+fn redact_error(error: &reqwest::Error, permitted: &Origin) -> String {
     let permitted = permitted.to_string();
-    let kind = if message.contains("timed out") || message.contains("timeout") {
+    let kind = if error.is_timeout() {
         "timed out"
-    } else if message.contains("connect") || message.contains("Connection") {
+    } else if error.is_connect() {
         "could not connect"
     } else {
         "failed"
     };
     format!("request to {permitted} {kind}")
+}
+
+#[cfg(test)]
+mod typed_transport_tests {
+    use super::*;
+    use std::io::Write;
+    use std::net::TcpListener;
+    use std::sync::mpsc;
+    use std::thread::{self, JoinHandle};
+    use std::time::Instant;
+
+    const PRIVATE_PATH: &str = "synthetic-private-route";
+    const PRIVATE_QUERY: &str = "synthetic-private-value";
+    const PRIVATE_BODY: &str = "synthetic-private-body";
+    const TEST_TIMEOUT: Duration = Duration::from_millis(300);
+
+    #[derive(Debug)]
+    struct StalledEndpoint {
+        origin: Origin,
+        url: String,
+        release: mpsc::Sender<()>,
+        worker: Option<JoinHandle<()>>,
+    }
+
+    impl StalledEndpoint {
+        fn start(headers_first: bool) -> Self {
+            let listener = TcpListener::bind("127.0.0.1:0").expect("bind synthetic loopback");
+            listener.set_nonblocking(true).expect("bound accept wait");
+            let base = format!("http://{}", listener.local_addr().unwrap());
+            let origin = Origin::parse(&base).unwrap();
+            let url = format!("{base}/{PRIVATE_PATH}?value={PRIVATE_QUERY}");
+            let (release, receiver) = mpsc::channel();
+            let worker = thread::spawn(move || {
+                let deadline = Instant::now() + Duration::from_secs(3);
+                let mut socket = loop {
+                    match listener.accept() {
+                        Ok((socket, _)) => break socket,
+                        Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                            assert!(Instant::now() < deadline, "loopback request did not arrive");
+                            thread::sleep(Duration::from_millis(5));
+                        }
+                        Err(error) => panic!("loopback accept failed: {error}"),
+                    }
+                };
+                socket.set_nonblocking(false).unwrap();
+                socket
+                    .set_read_timeout(Some(Duration::from_secs(3)))
+                    .unwrap();
+                socket
+                    .set_write_timeout(Some(Duration::from_secs(3)))
+                    .unwrap();
+                let mut request = Vec::new();
+                let mut chunk = [0u8; 1024];
+                while !request.windows(4).any(|bytes| bytes == b"\r\n\r\n") {
+                    let read = socket.read(&mut chunk).expect("read synthetic GET headers");
+                    assert!(read > 0, "synthetic GET ended before its headers");
+                    request.extend_from_slice(&chunk[..read]);
+                    assert!(request.len() <= 8192, "synthetic GET headers too large");
+                }
+                if headers_first {
+                    write!(
+                        socket,
+                        "HTTP/1.1 200 OK\r\nContent-Length: 128\r\nConnection: close\r\n\r\n{PRIVATE_BODY}",
+                    )
+                    .expect("write partial synthetic response");
+                    socket.flush().unwrap();
+                }
+                // Keep the socket open until the client observes its own deadline.
+                let _ = receiver.recv_timeout(Duration::from_secs(3));
+            });
+            Self {
+                origin,
+                url,
+                release,
+                worker: Some(worker),
+            }
+        }
+
+        fn request(&self) -> Result<reqwest::blocking::Response, reqwest::Error> {
+            build_client(&self.origin, TEST_TIMEOUT)
+                .expect("build loopback client")
+                .get(&self.url)
+                .send()
+        }
+    }
+
+    impl Drop for StalledEndpoint {
+        fn drop(&mut self) {
+            let _ = self.release.send(());
+            if let Some(worker) = self.worker.take() {
+                worker.join().expect("synthetic loopback worker");
+            }
+        }
+    }
+
+    fn assert_private_transport(error: EgressError, origin: &Origin, kind: &str) {
+        let EgressError::Transport(ref message) = error else {
+            panic!("expected a transport failure");
+        };
+        for rendered in [error.to_string(), format!("{error:?}")] {
+            for private in [PRIVATE_PATH, PRIVATE_QUERY, PRIVATE_BODY] {
+                assert!(
+                    !rendered.contains(private),
+                    "transport output leaked private material"
+                );
+            }
+        }
+        assert_eq!(message, &format!("request to {origin} {kind}"));
+    }
+
+    fn assert_display_has_no_transport_category(display: &str) {
+        assert!(!display.contains("timed out"));
+        assert!(!display.contains("timeout"));
+        assert!(!display.contains("connect"));
+        assert!(!display.contains("Connection"));
+    }
+
+    #[test]
+    fn request_timeout_keeps_typed_category_without_leaking_url() {
+        let endpoint = StalledEndpoint::start(false);
+        let error = endpoint
+            .request()
+            .expect_err("headers must miss the deadline");
+        assert!(error.is_timeout(), "fixture must produce a typed timeout");
+        assert_display_has_no_transport_category(&error.to_string());
+        assert_private_transport(
+            classify(error, &endpoint.origin),
+            &endpoint.origin,
+            "timed out",
+        );
+    }
+
+    #[test]
+    fn connection_failure_keeps_typed_category_without_leaking_url() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let origin = Origin::parse(&base).unwrap();
+        let url = format!("{base}/{PRIVATE_PATH}?value={PRIVATE_QUERY}");
+        drop(listener);
+        let error = build_client(&origin, Duration::from_secs(3))
+            .unwrap()
+            .get(url)
+            .send()
+            .expect_err("closed loopback listener must refuse the connection");
+        assert!(
+            error.is_connect(),
+            "fixture must produce a typed connect failure"
+        );
+        assert!(!error.is_timeout(), "fixture must fail before its deadline");
+        assert_display_has_no_transport_category(&error.to_string());
+        assert_private_transport(classify(error, &origin), &origin, "could not connect");
+    }
+
+    #[test]
+    fn response_body_timeout_keeps_wrapped_type_without_leaking_material() {
+        // Characterize the actual Read error before checking the production reader.
+        let endpoint = StalledEndpoint::start(true);
+        let mut response = endpoint
+            .request()
+            .expect("receive headers before the deadline");
+        let error = response
+            .read_to_end(&mut Vec::new())
+            .expect_err("body must stall");
+        let inner = error
+            .get_ref()
+            .and_then(|source| source.downcast_ref::<reqwest::Error>())
+            .expect("reqwest Read preserves its typed error inside io::Error");
+        assert!(
+            inner.is_timeout(),
+            "wrapped error must retain the timeout type"
+        );
+        assert_display_has_no_transport_category(&error.to_string());
+        drop(endpoint);
+
+        let endpoint = StalledEndpoint::start(true);
+        let response = endpoint
+            .request()
+            .expect("receive headers before the deadline");
+        let error = read_capped(response, &endpoint.origin).expect_err("body must stall");
+        assert_private_transport(error, &endpoint.origin, "timed out");
+    }
+
+    #[test]
+    fn untyped_private_error_words_do_not_invent_a_transport_category() {
+        let origin = Origin::parse("http://127.0.0.1:12345").unwrap();
+        let error = std::io::Error::new(
+            std::io::ErrorKind::Other,
+            format!("{PRIVATE_PATH} {PRIVATE_QUERY} {PRIVATE_BODY} timeout connect"),
+        );
+        assert_private_transport(classify_io(error, &origin), &origin, "failed");
+    }
 }

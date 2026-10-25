@@ -137,6 +137,7 @@ impl Session {
         pasted: &str,
         context_id: &str,
     ) -> Result<InsightDraftValue, SessionRefusal> {
+        self.clear_segment();
         self.clear_scoped_draft();
         self.require_store_idle()?;
         let selection = self.selected_insight(context_id)?;
@@ -180,6 +181,25 @@ impl Session {
         include_original: bool,
         include_goal: bool,
     ) -> Result<InsightDraftPlan, SessionRefusal> {
+        self.prepare_draft_with_insight_and_goal_and_intent(
+            pasted,
+            context_id,
+            include_counts,
+            include_original,
+            include_goal,
+            None,
+        )
+    }
+    pub fn prepare_draft_with_insight_and_goal_and_intent(
+        &mut self,
+        pasted: &str,
+        context_id: &str,
+        include_counts: bool,
+        include_original: bool,
+        include_goal: bool,
+        intent: Option<draft::ReplyIntent>,
+    ) -> Result<InsightDraftPlan, SessionRefusal> {
+        self.clear_segment();
         self.clear_scoped_draft();
         self.require_store_idle()?;
         self.require_draft_slot()?;
@@ -221,7 +241,7 @@ impl Session {
         self.pending_insight = None;
         self.sync_identifiers();
         let brief = self.owner_brief();
-        let prepared = draft::prepare_pasted_with_insight(
+        let prepared = draft::prepare_pasted_with_insight_and_intent(
             &mut self.draft,
             &mut self.policy,
             brief,
@@ -232,6 +252,7 @@ impl Session {
                 include_counts,
                 goal: goal_material.as_ref(),
             },
+            intent,
         )
         .map_err(|refusal| self.refuse_draft(refusal))?;
         if let Err(refusal) = goal_material

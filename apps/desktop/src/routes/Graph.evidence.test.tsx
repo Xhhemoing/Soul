@@ -42,7 +42,7 @@ describe("明确单条本地证据来源查看", () => {
     await new Promise<void>((resolve) => window.setTimeout(resolve, 0));
     render(<Graph />);
     const button = await screen.findByRole("button", { name: metadataName(E1) });
-    expect(frames.size).toBeGreaterThan(0);
+    await waitFor(() => expect(frames.size).toBeGreaterThan(0));
     act(() => { button.focus(); });
     act(() => {
       const pending = [...frames.values()]; frames.clear();

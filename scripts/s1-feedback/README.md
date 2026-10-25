@@ -1,8 +1,54 @@
 # S1 本机反馈准备工具
 
-周期 1 W1-4 的独立工具，依据战略 §4.3、§4.4、附录 B。只依赖现有 Node.js；不接产品、D107 留存、数据库、网络或自动发送。本目录的工具输出模板与汇总，本身不授予真实使用权限，也不负责自动删除。
+周期 1 W1-4 的独立工具，依据战略 §4.3、§4.4、附录 B。只依赖现有 Node.js；不接 D107 留存、数据库或自动发送。模板与汇总为离线工具；单条 T3 适配可接调用方已有的受控 driver，本机评阅页仅监听 `127.0.0.1`。两个演示入口只用固定合成 driver，不访问外部模型。本目录本身不授予真实使用、外发或留存权限，也不负责持久记录的自动删除。
 
 2026-10-24 作者已批准一次本机 T1 试用及真实反馈：仅本机产品评估、不存正文和联系人关联、保存 30 天后整批删除，相关遗忘整批删除。该批使用仓库外的本机终端与限定批次清理器，反馈不经聊天上传；[作者操作说明](E:/SoulFeedback/s1-author-trial-20261024/AUTHOR-STEPS.md)提供显式入口，串行准备批次、注册并读回核对到期任务，成功后才进入录入。实际执行状态及未完成项见[战略 §13.6](../../docs/plans/2026-10-23-long-term-strategy.md#136-作者本机-t1-试用与反馈留存2026-10-24)。这一具体授权不扩大到任意真实会话、外部模型或研究用途；工具存在或合成验证通过均不代表真实批次、系统任务或到期删除已经执行。
+
+## 单条 T3 作者反馈衔接
+
+`t3-author-review.mjs` 的 `runReviewedC1({driver,target,model,deadline,isLive,review,localContext?})` 复用现有严格记录与汇总。调用方负责已有 driver 的配置和授权，传入原始来源截止时间及失效检查；适配器不查找密钥、读取材料文件或写评分文件。它只调用一次生成，确认执行已结算后才向 reviewer 提供当前材料与草稿视图；未知结算、未确认开始和未开始保留在外层执行结果，不伪造成 `not_generated`。
+
+reviewer 只提交 `outcome`、`content_acceptable`、`severe_error` 三个固定字段。`actual_source` 由执行结果确定，模板回退的内容评价只能为 `not_applicable`；作者选择不能把回退改成端点成功。未评保持未评，编辑比例和业务耗时没有实测就为 `null`，本入口不推断“像本人”。已确认拒绝记录为未生成，不展示不存在的草稿。
+
+页面把采用情况直接显示为点选按钮，选定后提交；内容是否可接受和严重错误放在折叠的“可选诊断”，未填写仍为 `unassessed`，不从采用档位推断事实正确或无严重错误。模板内容固定 `not_applicable`。作者已委托确定首轮口径：轻改保留事实/立场只调措辞，重写需明显改核心内容/结构，不可采用为本次不使用；材料不足单独未评。首批只观察结果，不设通过率门槛，也不自动推断“像本人”。
+
+`localContext` 可提供 `{messages:[{speaker,text}],incomplete,targetSpeaker?}`：匿名发言者、按原顺序排列的前置文字、是否不完整，以及目标的匿名发言者。文字缺失保留 `null`；最多 9 条前文，目标/前文/显式角色标签合计最多 4,000 个 Unicode 码点。适配器只向 reviewer 提供冻结的 `view.target/context`，不把这些前文加入 `driver.generate`、模型请求或返回报告。调用方应从本轮获准来源读取并沿用原期限，不能用旧评分文件恢复正文。
+
+页面先展示待回消息、前文角色与缺失提示，再展示草稿；实际模型材料单独折叠。缺省上下文或 `incomplete` 不能被描述为完整。作者可直接选择“材料不足，无法评价”：这是 review 专用 `context_insufficient`，内容/严重错误仍为未评，适配器返回 `review.reason=context_insufficient`，TaskRecord 保持 `no_feedback`，不改变现有 schema、不进入质量分母。调用方必须按单条评阅推进，只有 `submitted` 且执行/清理已确认才安排下一条；材料不足、跳过、隐藏或到期时停止后续生成，不能在作者未评价时自动消耗剩余调用。
+
+review envelope 的视图、固定选项、实际来源和原 `deadline` 为只读；来源失效或到期会清空视图并 abort。提交也会复验来源和硬截止，迟到或非法答案不计入反馈。评阅结束后分别尝试 driver 的草稿与端点清理，清理失败单列。调用方/reviewer 须响应失效并清除自己的副本；释放引用不等于安全擦除内存。原期限最多 20 分钟且不续期，发起生成前至少保留 150 秒结算余量。
+
+`execution.meta.code` 仅在 driver 提供已知固定诊断码时保留；任意文本、未知码及不可读取的值均省略，兼容旧 driver 不提供 code。该字段用于区分执行失败，不改变质量分母；`started`/`approved`/`refused` 本身不能证明精确 HTTP 次数、费用或模型语义拒答。清理后缺失的旧原因不能通过回填或自动重试补造。
+
+可选 `execution.meta.httpStatus` 只在 `refused` 时保留100–599范围内的非2xx整数，读取一次且异常安全退为缺测；不返回端点错误正文或任意解释文本。已有native驱动从应用固定状态提示精确提取数字，本机401验证不意味着此前已结束的真实失败也是401。
+
+`t3-author-result.mjs` 的 `projectT3AuthorResult(report)`提供固定无正文终态：区分端点/模板/未生成/未知/未开始、已评/未评/材料不足和清理确认，未知诊断为缺测；`http_status`为上述安全数字或`null`。`ready_for_next`仅表示上一条已提交有效采用档位并确认物理结算及两路清理，不能授权下一条、延长来源期限或增加调用额度。调用方仍需检查当前来源、截止和剩余额度，未生成/未提交/材料不足或清理不明即停。
+
+`local-author-review.mjs` 提供 `createLocalAuthorReviewer({onReady})`，可直接作为上述 `review`。它为一条结果创建临时本机页面：随机 capability 路径、准确 Host/Origin、固定 JSON 字段、一次材料快照和原期限。实际来源只读，材料按纯文字展示；提交、跳过、隐藏/关闭页面、来源失效、到期或连接丢失后关闭评阅。页面没有正文编辑、浏览器存储或远程资源，服务没有正文/评分落盘。该任务侧页面不等于产品 HTTP API，也不自动沿用原 T1 的 30 天真实评分留存许可。
+
+从项目根运行实际可操作的**合成页面**，打开首行输出的本机 `review_url`；切换/隐藏页面会结束本次评阅。不要提前请求 `/snapshot`，每次仅能读取一次。最终只输出合成元数据，始终标记 `synthetic_only=true`、`human_assessment=false`。
+
+```pwsh
+$ErrorActionPreference = 'Stop'
+node scripts/s1-feedback/t3-author-preview.mjs --synthetic
+if ($LASTEXITCODE -ne 0) { throw 'Synthetic author preview failed' }
+```
+
+无浏览器的固定选择演示与相关测试：
+
+```pwsh
+$ErrorActionPreference = 'Stop'
+node scripts/s1-feedback/t3-author-demo.mjs --synthetic accepted
+if ($LASTEXITCODE -ne 0) { throw 'Synthetic author demo failed' }
+node scripts/s1-feedback/t3-author-demo.mjs --synthetic accepted --compact
+if ($LASTEXITCODE -ne 0) { throw 'Compact synthetic author demo failed' }
+node --test scripts/s1-feedback/feedback.test.mjs scripts/s1-feedback/t3-author-review.test.mjs scripts/s1-feedback/local-author-review.test.mjs scripts/s1-feedback/t3-author-result.test.mjs
+if ($LASTEXITCODE -ne 0) { throw 'Author feedback tests failed' }
+```
+
+固定演示选择可为 `accepted`、`rejected`、`skipped`；自动操作不计真人反馈。实现、独立评审、浏览器证据及未覆盖项见 [S1 回执](../../docs/plans/2026-10-24-s1-reply-development.md#2026-10-25单条t3作者反馈衔接)。真实 driver 与作者的端到端使用仍须在其具体来源、调用和反馈范围内完成。
+
+默认demo输出保持既有无正文metadata report兼容；`--compact`显式使用新终态投影，preview始终使用投影。页面仅选49152–65535高位端口，避免系统分配的浏览器禁用端口；本机地址冲突有限重选，每次沿用原有效期，其他错误结束，不关闭浏览器保护。日常只跑受影响检查，上述相关组合在集成候选运行一次；代码、条件与疑点未变不重复构建或冒烟。
 
 ## 记录格式与模板
 

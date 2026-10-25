@@ -21,6 +21,7 @@ struct GateEndpoint {
     received: mpsc::Receiver<()>,
     release: mpsc::SyncSender<()>,
     worker: Option<thread::JoinHandle<()>>,
+    request: Arc<Mutex<Option<String>>>,
 }
 
 impl GateEndpoint {
@@ -37,6 +38,8 @@ impl GateEndpoint {
         listener.set_nonblocking(true).unwrap();
         let (seen_tx, received) = mpsc::channel();
         let (release, go) = mpsc::sync_channel(1);
+        let request = Arc::new(Mutex::new(None));
+        let captured = Arc::clone(&request);
         let worker = thread::spawn(move || {
             let until = Instant::now() + WAIT;
             let mut stream = loop {
@@ -80,6 +83,7 @@ impl GateEndpoint {
                     }
                 }
             }
+            *captured.lock().unwrap() = Some(String::from_utf8(bytes).unwrap());
             seen_tx.send(()).unwrap();
             if go.recv_timeout(WAIT).is_err() {
                 return;
@@ -93,6 +97,7 @@ impl GateEndpoint {
             received,
             release,
             worker: Some(worker),
+            request,
         }
     }
     fn wait_for_request(&self) {
@@ -159,6 +164,13 @@ fn gate_endpoint_waits_for_the_complete_body_on_an_accepted_connection() {
     let response = String::from_utf8(response).unwrap();
     assert!(response.starts_with("HTTP/1.1 200 OK\r\n"));
     assert!(response.contains(REPLY));
+    assert!(endpoint
+        .request
+        .lock()
+        .unwrap()
+        .as_ref()
+        .unwrap()
+        .ends_with("hello world"));
 }
 
 fn session(url: &str) -> (tempfile::TempDir, Session) {
@@ -201,7 +213,7 @@ fn withdrawal_finishes_while_http_is_blocked_and_the_reply_is_rejected() {
     let (tx, rx) = mpsc::channel();
     let controls = shared.clone();
     let control = thread::spawn(move || {
-        let snapshot = controls.lock().unwrap().clear_user_endpoint();
+        let snapshot = controls.lock().unwrap().clear_user_endpoint().unwrap();
         tx.send(snapshot).unwrap();
     });
     assert!(
@@ -226,13 +238,80 @@ fn withdrawal_finishes_while_http_is_blocked_and_the_reply_is_rejected() {
     );
 }
 
+#[cfg(windows)]
+#[test]
+fn saved_reconfiguration_during_http_keeps_ownership_and_next_request_uses_new_settings() {
+    let old_endpoint = GateEndpoint::start();
+    let next_endpoint = MockLlm::start().unwrap();
+    let directory = tempfile::tempdir().unwrap();
+    let mut session = Session::open(directory.path());
+    let configuration = |url: &str, model: &str, timeout_secs: u64, value: &str| {
+        serde_json::from_value(serde_json::json!({
+            "url": url, "model": model, "timeout_secs": timeout_secs,
+            "key_update": {"action":"replace", "value":value}
+        }))
+        .unwrap()
+    };
+    session
+        .configure_user_endpoint(configuration(
+            &old_endpoint.url,
+            "synthetic-old-model",
+            30,
+            "synthetic-old-key",
+        ))
+        .unwrap();
+    let approved = approval(&mut session);
+    let work = session.begin_draft(&approved).unwrap();
+    let worker = thread::spawn(move || work.execute());
+    old_endpoint.wait_for_request();
+    let snapshot = session
+        .configure_user_endpoint(configuration(
+            &next_endpoint.base_url(),
+            "synthetic-next-model",
+            1,
+            "synthetic-next-key",
+        ))
+        .unwrap();
+    assert_eq!(snapshot.llm_endpoint.unwrap().timeout_secs, 1);
+    assert!(session.prepare_draft("new", None).is_err());
+    let old_request = old_endpoint.request.lock().unwrap().clone().unwrap();
+    assert!(old_request
+        .to_ascii_lowercase()
+        .contains("authorization: bearer synthetic-old-key"));
+    assert!(old_request.contains("synthetic-old-model"));
+    assert!(!old_request.contains("synthetic-next-key"));
+    assert_eq!(next_endpoint.request_count(), 0);
+    old_endpoint.respond();
+    let completed = worker.join().unwrap();
+    assert!(session.prepare_draft("new", None).is_err());
+    assert_eq!(
+        session.complete_draft(completed).unwrap_err().reason_code,
+        "PLAN_HASH_MISMATCH"
+    );
+    no_accepted_draft(&session);
+    let next = approval(&mut session);
+    let _ = session.generate_draft(&next);
+    let recorded = next_endpoint.requests();
+    assert_eq!(recorded.len(), 1);
+    assert!(recorded[0]
+        .headers
+        .iter()
+        .any(|(name, value)| name.eq_ignore_ascii_case("authorization")
+            && value == "Bearer synthetic-next-key"));
+    assert!(!recorded[0].body.contains("synthetic-next-key"));
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&recorded[0].body).unwrap()["model"],
+        "synthetic-next-model"
+    );
+}
+
 #[test]
 fn issued_permit_can_run_after_withdrawal_but_cannot_be_accepted_or_replayed() {
     let endpoint = MockLlm::start().unwrap();
     let (_dir, mut session) = session(&endpoint.base_url());
     let approved = approval(&mut session);
     let work = session.begin_draft(&approved).unwrap();
-    session.clear_user_endpoint();
+    session.clear_user_endpoint().unwrap();
     session.set_user_endpoint(&endpoint.base_url()).unwrap();
     assert!(session.begin_draft(&approved).is_err());
     assert!(session.prepare_draft("new", None).is_err());
@@ -334,7 +413,7 @@ fn mutate(session: &mut Session, kind: &str, endpoint: &str, memory_id: &str) {
             session.set_user_endpoint(endpoint).unwrap();
         }
         "clear" => {
-            session.clear_user_endpoint();
+            session.clear_user_endpoint().unwrap();
         }
         "voice" => {
             session.set_voice("register", "formal").unwrap();

@@ -1,20 +1,17 @@
 /**
  * 设置: the page that finally reaches the endpoint the core has always had.
  *
- * `soulcore/tests/session_e1.rs` proves the session gate — the guard is
- * re-pointed, the address never reaches `config.json`, and filling it in
- * contacts nothing — and `src-tauri/tests/ipc_roundtrip.rs` proves the two
- * commands are registered. What only this side can check is the thing that was
- * missing until this form existed: that an installed Soul has a way to reach
- * the gate at all, and that the page reaching it never puts the address back on
- * screen from anywhere but the box the user is typing in.
+ * Rust tests cover persistence, origin binding and encrypted key storage.
+ * These tests exercise the real React page and IPC argument marshalling:
+ * public settings are editable, while the key is write-only.
  *
  * The snapshot is held by the harness rather than by the page, because that is
  * how `App` holds it: 概览 renders 语言模型端点 off the same value, and a page
  * that kept its own copy would let the two disagree.
  */
 
-import { render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { mockIPC } from "@tauri-apps/api/mocks";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -38,8 +35,8 @@ const AN_ADDRESS = "http://127.0.0.1:11434/v1";
  * `App`, reduced to the part this page depends on: it owns the snapshot and
  * hands the page whatever the core last answered with.
  */
-function Harness({ onSnapshot }: { onSnapshot?: (next: ConfigSnapshot) => void }) {
-  const [snapshot, setSnapshot] = useState<ConfigSnapshot>(CLOSED_SNAPSHOT);
+function Harness({ onSnapshot, initial = CLOSED_SNAPSHOT }: { onSnapshot?: (next: ConfigSnapshot) => void; initial?: ConfigSnapshot }) {
+  const [snapshot, setSnapshot] = useState<ConfigSnapshot>(initial);
   return (
     <Settings
       snapshot={snapshot}
@@ -55,12 +52,13 @@ function open(options: FakeCoreOptions = {}) {
   const core = installFakeCore(options);
   const user = userEvent.setup();
   const seen = vi.fn();
-  render(<Harness onSnapshot={seen} />);
-  return { core, user, seen };
+  const view = render(<Harness onSnapshot={seen} initial={options.snapshot ?? CLOSED_SNAPSHOT} />);
+  return { core, user, seen, ...view };
 }
 
 async function type(user: ReturnType<typeof userEvent.setup>, address: string): Promise<void> {
   await user.type(screen.getByLabelText("端点地址"), address);
+  await user.type(screen.getByLabelText("模型名称"), "synthetic-model");
 }
 
 describe("设置页的端点表单", () => {
@@ -82,8 +80,10 @@ describe("设置页的端点表单", () => {
     await user.click(screen.getByRole("button", { name: "保存端点" }));
 
     expect(await screen.findByTestId("endpoint-state")).toHaveTextContent("已填写");
-    expect(core.callsTo("set_user_endpoint")).toEqual([
-      { cmd: "set_user_endpoint", payload: { url: AN_ADDRESS } },
+    expect(core.callsTo("configure_user_endpoint")).toEqual([
+      { cmd: "configure_user_endpoint", payload: { configuration: {
+        url: AN_ADDRESS, model: "synthetic-model", timeout_secs: 30, key_update: { action: "keep" },
+      } } },
     ]);
     // 概览 is drawn from the value the core answered with, so the page has to
     // hand it up rather than keep the change to itself.
@@ -99,9 +99,8 @@ describe("设置页的端点表单", () => {
   });
 
   /**
-   * The address is write-only. `ConfigSnapshot` has no field it could come back
-   * in, so the only place it can appear is the box the user typed it into —
-   * and after 清除 not even there.
+   * Public configuration is shown in its editable controls. The surrounding
+   * explanatory prose does not need to repeat an endpoint address.
    */
   it("保存之后，地址只在输入框里，不在页面的说明里", async () => {
     const { user } = open();
@@ -162,6 +161,119 @@ describe("设置页的端点表单", () => {
     await screen.findByTestId("endpoint-state");
 
     expect(attempts).toEqual([]);
+  });
+});
+
+describe("可保留的端点配置", () => {
+  const saved: ConfigSnapshot = {
+    ...CLOSED_SNAPSHOT,
+    llm_endpoint_configured: true,
+    llm_endpoint: { origin: "http://127.0.0.1:11434", model: "saved-model", timeout_secs: 45, key_configured: true },
+    fully_closed: false,
+    open_capabilities: ["llm_endpoint"],
+  };
+
+  it("已保存但不可用的端点仍可回填并清除以恢复配置", async () => {
+    const { core, user } = open({ snapshot: {
+      ...saved, llm_endpoint_configured: false, fully_closed: true, open_capabilities: [],
+    } });
+    expect(screen.getByTestId("endpoint-state")).toHaveTextContent("已保存但不可用");
+    expect(screen.getByLabelText("端点地址")).toHaveValue("http://127.0.0.1:11434");
+    expect(screen.getByLabelText("API key")).toHaveValue("");
+    expect(screen.getByTestId("endpoint-key-state")).toHaveTextContent("已保存");
+    expect(screen.getByRole("button", { name: "清除端点" })).toBeEnabled();
+    await user.click(screen.getByRole("button", { name: "清除端点" }));
+    expect(core.callsTo("clear_user_endpoint")).toHaveLength(1);
+    expect(screen.getByTestId("endpoint-state")).toHaveTextContent("未填写");
+    expect(screen.getByLabelText("端点地址")).toHaveValue("");
+    expect(screen.getByTestId("endpoint-key-state")).toHaveTextContent("未保存");
+  });
+
+  it("回填公开配置，API key 只显示已保存状态且留空不会清除", async () => {
+    const { core, user } = open({ snapshot: saved });
+    expect(screen.getByLabelText("端点地址")).toHaveValue("http://127.0.0.1:11434");
+    expect(screen.getByLabelText("模型名称")).toHaveValue("saved-model");
+    expect(screen.getByLabelText("请求超时（秒）")).toHaveValue(45);
+    expect(screen.getByLabelText("API key")).toHaveAttribute("type", "password");
+    expect(screen.getByLabelText("API key")).toHaveValue("");
+    expect(screen.getByTestId("endpoint-key-state")).toHaveTextContent("已保存");
+    await user.click(screen.getByRole("button", { name: "保存端点" }));
+    expect(core.callsTo("configure_user_endpoint")[0]?.payload).toEqual({ configuration: {
+      url: "http://127.0.0.1:11434", model: "saved-model", timeout_secs: 45, key_update: { action: "keep" },
+    } });
+    expect(screen.getByTestId("endpoint-key-state")).toHaveTextContent("已保存");
+  });
+
+  it("新 key 只进入 replace 请求，成功后清空密码输入且不出现在可见文案", async () => {
+    const { core, user } = open();
+    await type(user, AN_ADDRESS);
+    await user.type(screen.getByLabelText("API key"), "synthetic-secret-981");
+    await user.click(screen.getByRole("button", { name: "保存端点" }));
+    await waitFor(() => expect(screen.getByLabelText("API key")).toHaveValue(""));
+    expect(core.callsTo("configure_user_endpoint")[0]?.payload).toEqual({ configuration: {
+      url: AN_ADDRESS, model: "synthetic-model", timeout_secs: 30,
+      key_update: { action: "replace", value: "synthetic-secret-981" },
+    } });
+    expect(screen.getByTestId("endpoint-key-state")).toHaveTextContent("已保存");
+    expect(renderedText()).not.toContain("synthetic-secret-981");
+  });
+
+  it("明确移除 key 后保存使用 clear，清除端点同时清除整个配置", async () => {
+    const { core, user } = open({ snapshot: saved });
+    await user.click(screen.getByLabelText("移除已保存的 API key"));
+    await user.click(screen.getByRole("button", { name: "保存端点" }));
+    expect(core.callsTo("configure_user_endpoint")[0]?.payload).toEqual({ configuration: {
+      url: "http://127.0.0.1:11434", model: "saved-model", timeout_secs: 45, key_update: { action: "clear" },
+    } });
+    expect(screen.getByTestId("endpoint-key-state")).toHaveTextContent("未保存");
+    await user.click(screen.getByRole("button", { name: "清除端点" }));
+    expect(screen.getByLabelText("端点地址")).toHaveValue("");
+    expect(screen.getByLabelText("模型名称")).toHaveValue("");
+    expect(screen.getByTestId("endpoint-key-state")).toHaveTextContent("未保存");
+  });
+
+  it.each(["", "0", "121", "1.5"])("超时 %s 时不提交无效配置", async (timeout) => {
+    const { core, user } = open();
+    await type(user, AN_ADDRESS);
+    fireEvent.change(screen.getByLabelText("请求超时（秒）"), { target: { value: timeout } });
+    expect(screen.getByRole("button", { name: "保存端点" })).toBeDisabled();
+    expect(core.callsTo("configure_user_endpoint")).toHaveLength(0);
+  });
+
+  it("保存中禁用提交；离开页面后旧保存结果不再上交给 App", async () => {
+    const { user, seen, unmount } = open({ snapshot: saved });
+    let resolve!: (value: ConfigSnapshot) => void;
+    const pending = new Promise<ConfigSnapshot>((done) => { resolve = done; });
+    const commands: string[] = [];
+    mockIPC((command) => {
+      commands.push(command);
+      if (command === "configure_user_endpoint") return pending;
+      throw new Error(`Unexpected command: ${command}`);
+    });
+    await user.click(screen.getByRole("button", { name: "保存端点" }));
+    expect(screen.getByRole("button", { name: "保存端点" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "清除端点" })).toBeDisabled();
+    unmount();
+    await act(async () => { resolve(saved); await pending; });
+    expect(seen).not.toHaveBeenCalled();
+    expect(commands).toEqual(["configure_user_endpoint"]);
+  });
+
+  it.each([false, true])("保存失败时不会把回显 key 的错误展示到页面（结构化=%s）", async (structured) => {
+    const { user } = open({ snapshot: saved });
+    mockIPC((command) => {
+      if (command === "configure_user_endpoint") {
+        const message = "synthetic-secret-981 failed";
+        throw structured ? { reason_code: "ROUTINE", explanation: message } : new Error(message);
+      }
+      throw new Error(`Unexpected command: ${command}`);
+    });
+    await user.type(screen.getByLabelText("API key"), "synthetic-secret-981");
+    await user.click(screen.getByRole("button", { name: "保存端点" }));
+    expect(await screen.findByRole("alert")).toBeVisible();
+    expect(renderedText()).not.toContain("synthetic-secret-981");
+    expect(screen.getByLabelText("端点地址")).toHaveValue("http://127.0.0.1:11434");
+    expect(screen.getByTestId("endpoint-key-state")).toHaveTextContent("已保存");
   });
 });
 

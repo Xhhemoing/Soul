@@ -25,6 +25,12 @@ use tauri::{Manager, WebviewWindowBuilder};
 mod assistance_forget_flow;
 #[path = "ipc_roundtrip/communication_goal.rs"]
 mod communication_goal;
+#[path = "ipc_roundtrip/conversation_segment.rs"]
+mod conversation_segment;
+#[path = "ipc_roundtrip/endpoint_configuration.rs"]
+mod endpoint_configuration;
+#[path = "ipc_roundtrip/reply_intent.rs"]
+mod reply_intent;
 #[cfg(windows)]
 #[path = "ipc_roundtrip/research_retention.rs"]
 mod research_retention;
@@ -1484,15 +1490,7 @@ fn a_second_confirmation_crosses_the_ipc_and_this_ones_words_travel_once() {
     assert_eq!(sent.len(), 2, "two approvals, two requests");
     for (request, plan) in sent.iter().zip([&exempted, &after]) {
         let actual: serde_json::Value = serde_json::from_str(&request.body).unwrap();
-        assert_eq!(
-            actual["messages"][1]["content"],
-            format!(
-                "{}\n{}\n{}",
-                soul_policy::e1::QUOTE_OPEN,
-                plan["body_preview"].as_str().unwrap(),
-                soul_policy::e1::QUOTE_CLOSE
-            )
-        );
+        assert_eq!(actual["messages"][1]["content"], plan["body_preview"]);
     }
     let preview = exempted["body_preview"].as_str().unwrap();
     assert!(preview.contains("场地"));

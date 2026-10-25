@@ -161,8 +161,8 @@ describe("起草页面与真实 core wrapper 的联合交付", () => {
     await view.user.click(screen.getByRole("button", { name: "这一条按原文带上" }));
     await screen.findByText("有一段是你二次确认过、按原文带上的。");
     expect(calls("prepare_draft")).toEqual([
-      ["prepare_draft", { pasted: TEXT, includeOriginal: false }],
-      ["prepare_draft", { pasted: TEXT, includeOriginal: true }],
+      ["prepare_draft", { pasted: TEXT, includeOriginal: false, intent: { kind: "answer_only", note: "" } }],
+      ["prepare_draft", { pasted: TEXT, includeOriginal: true, intent: { kind: "answer_only", note: "" } }],
     ]);
     await view.user.click(screen.getByRole("button", { name: "确认，开始生成" }));
     await screen.findByDisplayValue(RESULT.text);

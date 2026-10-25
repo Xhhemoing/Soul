@@ -150,10 +150,32 @@ fn trusted_turns_must_not_collide_with_the_paste_or_profile_brief() {
 fn offline_draft_stays_the_original_deterministic_template() {
     let request = DraftRequest::from_paste(ProfileBrief::neutral(), "paste");
     let draft = drafter().draft_offline(&request).unwrap();
+    assert_eq!(draft, drafter().draft_offline(&request).unwrap());
     assert!(!draft.text.contains("本地标题秘密"));
     assert!(draft.text.contains(soul_draft::BODY_SLOT));
     let empty = drafter()
         .redact_with_memory(&request, &MemoryContext::default(), None)
         .unwrap();
-    assert_eq!(empty, drafter().redact(&request, None).unwrap());
+    let plain = drafter().redact(&request, None).unwrap();
+    // Independent preparations have fresh fences; their material and grants
+    // remain identical, and each preparation holds its own fence unchanged.
+    assert_eq!(empty.current_owner(), plain.current_owner());
+    assert_eq!(empty.quoted_history(), plain.quoted_history());
+    assert_eq!(empty.third_party_turns(), plain.third_party_turns());
+    assert_eq!(empty.placeheld_turns(), plain.placeheld_turns());
+    assert_eq!(empty.exempted_turn(), plain.exempted_turn());
+    assert_eq!(
+        empty.carries_exempted_original(),
+        plain.carries_exempted_original()
+    );
+    assert!(empty.draft_nonce().is_some());
+    assert_ne!(empty.draft_nonce(), plain.draft_nonce());
+    for body in [&empty, &plain] {
+        assert!(!body.as_str().contains("paste"));
+        assert!(!body.as_str().contains("本地标题秘密"));
+        assert!(!body.as_str().contains("合成记忆正文"));
+        assert_eq!(body.third_party_turns(), 1);
+        assert_eq!(body.placeheld_turns(), 1);
+        assert!(!body.carries_exempted_original());
+    }
 }

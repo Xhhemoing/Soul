@@ -11,11 +11,9 @@
  * guard, `soulcore` had `PolicySession::with_user_endpoint`, and this page could
  * only report 未填写 forever. It is the same gap 采集 had before `/collect`.
  *
- * What the page may show is fixed by the value it renders. `ConfigSnapshot`
- * carries a boolean and a sentence, never the address — so "the shell cannot
- * show you back what you typed after a reload" is a property of the type rather
- * than of this component's restraint. The address goes out through
- * `setUserEndpoint` and does not come back.
+ * The snapshot returns public endpoint settings and whether a key exists.
+ * The key itself is write-only: a blank password keeps it, an explicit choice
+ * removes it, and a successful save clears the password field.
  *
  * Collection deliberately does not live here. It is a capability gated by a
  * consent ledger; the cloud switch is a notice about a capability this build
@@ -23,16 +21,16 @@
  * three side by side would suggest they are the same kind of thing.
  */
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { CloudToggle } from "../components/CloudToggle";
 import {
   clearUserEndpoint,
-  setUserEndpoint,
+  configureUserEndpoint,
   type ConfigSnapshot,
   type Refusal,
 } from "../core";
-import { asRefusal, Refused } from "../refusal";
+import { Refused } from "../refusal";
 
 export interface SettingsProps {
   readonly snapshot: ConfigSnapshot;
@@ -47,24 +45,74 @@ export interface SettingsProps {
 }
 
 export function Settings({ snapshot, onSnapshot }: SettingsProps): React.JSX.Element {
-  const [url, setUrl] = useState("");
+  const endpoint = snapshot.llm_endpoint;
+  const [url, setUrl] = useState(endpoint?.origin ?? "");
+  const [model, setModel] = useState(endpoint?.model ?? "");
+  const [timeout, setTimeout] = useState(String(endpoint?.timeout_secs ?? 30));
+  const [apiKey, setApiKey] = useState("");
+  const [removeKey, setRemoveKey] = useState(false);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [busy, setBusy] = useState(false);
+  const live = useRef(false);
+  const inFlight = useRef(false);
+  const generation = useRef(0);
+  const endpointVersion = JSON.stringify(endpoint ?? null);
+  const syncedVersion = useRef(endpointVersion);
+
+  useEffect(() => {
+    live.current = true;
+    return () => { live.current = false; generation.current += 1; };
+  }, []);
+
+  useEffect(() => {
+    if (busy || syncedVersion.current === endpointVersion) return;
+    syncedVersion.current = endpointVersion;
+    setUrl(endpoint?.origin ?? "");
+    setModel(endpoint?.model ?? "");
+    setTimeout(String(endpoint?.timeout_secs ?? 30));
+    setApiKey("");
+    setRemoveKey(false);
+  }, [busy, endpointVersion, endpoint?.origin, endpoint?.model, endpoint?.timeout_secs]);
 
   const ask = (change: () => Promise<ConfigSnapshot>): void => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    const ticket = ++generation.current;
+    const submittedKey = apiKey;
     setBusy(true);
     setRefusal(null);
-    change().then(
-      (value) => {
+    void (async () => {
+      try {
+        const value = await change();
+        if (!live.current || ticket !== generation.current) return;
+        syncedVersion.current = JSON.stringify(value.llm_endpoint ?? null);
+        setUrl(value.llm_endpoint?.origin ?? "");
+        setModel(value.llm_endpoint?.model ?? "");
+        setTimeout(String(value.llm_endpoint?.timeout_secs ?? 30));
+        setApiKey("");
+        setRemoveKey(false);
+        inFlight.current = false;
+        setBusy(false);
         onSnapshot(value);
+      } catch (error: unknown) {
+        if (!live.current || ticket !== generation.current) return;
+        const shaped = error as Partial<Refusal> | null;
+        const safe = typeof shaped?.reason_code === "string"
+          && /^[A-Z][A-Z0-9_]*$/.test(shaped.reason_code)
+          && typeof shaped.explanation === "string"
+          && (submittedKey === "" || !(shaped.reason_code + shaped.explanation).includes(submittedKey));
+        setRefusal(safe ? { reason_code: shaped.reason_code!, explanation: shaped.explanation! } : {
+          reason_code: "unavailable", explanation: "未能确认端点设置已保存，请重新打开设置核对后重试。",
+        });
+        inFlight.current = false;
         setBusy(false);
-      },
-      (error: unknown) => {
-        setRefusal(asRefusal(error));
-        setBusy(false);
-      },
-    );
+      }
+    })();
   };
+
+  const timeoutSecs = Number(timeout);
+  const validTimeout = timeout.trim() !== "" && Number.isInteger(timeoutSecs) && timeoutSecs >= 1 && timeoutSecs <= 120;
+  const endpointState = snapshot.llm_endpoint_configured ? "已填写" : endpoint == null ? "未填写" : "已保存但不可用";
 
   return (
     <>
@@ -73,7 +121,7 @@ export function Settings({ snapshot, onSnapshot }: SettingsProps): React.JSX.Ele
       <section className="panel" aria-labelledby="endpoint-heading">
         <h2 id="endpoint-heading">你自己的语言模型端点</h2>
         <p className="badge" data-testid="endpoint-state">
-          {snapshot.llm_endpoint_configured ? "已填写" : "未填写"}
+          {endpointState}
         </p>
         <p className="muted" data-testid="endpoint-notice">
           {snapshot.llm_endpoint_notice}
@@ -83,37 +131,67 @@ export function Settings({ snapshot, onSnapshot }: SettingsProps): React.JSX.Ele
             只取地址里的协议、主机和端口：生成的时候请求发到同一个来源下的{" "}
             <code>/v1/chat/completions</code>，别的来源一律拒绝。
           </li>
-          <li>地址不写进任何文件，核心也只回答填没填，不会把它交回给这个界面。</li>
+          <li>保存的端点、模型和超时会在重新打开 Soul 后继续使用；API key 只显示是否已保存，不会回填。</li>
+          <li>保存不会请求端点。清除端点也会移除已保存的 API key。</li>
           <li>不填也能用：起草会走本机的确定性语气模板，什么都不出网。</li>
         </ul>
         <label className="field" htmlFor="endpoint-url">
           端点地址
         </label>
+        <input
+          id="endpoint-url"
+          className="text-input"
+          type="text"
+          value={url}
+          onChange={(event) => setUrl(event.target.value)}
+          placeholder="例如 http://127.0.0.1:11434/v1"
+          disabled={busy}
+        />
+        <label className="field" htmlFor="endpoint-model">模型名称</label>
+        <input
+          id="endpoint-model" className="text-input" type="text" value={model}
+          onChange={(event) => setModel(event.target.value)} disabled={busy}
+          placeholder="填写服务提供方支持的准确模型名称"
+        />
+        <p className="muted">使用端点支持的模型名称；此处的选择会用于明确发起的生成请求。</p>
+        <label className="field" htmlFor="endpoint-timeout">请求超时（秒）</label>
+        <input
+          id="endpoint-timeout" className="text-input" type="number" min={1} max={120} step={1}
+          value={timeout} onChange={(event) => setTimeout(event.target.value)} disabled={busy}
+          aria-describedby="endpoint-timeout-help"
+        />
+        <p id="endpoint-timeout-help" className="muted">填写 1 到 120 的整数，默认 30 秒。</p>
+        <label className="field" htmlFor="endpoint-key">API key</label>
+        <input
+          id="endpoint-key" className="text-input" type="password" autoComplete="new-password"
+          value={apiKey} onChange={(event) => setApiKey(event.target.value)} disabled={busy || removeKey}
+          aria-describedby="endpoint-key-help"
+        />
+        <p data-testid="endpoint-key-state">API key：{endpoint?.key_configured ? "已保存" : "未保存"}</p>
+        <p id="endpoint-key-help" className="muted">
+          留空保留现有 key；填写新 key 会替换。更换来源时，如已有 key，请填写新 key 或选择移除。
+        </p>
+        <label className="field">
+          <input type="checkbox" checked={removeKey} disabled={busy}
+            onChange={(event) => { setRemoveKey(event.target.checked); setApiKey(""); }} />
+          移除已保存的 API key
+        </label>
         <div className="switch-row">
-          <input
-            id="endpoint-url"
-            className="text-input"
-            type="text"
-            value={url}
-            onChange={(event) => setUrl(event.target.value)}
-            placeholder="例如 http://127.0.0.1:11434/v1"
-            disabled={busy}
-          />
           <button
             type="button"
             className="primary"
-            onClick={() => ask(() => setUserEndpoint(url.trim()))}
-            disabled={busy || url.trim() === ""}
+            onClick={() => ask(() => configureUserEndpoint({
+              url: url.trim(), model: model.trim(), timeout_secs: timeoutSecs,
+              key_update: removeKey ? { action: "clear" } : apiKey === "" ? { action: "keep" } : { action: "replace", value: apiKey },
+            }))}
+            disabled={busy || url.trim() === "" || model.trim() === "" || !validTimeout}
           >
             保存端点
           </button>
           <button
             type="button"
-            onClick={() => {
-              setUrl("");
-              ask(clearUserEndpoint);
-            }}
-            disabled={busy || !snapshot.llm_endpoint_configured}
+            onClick={() => ask(clearUserEndpoint)}
+            disabled={busy || (!snapshot.llm_endpoint_configured && endpoint == null)}
           >
             清除端点
           </button>
@@ -132,7 +210,7 @@ export function Settings({ snapshot, onSnapshot }: SettingsProps): React.JSX.Ele
           <li>以普通用户身份运行，日常使用不要求管理员权限。</li>
           <li data-testid="egress-endpoint-when">
             只有你自己填写的语言模型地址会被访问，而且只在你确认生成草稿、或在人脉图上看某个人的摘要时。现在
-            <strong>{snapshot.llm_endpoint_configured ? "已填写" : "未填写"}</strong>。
+            <strong>{endpointState}</strong>。
           </li>
         </ul>
       </section>

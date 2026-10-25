@@ -16,6 +16,15 @@ import type {
   CloudNotice,
   CollectStatus,
   ConfigSnapshot,
+  EndpointConfigurationInput,
+  ReplyIntent,
+  ConversationKey,
+  ConversationList,
+  ConversationListRequest,
+  ConversationTimeline,
+  ConversationTimelineRequest,
+  ConversationSegment,
+  ConversationSegmentRequest,
   Draft,
   DraftNotices,
   E1DraftPlan,
@@ -100,7 +109,7 @@ export const TEMPLATE_NOTICE = "本次没有用模型：草稿由本机确定性
 
 /** `soulcore::commands::draft::E1_PLAN_NOTICE`, checked by `contract.test.ts`. */
 export const E1_PLAN_NOTICE =
-  "确认之后，会发到你自己配置的模型端点的是这些：模型名、一段固定的系统指令，以及一段引用材料——里面是你自己的档案摘要（口吻、口吻来源、有证据支持的要点，和「工作假设，非临床结论」那句），加上你粘贴的这一段。第三人正文默认已占位，只有你二次确认「这一条按原文带上」时才按原文发出，而且只这一次；姓名与账号两种情况下都占位。下面的段数、计划哈希与准备编号是给你核对用的，不在发出去的内容里。草稿生成之后仍然由你自己决定要不要发出去，Soul 不会替你发送。";
+  "确认之后，会发到你自己配置的模型端点的是这些：模型名、一段固定的系统指令，以及下面预览的完整脱敏材料。当前材料部分包括你自己的档案摘要（口吻、口吻来源、有证据支持的要点，和「工作假设，非临床结论」那句）、本次回复意图和补充事实；历史引用部分包括本次纳入的粘贴内容、记忆、洞察或会话片段，其中的本人历史发言也不代表本次意图。第三人正文默认占位，会话片段中的本人历史正文也默认占位；只有你对这一条或本次完整片段二次确认按原文带上时，才在本次请求中带上相应原文，姓名与账号仍然占位。下面的段数、计划哈希与准备编号是给你核对用的，不在发出去的内容里。草稿生成之后仍然由你自己决定要不要发出去，Soul 不会替你发送。";
 
 /** `soulcore::commands::fileplan::READ_ONLY_NOTICE`, checked the same way. */
 export const READ_ONLY_NOTICE =
@@ -334,6 +343,26 @@ export function anImportReceipt(overrides: Partial<ImportReceipt> = {}): ImportR
 }
 
 export const IMPORT_NAMESPACE_ID = "0192f000-0000-7000-8000-00000000aa01";
+export const CONVERSATION_KEY: ConversationKey = { namespace_id: IMPORT_NAMESPACE_ID, conversation_ref: "synthetic-direct-conversation" };
+export const CONVERSATION_TARGET_ID = "0192f000-0000-7000-8000-00000000cc02";
+export function aConversationList(overrides: Partial<ConversationList> = {}): ConversationList {
+  return { conversations: [{ conversation: CONVERSATION_KEY, source: "soul-import-v1", peer_contact_id: "0192f000-0000-7000-8000-000000000002",
+    peer_label: "合成联系人", message_count: 2, last_occurred_at: "2026-10-24T10:01:00Z" }], next_cursor: null, notice: "仅列合成一对一会话。", ...overrides };
+}
+export function aConversationTimeline(overrides: Partial<ConversationTimeline> = {}): ConversationTimeline {
+  return { conversation: CONVERSATION_KEY, messages: [
+    { event_id: "0192f000-0000-7000-8000-00000000cc01", occurred_at: "2026-10-24T10:00:00Z", direction: "outgoing", body_chars: 8, availability: "available" },
+    { event_id: CONVERSATION_TARGET_ID, occurred_at: "2026-10-24T10:01:00Z", direction: "incoming", body_chars: 8, availability: "available" },
+  ], next_after_event_id: null, notice: "这里只列元数据，不读取正文。", ...overrides };
+}
+export function aConversationSegment(overrides: Partial<ConversationSegment> = {}): ConversationSegment {
+  return { selection_id: "0192f000-0000-7000-8000-00000000cc03", namespace_id: IMPORT_NAMESPACE_ID, source: "soul-import-v1",
+    contact_id: "0192f000-0000-7000-8000-000000000002", target_event_id: CONVERSATION_TARGET_ID,
+    messages: [
+      { event_id: "0192f000-0000-7000-8000-00000000cc01", occurred_at: "2026-10-24T10:00:00Z", direction: "outgoing", body: "合成我先确认时间" },
+      { event_id: CONVERSATION_TARGET_ID, occurred_at: "2026-10-24T10:01:00Z", direction: "incoming", body: "合成明天几点见面" },
+    ], message_count: 2, total_chars: 16, notice: "合成片段仅在本机查看，尚未提供给模型。", ...overrides };
+}
 export const IMPORT_OPERATION_ID = "0192f000-0000-7000-8000-00000000bb01";
 export const IMPORT_PREVIEW_ID = "0192f000-0000-7000-8000-00000000cc01";
 
@@ -936,6 +965,10 @@ export const CLOSED_CLOUD: CloudNotice = {
 export const LLM_ENDPOINT_SESSION_ONLY_NOTICE =
   "地址只在这次运行里有效，退出 Soul 再打开需要重新填写。填写的时候不会访问这个地址，只有你在起草页确认生成、或在人脉图上看某个人的摘要时才会。";
 
+/** `soulcore::commands::shell::LLM_ENDPOINT_SAVED_NOTICE`. */
+export const LLM_ENDPOINT_SAVED_NOTICE =
+  "端点设置会保存在本机，密钥仅由 Windows DPAPI 加密保存。保存设置不会访问端点；只有你在起草页确认生成、或在人脉图上看某个人的摘要时才会请求。";
+
 /** `soulcore::commands::shell::WIZARD_NOT_ACKNOWLEDGED_NOTICE`. */
 export const WIZARD_NOT_ACKNOWLEDGED_NOTICE =
   "你还没勾上「我读过上面这几行」，向导就没有可以结束的东西。什么都没有写下，勾上之后再点一次就行。";
@@ -951,6 +984,7 @@ export const CLOSED_SNAPSHOT: ConfigSnapshot = {
   collect_enabled: false,
   cloud: CLOSED_CLOUD,
   llm_endpoint_configured: false,
+  llm_endpoint: null,
   llm_endpoint_notice: LLM_ENDPOINT_SESSION_ONLY_NOTICE,
   authorized_root_count: 0,
   fully_closed: true,
@@ -1016,7 +1050,12 @@ export interface FakeCoreOptions {
    * ignored it could not tell the two apart, which is the whole of AC-13 on
    * this side.
    */
-  readonly preparing?: (pasted: string, includeOriginal: boolean) => E1DraftPlan;
+  readonly preparing?: (pasted: string, includeOriginal: boolean, intent?: ReplyIntent) => E1DraftPlan | Promise<E1DraftPlan>;
+  readonly listingConversations?: (request: ConversationListRequest) => ConversationList | Promise<ConversationList>;
+  readonly readingConversationTimeline?: (request: ConversationTimelineRequest) => ConversationTimeline | Promise<ConversationTimeline>;
+  readonly selectingConversation?: (request: ConversationSegmentRequest) => ConversationSegment | Promise<ConversationSegment>;
+  readonly preparingConversation?: (selectionId: string, includeOriginal: boolean, intent?: ReplyIntent) => E1DraftPlan | Promise<E1DraftPlan>;
+  readonly draftingConversation?: (selectionId: string) => Draft | Promise<Draft>;
   readonly generating?: (approval: { preparation_id: string; plan_hash: string }) => Draft | Promise<Draft>;
   readonly discardingDraft?: () => boolean | Promise<boolean>;
   readonly scopedRecipients?: readonly ScopedRegisterRecipient[];
@@ -1040,10 +1079,10 @@ export interface FakeCoreOptions {
   readonly preparingMemory?: (request: MemoryContextRequest) => MemoryContextView | Promise<MemoryContextView>;
   readonly preparingTask?: (request: TaskContextRequest) => TaskContextView | Promise<TaskContextView>;
   readonly draftingMemory?: (pasted: string, contextId: string) => MemoryDraftValue | Promise<MemoryDraftValue>;
-  readonly preparingDraftMemory?: (pasted: string, contextId: string, ownerIds: readonly string[], includeOriginal: boolean) => MemoryDraftPlan | Promise<MemoryDraftPlan>;
+  readonly preparingDraftMemory?: (pasted: string, contextId: string, ownerIds: readonly string[], includeOriginal: boolean, intent?: ReplyIntent) => MemoryDraftPlan | Promise<MemoryDraftPlan>;
   readonly preparingInsight?: (request: InsightContextRequest) => InsightContextView | Promise<InsightContextView>;
   readonly draftingInsight?: (pasted: string, contextId: string) => InsightDraftValue | Promise<InsightDraftValue>;
-  readonly preparingDraftInsight?: (pasted: string, contextId: string, includeCounts: boolean, includeOriginal: boolean, includeGoal: boolean) => InsightDraftPlan | Promise<InsightDraftPlan>;
+  readonly preparingDraftInsight?: (pasted: string, contextId: string, includeCounts: boolean, includeOriginal: boolean, includeGoal: boolean, intent?: ReplyIntent) => InsightDraftPlan | Promise<InsightDraftPlan>;
   readonly insights?: readonly LocalInsight[];
   readonly readingInsights?: () => readonly LocalInsight[] | Promise<readonly LocalInsight[]>;
   readonly ignoringInsight?: (bundleId: string) => LocalInsight | Promise<LocalInsight>;
@@ -1173,7 +1212,8 @@ function withRoots(current: ConfigSnapshot, count: number): ConfigSnapshot {
 /**
  * The snapshot the core answers with once an endpoint is there, or once it is
  * not: a boolean, the capability list it belongs on, and 全部关闭 following
- * from that list being empty. The address is in none of them.
+ * from that list being empty. Legacy session-only settings have no public
+ * configuration detail; persisted settings add it below.
  */
 function withEndpoint(current: ConfigSnapshot, configured: boolean): ConfigSnapshot {
   const others = current.open_capabilities.filter((name) => name !== "llm_endpoint");
@@ -1181,6 +1221,8 @@ function withEndpoint(current: ConfigSnapshot, configured: boolean): ConfigSnaps
   return {
     ...current,
     llm_endpoint_configured: configured,
+    llm_endpoint: null,
+    llm_endpoint_notice: LLM_ENDPOINT_SESSION_ONLY_NOTICE,
     open_capabilities: open,
     fully_closed: open.length === 0,
   };
@@ -1205,6 +1247,24 @@ function savedEndpoint(url: string, current: ConfigSnapshot): ConfigSnapshot {
     throw { reason_code: "EGRESS_TARGET_UNPARSABLE", explanation: ENDPOINT_UNPARSABLE_NOTICE };
   }
   return withEndpoint(current, true);
+}
+
+/** Only public state is retained here, not the synthetic key's value. */
+function configuredEndpoint(input: EndpointConfigurationInput, current: ConfigSnapshot): ConfigSnapshot {
+  const next = savedEndpoint(input.url, current);
+  const origin = new URL(input.url).origin;
+  const previous = current.llm_endpoint;
+  if (previous?.key_configured && origin !== previous.origin && input.key_update.action === "keep") {
+    throw { reason_code: "ENDPOINT_KEY_ORIGIN_CHANGED", explanation: "更换端点来源时，请替换或移除已保存的 API key。" };
+  }
+  return {
+    ...next,
+    llm_endpoint_notice: LLM_ENDPOINT_SAVED_NOTICE,
+    llm_endpoint: {
+      origin, model: input.model, timeout_secs: input.timeout_secs,
+      key_configured: input.key_update.action === "replace" || (input.key_update.action === "keep" && previous?.key_configured === true),
+    },
+  };
 }
 
 export function installFakeCore(
@@ -1234,6 +1294,7 @@ export function installFakeCore(
   );
   let importSequence = importOperations.size;
   let heldMemory: MemoryContextView | null = null;
+  let heldConversation: ConversationSegment | null = null;
   let heldInsight: InsightContextView | null = null;
   let heldGoal: MemorySelectionPreview | null = null;
   let insights = [...(options.insights ?? [])];
@@ -1457,11 +1518,34 @@ export function installFakeCore(
       }
       case "discard_scoped_register_proposal":
         return options.discardingScopedRegister?.((payload as { proposalId: string }).proposalId) ?? true;
+      case "list_conversations":
+        return options.listingConversations?.((payload as { request: ConversationListRequest }).request) ?? aConversationList();
+      case "conversation_timeline":
+        return options.readingConversationTimeline?.((payload as { request: ConversationTimelineRequest }).request)
+          ?? aConversationTimeline({ conversation: (payload as { request: ConversationTimelineRequest }).request.conversation });
+      case "select_conversation_segment":
+        return Promise.resolve(options.selectingConversation?.((payload as { request: ConversationSegmentRequest }).request) ?? aConversationSegment())
+          .then((value) => { heldMemory = null; heldInsight = null; heldGoal = null; heldConversation = value; return value; });
+      case "prepare_conversation_draft": {
+        const request = (payload as { request: { selection_id: string; include_original: boolean; intent?: ReplyIntent } }).request;
+        if (heldConversation?.selection_id !== request.selection_id) throw { reason_code: "ROUTINE", explanation: "合成片段已经失效。" };
+        return options.preparingConversation?.(request.selection_id, request.include_original, request.intent) ?? anE1Plan({
+          preparation_id: "0192f000-0000-7000-8000-00000000ee11", plan_hash: "a".repeat(64),
+          carries_exempted_original: request.include_original, placeheld_turns: request.include_original ? 0 : 1,
+          body_preview: request.include_original ? heldConversation.messages.map((message) => message.body).join("\n") : "[本次片段正文默认占位]",
+        });
+      }
+      case "draft_conversation_reply": {
+        const request = (payload as { request: { selection_id: string } }).request;
+        if (heldConversation?.selection_id !== request.selection_id) throw { reason_code: "ROUTINE", explanation: "合成片段已经失效。" };
+        return options.draftingConversation?.(request.selection_id) ?? aTemplateDraft();
+      }
       case "prepare_draft": {
-        const asked = payload as { pasted?: string; includeOriginal?: boolean };
+        const asked = payload as { pasted?: string; includeOriginal?: boolean; intent?: ReplyIntent };
         return (options.preparing ?? (() => anE1Plan()))(
           asked.pasted ?? "",
           asked.includeOriginal ?? false,
+          asked.intent,
         );
       }
       case "generate_draft":
@@ -1469,7 +1553,7 @@ export function installFakeCore(
           (payload as { approval: { preparation_id: string; plan_hash: string } }).approval,
         );
       case "discard_draft":
-        return Promise.resolve(options.discardingDraft?.() ?? true).then((value) => { heldMemory = null; heldInsight = null; heldGoal = null; return value; });
+        return Promise.resolve(options.discardingDraft?.() ?? true).then((value) => { heldMemory = null; heldInsight = null; heldGoal = null; heldConversation = null; return value; });
       case "prepare_insight_context": {
         const request = (payload as { request: InsightContextRequest }).request;
         heldGoal = null;
@@ -1488,8 +1572,8 @@ export function installFakeCore(
         return { draft: drafting(asked.pasted), reference } satisfies InsightDraftValue;
       }
       case "prepare_draft_with_insight": {
-        const asked = payload as { pasted: string; contextId: string; includeCounts: boolean; includeOriginal: boolean; includeGoal: boolean };
-        if (options.preparingDraftInsight !== undefined) return options.preparingDraftInsight(asked.pasted, asked.contextId, asked.includeCounts, asked.includeOriginal, asked.includeGoal);
+        const asked = payload as { pasted: string; contextId: string; includeCounts: boolean; includeOriginal: boolean; includeGoal: boolean; intent?: ReplyIntent };
+        if (options.preparingDraftInsight !== undefined) return options.preparingDraftInsight(asked.pasted, asked.contextId, asked.includeCounts, asked.includeOriginal, asked.includeGoal, asked.intent);
         if (heldInsight?.context_id !== asked.contextId) throw { reason_code: "INSIGHT_CONTEXT_CHANGED", explanation: "没有这次统计材料用途。" };
         return anInsightDraftPlan({ reference: heldInsight.reference, goal_preview: asked.includeGoal ? heldGoal : null,
           prepared: { plan: anE1Plan({ carries_exempted_original: asked.includeOriginal }), encoded_bytes: 1200,
@@ -1513,8 +1597,8 @@ export function installFakeCore(
         return { draft: drafting(asked.pasted), context: heldMemory.preview } satisfies MemoryDraftValue;
       }
       case "prepare_draft_with_memory": {
-        const asked = payload as { pasted: string; contextId: string; ownerIds: readonly string[]; includeOriginal: boolean };
-        if (options.preparingDraftMemory !== undefined) return options.preparingDraftMemory(asked.pasted, asked.contextId, asked.ownerIds, asked.includeOriginal);
+        const asked = payload as { pasted: string; contextId: string; ownerIds: readonly string[]; includeOriginal: boolean; intent?: ReplyIntent };
+        if (options.preparingDraftMemory !== undefined) return options.preparingDraftMemory(asked.pasted, asked.contextId, asked.ownerIds, asked.includeOriginal, asked.intent);
         if (heldMemory?.context_id !== asked.contextId || asked.ownerIds.some((id) => !heldMemory?.preview.selected.some((entry) => entry.memory_id === id && entry.privacy_class === "owner"))) {
           throw { reason_code: "PLAN_HASH_MISMATCH", explanation: "记忆原文选择不在当前本人记录范围。" };
         }
@@ -1550,6 +1634,9 @@ export function installFakeCore(
           (payload as { url?: string }).url ?? "",
           configuration,
         );
+        return configuration;
+      case "configure_user_endpoint":
+        configuration = configuredEndpoint((payload as { configuration: EndpointConfigurationInput }).configuration, configuration);
         return configuration;
       case "clear_user_endpoint":
         configuration = withEndpoint(configuration, false);

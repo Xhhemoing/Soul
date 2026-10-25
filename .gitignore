@@ -15,3 +15,6 @@ apps/desktop/src-tauri/gen/
 !.env.example
 .DS_Store
 **/*.rs.bk
+# Python bytecode from script tests.
+__pycache__/
+*.pyc

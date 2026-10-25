@@ -194,6 +194,7 @@ impl Session {
         pasted: &str,
         context_id: &str,
     ) -> Result<MemoryDraftValue, SessionRefusal> {
+        self.clear_segment();
         self.clear_scoped_draft();
         self.require_store_idle()?;
         let selection = self.selected_memory(context_id)?;
@@ -220,6 +221,23 @@ impl Session {
         owner_ids: &[Uuid],
         include_original: bool,
     ) -> Result<MemoryDraftPlan, SessionRefusal> {
+        self.prepare_draft_with_memory_and_intent(
+            pasted,
+            context_id,
+            owner_ids,
+            include_original,
+            None,
+        )
+    }
+    pub fn prepare_draft_with_memory_and_intent(
+        &mut self,
+        pasted: &str,
+        context_id: &str,
+        owner_ids: &[Uuid],
+        include_original: bool,
+        intent: Option<draft::ReplyIntent>,
+    ) -> Result<MemoryDraftPlan, SessionRefusal> {
+        self.clear_segment();
         self.clear_scoped_draft();
         self.require_draft_slot()?;
         let mut selection = self.selected_memory(context_id)?;
@@ -232,13 +250,14 @@ impl Session {
         let memory = material(&selection, owner_ids)?;
         self.sync_identifiers();
         let brief = self.owner_brief();
-        let prepared = draft::prepare_pasted_with_memory(
+        let prepared = draft::prepare_pasted_with_memory_and_intent(
             &mut self.draft,
             &mut self.policy,
             brief,
             pasted,
             include_original,
             &memory,
+            intent,
         )
         .map_err(|refusal| self.refuse_draft(refusal))?;
         if selection.retain_ids(&prepared.retained_memory_ids).is_err() {

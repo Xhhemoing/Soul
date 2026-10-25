@@ -62,6 +62,7 @@ use soul_policy::redactor::{
     combine_redacted, ExemptionRequest, KnownIdentifiers, OneShotExemption, RedactedBody, Redactor,
     Turn,
 };
+pub use soul_policy::reply_intent::{ReplyIntent, ReplyIntentError, ReplyIntentKind};
 use soul_policy::ReasonCode;
 use soul_profile::ProfileError;
 use soul_schema::audit::AuditAction;
@@ -98,12 +99,14 @@ pub use soul_policy::redactor::KnownIdentifiers as DraftIdentifiers;
 /// owner's profile brief, which is. `soul_policy::e1::E1RequestPlan::json_body`
 /// and `soul_draft::draft` are the two places to check this against: a model
 /// name, one fixed system instruction, and one user-material message holding
-/// the rendered [`ProfileBrief`] and the pasted turn.
+/// the current [`ProfileBrief`] and reply intent separately from quoted history.
 pub const E1_PLAN_NOTICE: &str = "确认之后，会发到你自己配置的模型端点的是这些：模型名、\
-     一段固定的系统指令，以及一段引用材料——里面是你自己的档案摘要（口吻、口吻来源、\
-     有证据支持的要点，和「工作假设，非临床结论」那句），加上你粘贴的这一段。\
-     第三人正文默认已占位，只有你二次确认「这一条按原文带上」时才按原文发出，而且只这一次；\
-     姓名与账号两种情况下都占位。下面的段数、计划哈希与准备编号是给你核对用的，\
+     一段固定的系统指令，以及下面预览的完整脱敏材料。当前材料部分包括你自己的档案摘要\
+     （口吻、口吻来源、有证据支持的要点，和「工作假设，非临床结论」那句）、\
+     本次回复意图和补充事实；历史引用部分包括本次纳入的粘贴内容、记忆、洞察或会话片段，\
+     其中的本人历史发言也不代表本次意图。第三人正文默认占位，会话片段中的本人历史正文也默认占位；\
+     只有你对这一条或本次完整片段二次确认按原文带上时，才在本次请求中带上相应原文，\
+     姓名与账号仍然占位。下面的段数、计划哈希与准备编号是给你核对用的，\
      不在发出去的内容里。草稿生成之后仍然由你自己决定要不要发出去，Soul 不会替你发送。";
 
 /// The first half of the sentence that names where this preparation goes.
@@ -199,6 +202,11 @@ impl DraftSession {
         self.drafter.model()
     }
 
+    pub(crate) fn set_model(&mut self, model: String) {
+        self.drafter = Drafter::new(self.drafter.redactor().clone(), model);
+        self.pending = None;
+    }
+
     /// Teach this session's redactor who exists, keeping the model name.
     ///
     /// `Redactor` holds its set by value and `Drafter` holds the redactor, so
@@ -269,6 +277,30 @@ impl DraftSession {
 
         let body = self.drafter.redact(&request, exemption)?;
         Ok(self.hold_prepared(policy, request, body))
+    }
+
+    pub(crate) fn prepare_segment(
+        &mut self,
+        policy: &mut PolicySession,
+        request: DraftRequest,
+        include_original: bool,
+    ) -> Result<E1DraftPlan, DraftRefusal> {
+        allow(
+            policy,
+            ActionKind::GenerateWithUserEndpoint,
+            RequestOrigin::User,
+            soul_policy::clock::now_unix_millis(),
+        )?;
+        self.pending = None;
+        let body = self.drafter.redact_segment(&request, include_original)?;
+        if soul_policy::e1::encoded_chat_body(E1Purpose::Draft, self.drafter.model(), &body).len()
+            > MAX_MEMORY_REQUEST_BYTES
+        {
+            return Err(DraftRefusal::RequestTooLarge);
+        }
+        let mut plan = self.hold_prepared(policy, request, body);
+        plan.notice=format!("本次仅起草，不发送回复。所选完整会话片段（含本人历史）默认全部正文占位；完整预览后明确确认，仅本次可提供整段脱敏正文，姓名和账号仍占位。每次重新准备都需要重新确认。{}",plan_notice(policy.guard().config().e1_endpoint()));
+        Ok(plan)
     }
 
     /// Build once, then remove complete memory suffix entries until the
@@ -875,7 +907,17 @@ pub fn prepare_pasted(
     pasted: &str,
     include_original: bool,
 ) -> Result<E1DraftPlan, DraftRefusal> {
-    let request = DraftRequest::from_paste(brief, pasted);
+    prepare_pasted_with_intent(drafting, policy, brief, pasted, include_original, None)
+}
+pub fn prepare_pasted_with_intent(
+    drafting: &mut DraftSession,
+    policy: &mut PolicySession,
+    brief: ProfileBrief,
+    pasted: &str,
+    include_original: bool,
+    intent: Option<ReplyIntent>,
+) -> Result<E1DraftPlan, DraftRefusal> {
+    let request = DraftRequest::from_paste(brief, pasted).with_intent(intent.unwrap_or_default());
     let exemption = match include_original {
         true => request
             .third_party_turn_ids()
@@ -900,7 +942,26 @@ pub fn prepare_pasted_with_memory(
     include_original: bool,
     memory: &MemoryContext,
 ) -> Result<MemoryPrepared, DraftRefusal> {
-    let request = DraftRequest::from_paste(brief, pasted);
+    prepare_pasted_with_memory_and_intent(
+        drafting,
+        policy,
+        brief,
+        pasted,
+        include_original,
+        memory,
+        None,
+    )
+}
+pub fn prepare_pasted_with_memory_and_intent(
+    drafting: &mut DraftSession,
+    policy: &mut PolicySession,
+    brief: ProfileBrief,
+    pasted: &str,
+    include_original: bool,
+    memory: &MemoryContext,
+    intent: Option<ReplyIntent>,
+) -> Result<MemoryPrepared, DraftRefusal> {
+    let request = DraftRequest::from_paste(brief, pasted).with_intent(intent.unwrap_or_default());
     let exemption = if include_original {
         request
             .third_party_turn_ids()
@@ -925,15 +986,16 @@ pub(crate) struct InsightMaterial<'a> {
     pub goal: Option<&'a MemoryContext>,
 }
 
-pub(crate) fn prepare_pasted_with_insight(
+pub(crate) fn prepare_pasted_with_insight_and_intent(
     drafting: &mut DraftSession,
     policy: &mut PolicySession,
     brief: ProfileBrief,
     pasted: &str,
     include_original: bool,
     material: InsightMaterial<'_>,
+    intent: Option<ReplyIntent>,
 ) -> Result<InsightPrepared, DraftRefusal> {
-    let request = DraftRequest::from_paste(brief, pasted);
+    let request = DraftRequest::from_paste(brief, pasted).with_intent(intent.unwrap_or_default());
     let exemption = if include_original {
         request
             .third_party_turn_ids()
@@ -1443,15 +1505,7 @@ mod memory_preparation_tests {
         assert_eq!(requests.len(), 1);
         assert_eq!(requests[0].body.len(), expected_bytes);
         let actual: serde_json::Value = serde_json::from_str(&requests[0].body).unwrap();
-        assert_eq!(
-            actual["messages"][1]["content"],
-            format!(
-                "{}\n{}\n{}",
-                soul_policy::e1::QUOTE_OPEN,
-                expected_material,
-                soul_policy::e1::QUOTE_CLOSE
-            )
-        );
+        assert_eq!(actual["messages"][1]["content"], expected_material);
     }
 
     #[test]

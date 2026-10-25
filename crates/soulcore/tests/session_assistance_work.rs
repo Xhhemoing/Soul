@@ -255,7 +255,7 @@ fn active_store_work_does_not_block_controls_or_audit_busy_every_tick() {
         assert!(s.assistance_items().is_err());
     }
     assert!(s.assistance_work_status().unwrap().pending_items.is_none());
-    s.clear_user_endpoint();
+    s.clear_user_endpoint().unwrap();
     let revoked = s.revoke_collect_consent().unwrap();
     assert!(!revoked.consent_granted);
     assert!(start.elapsed() < Duration::from_secs(1));

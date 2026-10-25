@@ -418,7 +418,7 @@ fn a_live_import_cannot_block_controls_through_another_store_reader_or_refusal_a
         assert!(session.grant_collect_consent().is_err());
         assert!(soulcore::commands::memory::retry_cleanup_for_session(&session).is_err());
         assert_eq!(session.collect_status().events_collected, None);
-        session.clear_user_endpoint();
+        session.clear_user_endpoint().unwrap();
         session.discard_draft();
         assert!(!session.revoke_collect_consent().unwrap().consent_granted);
         assert!(!session.revoke_collect_consent().unwrap().consent_granted);
@@ -570,11 +570,11 @@ fn source_changes_cannot_erase_an_executed_import_attempt() {
             )
             .unwrap();
         if change_before_execute {
-            session.clear_user_endpoint();
+            session.clear_user_endpoint().unwrap();
         }
         let completed = work.execute();
         if !change_before_execute {
-            session.clear_user_endpoint();
+            session.clear_user_endpoint().unwrap();
         }
         let refusal = session.complete_import_prepare(completed).unwrap_err();
         assert_eq!(refusal.reason_code, "IMPORT_SOURCE_CHANGED");

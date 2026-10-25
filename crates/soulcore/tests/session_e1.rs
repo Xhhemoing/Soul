@@ -402,6 +402,7 @@ fn the_configuration_file_never_learns_the_address() {
         StoredConfig {
             wizard_completed: true,
             authorized_roots: stored.authorized_roots.clone(),
+            endpoint: None,
         },
     );
     drop(keep);
@@ -575,13 +576,32 @@ fn a_second_confirmation_sends_this_ones_words_and_the_next_preparation_is_place
         sent[0].body,
     );
 
-    // And what the interface holds about all this is still counts and
-    // identifiers: the plan the user approved carries no prose, and neither
-    // does the chain or the snapshot beside it.
+    // The explicitly exempted preview shows the exact redacted wire material,
+    // while contact identifiers remain private in the complete approval view.
+    let mut identifiers = soul_testkit::leakage::LeakageChecker::new();
+    identifiers.add_known_identifier("phone", "13800138000");
+    identifiers.add_known_identifier("handle", "@xiaoming");
+    identifiers.assert_clean(
+        "exempted confirmation identifiers",
+        &serde_json::to_string(&exempted).expect("serialize exempted plan"),
+    );
+    let actual: serde_json::Value = serde_json::from_str(&sent[0].body).expect("actual wire JSON");
+    let quoted = actual["messages"][1]["content"]
+        .as_str()
+        .expect("quoted user material");
+    assert_eq!(exempted.body_preview, quoted);
+
+    let mut all_private = identifiers;
+    all_private.add_third_party_body("confirmed-paste", CONFIRMED_PASTE);
+    for plan in [&exempted, &after] {
+        all_private.assert_clean("confirmation Debug", &format!("{plan:?}"));
+    }
+    // The next default plan, configuration snapshot and audit still contain
+    // neither third-party prose nor contact identifiers.
     for (what, rendered) in [
         (
-            "the exempted plan",
-            serde_json::to_string(&exempted).expect("serialize the plan"),
+            "the default plan",
+            serde_json::to_string(&after).expect("serialize the plan"),
         ),
         (
             "the snapshot",
@@ -593,6 +613,7 @@ fn a_second_confirmation_sends_this_ones_words_and_the_next_preparation_is_place
                 .expect("serialize the chain"),
         ),
     ] {
+        all_private.assert_clean(what, &rendered);
         assert!(
             !rendered.contains("场地"),
             "{what} carries the third party's words: {rendered}",
@@ -653,6 +674,7 @@ fn an_exemption_reaches_neither_the_configuration_file_nor_the_next_launch() {
         StoredConfig {
             wizard_completed: true,
             authorized_roots: stored.authorized_roots.clone(),
+            endpoint: None,
         },
     );
 
@@ -1539,7 +1561,7 @@ fn an_approval_read_against_an_address_is_refused_after_it_is_cleared() {
     let plan = session
         .prepare_draft("周五的场地我已经订好了，你直接过来就行", None)
         .expect("a paste can always be described");
-    session.clear_user_endpoint();
+    session.clear_user_endpoint().unwrap();
 
     let refusal = session
         .generate_draft(&plan.approval())
@@ -1644,7 +1666,7 @@ fn clearing_the_endpoint_closes_the_guard_again() {
         .set_user_endpoint(&endpoint.base_url())
         .expect("the address is taken");
 
-    let snapshot = session.clear_user_endpoint();
+    let snapshot = session.clear_user_endpoint().unwrap();
     assert!(!snapshot.llm_endpoint_configured);
     assert!(snapshot.fully_closed);
     assert!(snapshot.open_capabilities.is_empty());

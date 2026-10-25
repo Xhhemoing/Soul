@@ -100,6 +100,95 @@ fn decode<T: DeserializeOwned>(value: &str) -> StoreResult<T> {
 }
 
 impl SqlCipherStore {
+    /// Namespace metadata with SQL filtering before any account is touched.
+    /// Field/row bindings and actual sealed lengths are checked without open.
+    pub fn import_namespace_candidates(
+        &self,
+        filter: Option<Uuid>,
+        max_identity_bytes: u64,
+    ) -> StoreResult<Vec<ImportNamespace>> {
+        let mut statement=self.conn.prepare("SELECT namespace_id,source,state,owner_contact_id,length(CAST(doc AS BLOB)),doc FROM import_namespaces WHERE (?1 IS NULL OR namespace_id=?1) ORDER BY namespace_id LIMIT 257").map_err(backend)?;
+        let mut rows = statement
+            .query([filter.map(|id| id.to_string())])
+            .map_err(backend)?;
+        let mut result = Vec::new();
+        while let Some(row) = rows.next().map_err(backend)? {
+            if result.len() >= 256 || row.get::<_, i64>(4).map_err(backend)? > 64 * 1024 {
+                return Err(fixed("LOCAL_SOURCE_TOO_LARGE"));
+            }
+            let namespace: ImportNamespace = decode(&row.get::<_, String>(5).map_err(backend)?)?;
+            let owner: Option<String> = row.get(3).map_err(backend)?;
+            if namespace.namespace_id.to_string() != row.get::<_, String>(0).map_err(backend)?
+                || namespace.source.as_str() != row.get::<_, String>(1).map_err(backend)?
+                || enum_text(&namespace.state)? != row.get::<_, String>(2).map_err(backend)?
+                || namespace.owner_contact_id.map(|id| id.to_string()) != owner
+            {
+                return Err(fixed("LOCAL_SOURCE_UNAVAILABLE"));
+            }
+            if namespace.state == ImportNamespaceState::Active {
+                if let Some(account) = &namespace.account_ref {
+                    let owner = namespace
+                        .owner_contact_id
+                        .ok_or_else(|| fixed("LOCAL_SOURCE_UNAVAILABLE"))?;
+                    if account.subject != SealedSubject::Owner {
+                        return Err(fixed("LOCAL_SOURCE_UNAVAILABLE"));
+                    }
+                    if self.sealed_plaintext_bytes_for_field(
+                        owner,
+                        "import_account_identity",
+                        account,
+                    )? > max_identity_bytes
+                    {
+                        return Err(fixed("LOCAL_SOURCE_TOO_LARGE"));
+                    }
+                }
+            }
+            result.push(namespace);
+        }
+        Ok(result)
+    }
+
+    /// Bounded metadata candidates only. Unlike the import writer's batch
+    /// method this never opens a sealed identity or a message body. A viewer
+    /// must subsequently use import_source_for_event for size/provenance checks.
+    pub fn import_message_candidates(
+        &self,
+        namespace: Uuid,
+        after: Option<Uuid>,
+        limit: usize,
+    ) -> StoreResult<Vec<ImportMessageIdentity>> {
+        let mut statement = self.conn.prepare("SELECT identity_id,namespace_id,event_id,contact_id,content_key_id,length(CAST(doc AS BLOB)),doc FROM import_message_keys WHERE namespace_id=?1 AND identity_id>?2 ORDER BY identity_id LIMIT ?3").map_err(backend)?;
+        let mut rows = statement
+            .query(rusqlite::params![
+                namespace.to_string(),
+                after.map(|id| id.to_string()).unwrap_or_default(),
+                limit.clamp(1, 256) as i64
+            ])
+            .map_err(backend)?;
+        let mut result = Vec::new();
+        while let Some(row) = rows.next().map_err(backend)? {
+            let bytes: i64 = row.get(5).map_err(backend)?;
+            if bytes > 64 * 1024 {
+                return Err(fixed("LOCAL_SOURCE_TOO_LARGE"));
+            }
+            let identity: ImportMessageIdentity =
+                decode(&row.get::<_, String>(6).map_err(backend)?)?;
+            if identity.identity_id.to_string() != row.get::<_, String>(0).map_err(backend)?
+                || identity.namespace_id != namespace
+                || identity.namespace_id.to_string() != row.get::<_, String>(1).map_err(backend)?
+                || identity.event_id.to_string() != row.get::<_, String>(2).map_err(backend)?
+                || identity.sender_contact_id.to_string()
+                    != row.get::<_, String>(3).map_err(backend)?
+                || identity.content_key_id.to_string()
+                    != row.get::<_, String>(4).map_err(backend)?
+            {
+                return Err(fixed("LOCAL_SOURCE_UNAVAILABLE"));
+            }
+            result.push(identity);
+        }
+        Ok(result)
+    }
+
     /// Exact indexed provenance for a local source view. The caller supplies
     /// its trusted resource limit; no raw identifier is returned or logged.
     /// Both authorization seals are size-checked before either is opened.
@@ -684,6 +773,50 @@ mod local_source_tests {
     use soul_schema::common::SealedSubject;
     use soul_store_api::import::ImportCoverage;
     use soul_store_api::types::SealRequest;
+
+    #[test]
+    fn namespace_candidates_filter_before_authentication_and_preflight_actual_account_bytes() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut store = SqlCipherStore::open(
+            dir.path().join("namespace-candidates.db"),
+            &crate::TestKeyProvider::from_seed("synthetic namespace candidates"),
+        )
+        .unwrap();
+        let owner = Uuid::now_v7();
+        let make = |id| ImportNamespace {
+            namespace_id: id,
+            source: ImportSourceKind::TelegramDesktop,
+            state: ImportNamespaceState::Active,
+            coverage: ImportCoverage::FullFromCreation,
+            owner_contact_id: Some(owner),
+            account_ref: None,
+        };
+        let good = make(Uuid::now_v7());
+        store.put_import_namespace(&good).unwrap();
+        let mut oversized = make(Uuid::now_v7());
+        let mut account = store
+            .seal(SealRequest::new(
+                Uuid::now_v7(),
+                owner,
+                "import_account_identity",
+                SealedSubject::Owner,
+                vec![b'x'; 65537],
+            ))
+            .unwrap();
+        account.char_count = 1;
+        oversized.account_ref = Some(account);
+        store.put_import_namespace(&oversized).unwrap();
+        assert_eq!(
+            store
+                .import_namespace_candidates(Some(good.namespace_id), 65536)
+                .unwrap(),
+            vec![good]
+        );
+        assert!(
+            matches!(store.import_namespace_candidates(Some(oversized.namespace_id),65536),Err(StoreError::ContractViolation(code)) if code=="LOCAL_SOURCE_TOO_LARGE")
+        );
+        assert!(store.import_namespace_candidates(None, 65536).is_err());
+    }
 
     fn fixture() -> (
         tempfile::TempDir,

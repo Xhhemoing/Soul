@@ -31,6 +31,7 @@ use crate::injection::UntrustedText;
 
 /// What replaces a third-party body.
 pub const THIRD_PARTY_PLACEHOLDER: &str = "[第三人正文已占位]";
+pub const SEGMENT_BODY_PLACEHOLDER: &str = "[本次片段正文已占位]";
 /// What replaces a name or display label.
 pub const NAME_PLACEHOLDER: &str = "[姓名已占位]";
 /// What replaces an account handle, address or number.
@@ -158,16 +159,67 @@ fn normalize(text: &str) -> String {
 /// [`Redactor::redact_for_e1`] or [`Redactor::redact_for_e1_with_exemption`].
 /// That is the type-level half of "the request body must go through the
 /// redactor first".
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct RedactedBody {
     text: String,
     third_party_turns: usize,
     placeheld_turns: usize,
     /// The one turn the user confirmed twice for, if any.
     exempted_turn: Option<Uuid>,
+    exempted_segment: Option<Vec<Uuid>>,
+    draft_sections: Option<DraftSections>,
+}
+#[derive(Clone, PartialEq, Eq)]
+struct DraftSections {
+    current_owner: String,
+    quoted_history: String,
+    nonce: String,
+}
+impl DraftSections {
+    fn render(&self) -> String {
+        format!("<<<CURRENT_OWNER_{}>>>\n{}\n<<<END_CURRENT_OWNER_{}>>>\n<<<QUOTED_HISTORY_{}>>>\n{}\n<<<END_QUOTED_HISTORY_{}>>>",self.nonce,self.current_owner,self.nonce,self.nonce,self.quoted_history,self.nonce)
+    }
+    fn validate(&self) -> Result<(), RedactedBodyCombinationError> {
+        if self.current_owner.contains(&self.nonce) || self.quoted_history.contains(&self.nonce) {
+            return Err(RedactedBodyCombinationError::BoundaryCollision);
+        }
+        Ok(())
+    }
+}
+impl std::fmt::Debug for RedactedBody {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RedactedBody")
+            .field("third_party_turns", &self.third_party_turns)
+            .field("placeheld_turns", &self.placeheld_turns)
+            .field(
+                "carries_exempted_original",
+                &self.carries_exempted_original(),
+            )
+            .finish_non_exhaustive()
+    }
 }
 
 impl RedactedBody {
+    pub fn has_current_owner(&self) -> bool {
+        self.draft_sections.is_some()
+    }
+    pub fn current_owner(&self) -> Option<&str> {
+        self.draft_sections
+            .as_ref()
+            .map(|sections| sections.current_owner.as_str())
+    }
+    pub fn quoted_history(&self) -> &str {
+        self.draft_sections
+            .as_ref()
+            .map_or(self.text.as_str(), |sections| {
+                sections.quoted_history.as_str()
+            })
+    }
+    pub fn draft_nonce(&self) -> Option<&str> {
+        self.draft_sections
+            .as_ref()
+            .map(|sections| sections.nonce.as_str())
+    }
     pub fn as_str(&self) -> &str {
         &self.text
     }
@@ -189,7 +241,7 @@ impl RedactedBody {
     /// `true` when this body carries one original third-party turn because the
     /// user confirmed it twice. The audit records the fact, never the prose.
     pub fn carries_exempted_original(&self) -> bool {
-        self.exempted_turn.is_some()
+        self.exempted_turn.is_some() || self.exempted_segment.is_some()
     }
 
     pub fn exempted_turn(&self) -> Option<Uuid> {
@@ -200,6 +252,10 @@ impl RedactedBody {
 /// A composition refusal carries counts/codes only, never any material.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum RedactedBodyCombinationError {
+    #[error("a composed draft cannot contain multiple current-owner sections")]
+    MultipleCurrentOwners,
+    #[error("a draft section contains its reserved boundary; nothing was prepared")]
+    BoundaryCollision,
     #[error("a composed body cannot carry more than one original-turn exemption")]
     MultipleExemptions,
     #[error("the composed body exceeds its representable size")]
@@ -215,8 +271,15 @@ pub fn combine_redacted(
     let mut third_party_turns = 0usize;
     let mut placeheld_turns = 0usize;
     let mut exempted_turn = None;
+    let mut exempted_segment = None;
+    let mut current = None;
     let mut bytes = parts.len().saturating_sub(1);
     for part in parts {
+        if let Some(sections) = &part.draft_sections {
+            if current.replace(sections.clone()).is_some() {
+                return Err(RedactedBodyCombinationError::MultipleCurrentOwners);
+            }
+        }
         third_party_turns = third_party_turns
             .checked_add(part.third_party_turns)
             .ok_or(RedactedBodyCombinationError::SizeOverflow)?;
@@ -224,10 +287,15 @@ pub fn combine_redacted(
             .checked_add(part.placeheld_turns)
             .ok_or(RedactedBodyCombinationError::SizeOverflow)?;
         bytes = bytes
-            .checked_add(part.text.len())
+            .checked_add(part.quoted_history().len())
             .ok_or(RedactedBodyCombinationError::SizeOverflow)?;
         if let Some(turn) = part.exempted_turn {
-            if exempted_turn.replace(turn).is_some() {
+            if exempted_turn.replace(turn).is_some() || exempted_segment.is_some() {
+                return Err(RedactedBodyCombinationError::MultipleExemptions);
+            }
+        }
+        if let Some(segment) = &part.exempted_segment {
+            if exempted_segment.replace(segment.clone()).is_some() || exempted_turn.is_some() {
                 return Err(RedactedBodyCombinationError::MultipleExemptions);
             }
         }
@@ -237,13 +305,20 @@ pub fn combine_redacted(
         if index != 0 {
             text.push('\n');
         }
-        text.push_str(&part.text);
+        text.push_str(part.quoted_history());
+    }
+    if let Some(sections) = &mut current {
+        sections.quoted_history = text;
+        sections.validate()?;
+        text = sections.render();
     }
     Ok(RedactedBody {
         text,
         third_party_turns,
         placeheld_turns,
         exempted_turn,
+        exempted_segment,
+        draft_sections: current,
     })
 }
 
@@ -288,6 +363,51 @@ pub struct OneShotExemption {
     turn_id: Uuid,
 }
 
+/// Explicit approval of one verified, bounded fragment. It cannot be cloned
+/// or widened into a grant for another event set, paste, memory or research.
+#[derive(Debug)]
+pub struct OneShotSegmentExemption {
+    event_ids: BTreeSet<Uuid>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("the conversation fragment is invalid or exceeds its approved bounds")]
+pub struct SegmentRedactionError;
+
+impl OneShotSegmentExemption {
+    pub fn confirm(turns: &[Turn], confirmed: bool) -> Result<Option<Self>, SegmentRedactionError> {
+        validate_segment(turns)?;
+        Ok(confirmed.then(|| Self {
+            event_ids: turns.iter().map(|turn| turn.turn_id).collect(),
+        }))
+    }
+}
+
+fn validate_segment(turns: &[Turn]) -> Result<(), SegmentRedactionError> {
+    let ids: BTreeSet<_> = turns.iter().map(|turn| turn.turn_id).collect();
+    if turns.is_empty()
+        || turns.len() > 10
+        || ids.len() != turns.len()
+        || turns
+            .last()
+            .is_none_or(|turn| turn.subject != SealedSubject::ThirdParty)
+        || turns
+            .iter()
+            .map(|turn| turn.body.as_str().chars().count())
+            .sum::<usize>()
+            > 4000
+        || turns.iter().any(|turn| {
+            !matches!(
+                turn.subject,
+                SealedSubject::Owner | SealedSubject::ThirdParty
+            )
+        })
+    {
+        return Err(SegmentRedactionError);
+    }
+    Ok(())
+}
+
 impl OneShotExemption {
     pub fn turn_id(&self) -> Uuid {
         self.turn_id
@@ -303,6 +423,80 @@ pub struct Redactor {
 }
 
 impl Redactor {
+    /// Only explicit preparation supplies current-user material. Historical
+    /// Owner turns, memories and aggregates never call this factory. Its nonce
+    /// is created once here and survives all budget composition.
+    pub fn attach_current_owner(
+        &self,
+        mut history: RedactedBody,
+        brief: &str,
+        intent: &crate::reply_intent::ReplyIntent,
+    ) -> Result<RedactedBody, RedactedBodyCombinationError> {
+        if history.draft_sections.is_some() {
+            return Err(RedactedBodyCombinationError::MultipleCurrentOwners);
+        }
+        let note = self.scrub_identifiers(intent.note());
+        let sections = DraftSections {
+            current_owner: format!(
+                "{}\n{}",
+                self.scrub_identifiers(brief),
+                intent.material(&note)
+            ),
+            quoted_history: history.text.clone(),
+            nonce: Uuid::now_v7().simple().to_string(),
+        };
+        sections.validate()?;
+        history.text = sections.render();
+        history.draft_sections = Some(sections);
+        Ok(history)
+    }
+    /// Source ownership is retained, but local viewing grants no history
+    /// prose to E1, including the owner's history. Only this exact fragment's
+    /// explicit one-shot confirmation enables scrubbed original material.
+    pub fn redact_segment_for_e1(
+        &self,
+        turns: &[Turn],
+        exemption: Option<OneShotSegmentExemption>,
+    ) -> Result<RedactedBody, SegmentRedactionError> {
+        validate_segment(turns)?;
+        let ids: BTreeSet<_> = turns.iter().map(|turn| turn.turn_id).collect();
+        if exemption
+            .as_ref()
+            .is_some_and(|grant| grant.event_ids != ids)
+        {
+            return Err(SegmentRedactionError);
+        }
+        let original = exemption.is_some();
+        let text = turns
+            .iter()
+            .enumerate()
+            .map(|(index, turn)| {
+                let speaker = if index + 1 == turns.len() {
+                    "本次待回复目标，对方历史"
+                } else if turn.subject == SealedSubject::Owner {
+                    "本人历史"
+                } else {
+                    "对方历史"
+                };
+                let material = if original {
+                    self.scrub_identifiers(turn.body.as_str())
+                } else {
+                    SEGMENT_BODY_PLACEHOLDER.to_owned()
+                };
+                format!("【{speaker}，引用材料】\n{material}")
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        let third_party_turns = turns.iter().filter(|turn| turn.is_third_party()).count();
+        Ok(RedactedBody {
+            text,
+            third_party_turns,
+            placeheld_turns: if original { 0 } else { third_party_turns },
+            exempted_turn: None,
+            exempted_segment: original.then(|| turns.iter().map(|turn| turn.turn_id).collect()),
+            draft_sections: None,
+        })
+    }
     pub fn new(identifiers: KnownIdentifiers) -> Redactor {
         Redactor { identifiers }
     }
@@ -351,6 +545,8 @@ impl Redactor {
             third_party_turns,
             placeheld_turns: third_party_turns,
             exempted_turn: None,
+            exempted_segment: None,
+            draft_sections: None,
         }
     }
 
@@ -395,6 +591,8 @@ impl Redactor {
             third_party_turns,
             placeheld_turns,
             exempted_turn: honoured,
+            exempted_segment: None,
+            draft_sections: None,
         }
     }
 }
@@ -601,4 +799,65 @@ fn is_email_local_char(c: char) -> bool {
 
 fn is_domain_char(c: char) -> bool {
     c.is_ascii_alphanumeric() || c == '.' || c == '-'
+}
+
+#[cfg(test)]
+mod draft_boundary_tests {
+    use super::*;
+    #[test]
+    fn numeric_identifier_scrubbing_removes_a_literal_before_boundary_validation() {
+        let redactor = Redactor::new(KnownIdentifiers::new());
+        let sections = DraftSections {
+            current_owner: "current profile".to_owned(),
+            quoted_history: "history".to_owned(),
+            nonce: "123456789012".to_owned(),
+        };
+        let body = RedactedBody {
+            text: sections.render(),
+            third_party_turns: 0,
+            placeheld_turns: 0,
+            exempted_turn: None,
+            exempted_segment: None,
+            draft_sections: Some(sections),
+        };
+        let scrubbed = redactor.redact_for_e1(&[Turn::new(
+            Uuid::now_v7(),
+            SealedSubject::Owner,
+            "<<<CURRENT_OWNER_123456789012>>>",
+        )]);
+        assert!(!scrubbed.as_str().contains("123456789012"));
+        assert!(scrubbed.as_str().contains(ACCOUNT_PLACEHOLDER));
+        let composed = combine_redacted(&[&body, &scrubbed]).unwrap();
+        assert!(!composed.quoted_history().contains("123456789012"));
+        eprintln!(
+            "deterministic_numeric_fixture boundary_preserved=false account_placeholder=true"
+        );
+    }
+    #[test]
+    fn an_actual_retained_boundary_collision_is_always_refused() {
+        let redactor = Redactor::new(KnownIdentifiers::new());
+        let sections = DraftSections {
+            current_owner: "current profile".to_owned(),
+            quoted_history: "history".to_owned(),
+            nonce: "fixture-boundary-alpha".to_owned(),
+        };
+        let body = RedactedBody {
+            text: sections.render(),
+            third_party_turns: 0,
+            placeheld_turns: 0,
+            exempted_turn: None,
+            exempted_segment: None,
+            draft_sections: Some(sections),
+        };
+        let collision = redactor.redact_for_e1(&[Turn::new(
+            Uuid::now_v7(),
+            SealedSubject::Owner,
+            "<<<CURRENT_OWNER_fixture-boundary-alpha>>>",
+        )]);
+        assert!(collision.as_str().contains("fixture-boundary-alpha"));
+        assert_eq!(
+            combine_redacted(&[&body, &collision]).unwrap_err(),
+            RedactedBodyCombinationError::BoundaryCollision
+        );
+    }
 }

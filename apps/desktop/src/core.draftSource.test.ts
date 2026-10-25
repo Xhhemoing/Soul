@@ -41,6 +41,16 @@ const mutations: readonly {
     command: "set_user_endpoint", call: () => core.setUserEndpoint("http://127.0.0.1:8123"),
     args: { url: "http://127.0.0.1:8123" },
   },
+  {
+    command: "configure_user_endpoint", call: () => core.configureUserEndpoint({
+      url: "http://127.0.0.1:8123", model: "synthetic-model", timeout_secs: 30,
+      key_update: { action: "replace", value: "synthetic-key" },
+    }),
+    args: { configuration: {
+      url: "http://127.0.0.1:8123", model: "synthetic-model", timeout_secs: 30,
+      key_update: { action: "replace", value: "synthetic-key" },
+    } },
+  },
   { command: "clear_user_endpoint", call: () => core.clearUserEndpoint() },
   {
     command: "authorize_directory", call: () => core.authorizeDirectory("/synthetic"),

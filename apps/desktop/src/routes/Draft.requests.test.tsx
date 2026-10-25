@@ -98,7 +98,7 @@ describe("drafting request ownership", () => {
     expect(screen.queryByRole("button", { name: "确认，开始生成" })).toBeNull();
     await view.user.click(view.endpoint);
     await screen.findByRole("heading", { name: "确认这一次要生成什么" });
-    expect(core.prepareDraft).toHaveBeenLastCalledWith(A, false);
+    expect(core.prepareDraft).toHaveBeenLastCalledWith(A, false, { kind: "answer_only", note: "" });
   });
 
   it("invalidates approval synchronously on edit and resets original exemption", async () => {
@@ -115,7 +115,7 @@ describe("drafting request ownership", () => {
     expect(screen.queryByRole("heading", { name: "确认这一次要生成什么" })).toBeNull();
     await view.user.click(view.endpoint);
     await screen.findByRole("heading", { name: "确认这一次要生成什么" });
-    expect(core.prepareDraft).toHaveBeenLastCalledWith(A, false);
+    expect(core.prepareDraft).toHaveBeenLastCalledWith(A, false, { kind: "answer_only", note: "" });
   });
 
   it("rejects synchronous double admission before the disabled render", async () => {
@@ -187,7 +187,7 @@ describe("drafting request ownership", () => {
     await act(async () => { pending.resolve(true); });
     await view.user.click(view.endpoint);
     await screen.findByRole("heading", { name: "确认这一次要生成什么" });
-    expect(core.prepareDraft).toHaveBeenLastCalledWith(B, false);
+    expect(core.prepareDraft).toHaveBeenLastCalledWith(B, false, { kind: "answer_only", note: "" });
     expect(core.discardDraft).toHaveBeenCalledTimes(1);
   });
 
@@ -235,7 +235,7 @@ describe("drafting request ownership", () => {
     expect(view.input).toHaveValue(A);
     await view.user.click(view.endpoint);
     await screen.findByRole("heading", { name: "确认这一次要生成什么" });
-    expect(core.prepareDraft).toHaveBeenLastCalledWith(A, false);
+    expect(core.prepareDraft).toHaveBeenLastCalledWith(A, false, { kind: "answer_only", note: "" });
   });
 
   it("source changes remove a displayed result and reject the callback/UI microtask gap", async () => {

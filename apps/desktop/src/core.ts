@@ -44,15 +44,32 @@ export interface CloudNotice {
 export interface ConfigSnapshot {
   readonly collect_enabled: boolean;
   readonly cloud: CloudNotice;
-  /** Whether the user has entered their own endpoint. Never the URL itself. */
+  /** Whether the user has entered their own endpoint. */
   readonly llm_endpoint_configured: boolean;
-  /** What the core says about that address: this run only, contacted by
-   *  nothing until the user asks for a generation — an approved draft, or a
-   *  person's summary on the graph. */
+  /** Public configuration only; saved key material never crosses IPC. */
+  readonly llm_endpoint?: {
+    readonly origin: string;
+    readonly model: string;
+    readonly timeout_secs: number;
+    readonly key_configured: boolean;
+  } | null;
+  /** The core describes persistence and when an explicit request may run. */
   readonly llm_endpoint_notice: string;
   readonly authorized_root_count: number;
   readonly fully_closed: boolean;
   readonly open_capabilities: readonly string[];
+}
+
+export type EndpointKeyUpdate =
+  | { readonly action: "keep" }
+  | { readonly action: "replace"; readonly value: string }
+  | { readonly action: "clear" };
+
+export interface EndpointConfigurationInput {
+  readonly url: string;
+  readonly model: string;
+  readonly timeout_secs: number;
+  readonly key_update: EndpointKeyUpdate;
 }
 
 /**
@@ -205,6 +222,12 @@ export interface PersonSummary {
 
 /** Which path wrote the text. `tone_template` is the one with no key. */
 export type DraftSource = "tone_template" | "user_endpoint";
+
+export type ReplyIntentKind = "accept" | "decline" | "defer" | "answer_only" | "custom";
+export interface ReplyIntent {
+  readonly kind: ReplyIntentKind;
+  readonly note: string;
+}
 
 /** Why an endpoint draft came back from the local template instead. */
 export type Degradation = "reply_unreadable" | "reply_empty" | "reply_clinical";
@@ -653,6 +676,11 @@ export const COMMANDS = {
   prepareInsightContext: "prepare_insight_context",
   evidenceSources: "evidence_sources",
   readEvidenceEvent: "read_evidence_event",
+  listConversations: "list_conversations",
+  conversationTimeline: "conversation_timeline",
+  selectConversationSegment: "select_conversation_segment",
+  prepareConversationDraft: "prepare_conversation_draft",
+  draftConversationReply: "draft_conversation_reply",
   localDraftWithInsight: "local_draft_with_insight",
   prepareDraftWithInsight: "prepare_draft_with_insight",
   draftReplyWithMemory: "draft_reply_with_memory",
@@ -710,6 +738,7 @@ export const COMMANDS = {
   confirmScopedRegister: "confirm_scoped_register",
   discardScopedRegisterProposal: "discard_scoped_register_proposal",
   setUserEndpoint: "set_user_endpoint",
+  configureUserEndpoint: "configure_user_endpoint",
   clearUserEndpoint: "clear_user_endpoint",
   previewSoulImportV1: "preview_soul_import_v1",
   previewTelegram: "preview_telegram",
@@ -792,8 +821,8 @@ export function prepareMemoryContext(request: MemoryContextRequest): Promise<Mem
 export function draftReplyWithMemory(pasted: string, contextId: string): Promise<MemoryDraftValue> {
   return currentDraftResult(COMMANDS.draftReplyWithMemory, { pasted, contextId });
 }
-export function prepareDraftWithMemory(pasted: string, contextId: string, ownerIds: readonly string[], includeOriginal = false): Promise<MemoryDraftPlan> {
-  return currentDraftResult(COMMANDS.prepareDraftWithMemory, { pasted, contextId, ownerIds, includeOriginal });
+export function prepareDraftWithMemory(pasted: string, contextId: string, ownerIds: readonly string[], includeOriginal = false, intent?: ReplyIntent): Promise<MemoryDraftPlan> {
+  return currentDraftResult(COMMANDS.prepareDraftWithMemory, { pasted, contextId, ownerIds, includeOriginal, ...(intent === undefined ? {} : { intent: { ...intent } }) });
 }
 export interface ImportCounts {
   readonly participants: number; readonly messages: number; readonly duplicates: number;
@@ -827,6 +856,82 @@ export function evidenceSources(request: EvidenceSourcesRequest): Promise<Eviden
 export function readEvidenceEvent(request: EvidenceEventRequest): Promise<EvidenceEventView> {
   return currentDraftResult(COMMANDS.readEvidenceEvent, { request });
 }
+
+export interface ConversationKey {
+  readonly namespace_id: string;
+  readonly conversation_ref: string;
+}
+export interface ConversationListRequest {
+  readonly namespace_id?: string;
+  readonly after?: string;
+  readonly limit?: number;
+}
+export interface ConversationList {
+  readonly conversations: readonly {
+    readonly conversation: ConversationKey;
+    readonly source: ImportSource;
+    readonly peer_contact_id: string;
+    readonly peer_label: string;
+    readonly message_count: number;
+    readonly last_occurred_at: string;
+  }[];
+  readonly next_cursor: string | null;
+  readonly notice: string;
+}
+export interface ConversationTimelineRequest {
+  readonly conversation: ConversationKey;
+  readonly after_event_id?: string;
+  readonly limit?: number;
+}
+export interface ConversationTimeline {
+  readonly conversation: ConversationKey;
+  readonly messages: readonly {
+    readonly event_id: string;
+    readonly occurred_at: string;
+    readonly direction: "incoming" | "outgoing";
+    readonly body_chars: number | null;
+    readonly availability: EvidenceEventAvailability;
+  }[];
+  readonly next_after_event_id: string | null;
+  readonly notice: string;
+}
+export interface ConversationSegmentRequest {
+  readonly conversation: ConversationKey;
+  readonly target_event_id: string;
+  readonly preceding?: number;
+}
+export interface ConversationSegment {
+  readonly selection_id: string;
+  readonly namespace_id: string;
+  readonly source: ImportSource;
+  readonly contact_id: string;
+  readonly target_event_id: string;
+  readonly messages: readonly {
+    readonly event_id: string;
+    readonly occurred_at: string;
+    readonly direction: "incoming" | "outgoing";
+    readonly body: string;
+  }[];
+  readonly message_count: number;
+  readonly total_chars: number;
+  readonly notice: string;
+}
+export function listConversations(request: ConversationListRequest = {}): Promise<ConversationList> {
+  return currentDraftResult(COMMANDS.listConversations, { request: { ...request } });
+}
+export function conversationTimeline(request: ConversationTimelineRequest): Promise<ConversationTimeline> {
+  return currentDraftResult(COMMANDS.conversationTimeline, { request: { ...request, conversation: { ...request.conversation } } });
+}
+export function selectConversationSegment(request: ConversationSegmentRequest): Promise<ConversationSegment> {
+  invalidateDraftSource();
+  return currentDraftResult(COMMANDS.selectConversationSegment, { request: { ...request, conversation: { ...request.conversation } } });
+}
+export function prepareConversationDraft(selectionId: string, includeOriginal = false, intent?: ReplyIntent): Promise<E1DraftPlan> {
+  return currentDraftResult(COMMANDS.prepareConversationDraft, { request: { selection_id: selectionId, include_original: includeOriginal, ...(intent === undefined ? {} : { intent: { ...intent } }) } });
+}
+export function draftConversationReply(selectionId: string): Promise<Draft> {
+  return currentDraftResult(COMMANDS.draftConversationReply, { request: { selection_id: selectionId } });
+}
 export interface InsightEvidenceSource {
   readonly evidence_id: string; readonly kind: string; readonly event_ids: readonly string[];
 }
@@ -849,8 +954,8 @@ export function prepareInsightContext(request: InsightContextRequest): Promise<I
 export function localDraftWithInsight(pasted: string, contextId: string): Promise<InsightDraftValue> {
   return currentDraftResult(COMMANDS.localDraftWithInsight, { pasted, contextId });
 }
-export function prepareDraftWithInsight(pasted: string, contextId: string, includeCounts = false, includeOriginal = false, includeGoal = false): Promise<InsightDraftPlan> {
-  return currentDraftResult(COMMANDS.prepareDraftWithInsight, { pasted, contextId, includeCounts, includeOriginal, includeGoal });
+export function prepareDraftWithInsight(pasted: string, contextId: string, includeCounts = false, includeOriginal = false, includeGoal = false, intent?: ReplyIntent): Promise<InsightDraftPlan> {
+  return currentDraftResult(COMMANDS.prepareDraftWithInsight, { pasted, contextId, includeCounts, includeOriginal, includeGoal, ...(intent === undefined ? {} : { intent: { ...intent } }) });
 }
 export interface LocalInsight {
   readonly bundle_id: string; readonly operation_id: string; readonly namespace_id: string;
@@ -1551,8 +1656,9 @@ export function draftNotices(): Promise<DraftNotices> {
 export function prepareDraft(
   pasted: string,
   includeOriginal = false,
+  intent?: ReplyIntent,
 ): Promise<E1DraftPlan> {
-  return currentDraftResult<E1DraftPlan>(COMMANDS.prepareDraft, { pasted, includeOriginal });
+  return currentDraftResult<E1DraftPlan>(COMMANDS.prepareDraft, { pasted, includeOriginal, ...(intent === undefined ? {} : { intent: { ...intent } }) });
 }
 
 /**
@@ -1572,17 +1678,16 @@ export function discardDraft(): Promise<boolean> {
 }
 
 /**
- * The user's own OpenAI-compatible endpoint, for this run.
- *
- * The address goes one way. What comes back is the snapshot, which says
- * whether there is an endpoint and never what it is — so this shell cannot
- * redisplay it later, and neither can the next launch: the core writes it to
- * no file. Nothing is contacted here; the core parses the address and points
- * its egress guard at it, and the first request waits for the user to ask for
- * one — the approval on the drafting page, or 看这个人的摘要 on the graph.
+ * Legacy session-only endpoint entry point. Settings uses the persisted
+ * configuration command below; callers of this entry point keep its semantics.
  */
 export function setUserEndpoint(url: string): Promise<ConfigSnapshot> {
   return mutateDraftSource<ConfigSnapshot>(COMMANDS.setUserEndpoint, { url });
+}
+
+/** Save public configuration and an explicit key update without contacting it. */
+export function configureUserEndpoint(configuration: EndpointConfigurationInput): Promise<ConfigSnapshot> {
+  return mutateDraftSource<ConfigSnapshot>(COMMANDS.configureUserEndpoint, { configuration });
 }
 
 /** The user took the address away. The core goes back to reaching nothing. */

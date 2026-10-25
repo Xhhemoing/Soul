@@ -23,11 +23,18 @@
 
 | 问题 | 具体入口 |
 | --- | --- |
+| 如何按本地优先目标改善界面、数据主链、科研与派工 | [项目诊断与继续开发建议](design/2026-10-25-local-first-project-assessment.md)：本次五项问题的源码/文档核对、目标职责图、两个近期周期与任务所有权；仅分析提案，未采纳为实施决定，不替代 STATUS 或恢复研究 |
+| 本地信息工作台的推荐工作包、验收与重整方案取舍 | [2026-10-25 项目优化建议](plans/2026-10-25-project-optimization-proposal.md)：含两个周期的责任划分、验收与其他候选比较；分析提案，不替代已采纳战略、当前STATUS或既有研究暂停；未开始产品代码实施 |
+| 当前进度、效率规则与首批T3展示/评分 | 百分比仅见 [STATUS](STATUS.md)；[S1 当前认领](plans/2026-10-24-s1-reply-development.md#当前认领首批t3展示与轻量评分2026-10-25)维护展示/点选/终态投影及新3条预算；[反馈入口](../scripts/s1-feedback/README.md#单条-t3-作者反馈衔接)说明操作；[四层测试](operations/repository-workflow.md#四层测试与风险分配)按风险安排验证，短检查合并原任务记录，保留安全与正式验收边界 |
+| 按 2026-10-24 深度分析继续开发，R0–R7 如何落地 | [S1 回复实施计划](plans/2026-10-24-s1-reply-development.md)、[D113–D115 / ADR-004](decisions/ADR-004-s1-reply-development.md)；R0–R3及R4合成工具的验证/独立评审见计划，[回放操作入口](../scripts/s1-replay/README.md)。原方案中的未知自动结算和评测分母已修正，真实回放和R5本人示例仍按数据范围与R4结果推进 |
 | 2026-10-24 临时分支包含哪些近期开发、已知问题及待作者分析的事项 | [近期开发交接](plans/2026-10-24-development-handoff.md)；随源码提交的日期快照，区分已有实现、回执范围、原生/效用缺口与待讨论问题，不替代 STATUS 或既有产品决定 |
 | 长期目标、近期 S1 验证、下一切片与投入收敛 | [长期战略与近期验证方案](plans/2026-10-23-long-term-strategy.md)、[D112 / ADR-003](decisions/ADR-003-long-term-strategy.md)；承接作者两份 v1.2 文件及减少冒烟/哈希/单点空转的要求。S1 合成准备见 §13，反馈修正见 §13.1，HTTP/前端主路径与导航修复见 §13.2；起草焦点与复制状态修复见 §13.6.3–13.7，[复制独立评审](reviews/2026-10-24-s1-draft-copy.md)与[统计定向复审](reviews/2026-10-23-s1-feedback-statistics.md)分别记录。普通验证优先 HTTP，真实使用与作者验收仍按授权 |
 | 规范化按什么顺序落实、哪些实际运行过 | [规范化计划与回执](plans/2026-10-23-repository-normalization.md)；分别记录 N1 规则/文档/CI、N2 runtime/API、N3 写入/事件及同步回执，远端结果不借用本地检查 |
 | 日常协作、失败处理与 CI 如何执行 | [协作与记录](operations/repository-workflow.md)、[CI 覆盖与远端证据](operations/ci.md)、[ADR-001](decisions/ADR-001-repository-governance.md) |
+| QQ读取有哪些调研与已有方案、后续如何优化 | 先读[研究与方案总览](operations/qq-local-reading.md#研究与方案总览)：读取层次、计时边界、缺口、失败尝试、替代路线及未选择的问题；作者思考期间不继续采集/实验。实际操作仍见同页下方。[在线评审](reviews/2026-10-24-qq-online.md)、[ID访问优化](reviews/2026-10-24-qq-online-followup.md)、[首次与3份投影调查](reviews/2026-10-24-qq-cold-cause.md)、[归档默认提速](reviews/2026-10-24-qq-archive-fast.md)保留各轮证据；类型分类不作为生成原因 |
+| 在线新消息能否不等历史归档扫描 | [在线/历史解耦可行性提案](design/2026-10-24-qq-online-history-decoupling.md)，待作者确认、未实施；区分历史诊断与当前分区引导，比较按需/后台/持久索引的完整性、权限及生命周期风险，不承诺移走归档后首屏固定变快 |
 | 本地 HTTP API 如何与 Tauri 共用操作及事件 | [本地 API 架构与合成启动](architecture/local-api.md)、[ADR-002](decisions/ADR-002-local-api-runtime.md)、[N2 独立复审](reviews/2026-10-23-local-api-phase1.md)、[N3 独立复审](reviews/2026-10-23-local-api-phase2.md)；共享读写 runtime、主体归属与事件/UI 刷新已实现，默认关闭且仅合成验证 |
+| 完整 S1 API 链及外部/内置 agent 如何共用能力 | [实施计划与验收矩阵](plans/2026-10-25-s1-api-implementation.md)；方向已获同意，本轮仅规划、暂不改代码；接口/批准/结果回读/三入口验收及实际agent证据分层均在计划。背景见[架构分析](design/2026-10-25-backend-api-agent-analysis.md)，研究暂停与产品锁保持 |
 | 核心框架与当前实现是否一致、下一闭环如何执行 | [v1.3 修订与执行分析及 D109 实施回执](design/2026-10-22-core-framework-v1.3-execution.md)、[产品切片独立评审](reviews/2026-10-22-scoped-register-implementation.md)；精确人物／场合本地语域偏好已接存储／遗忘、Session/IPC/UI，范围与实际验证分别记录。原[文档核验](reviews/2026-10-22-core-framework-v1.3-revision.md)、[v1.2 增量审核](reviews/2026-10-22-core-framework-v1.2-review.md)、[v1.1 五层审核](reviews/2026-10-22-core-framework-v1.1-review.md)保留各自历史范围；全套 Claim/自动召回未实施 |
 | 调研、测试与实验结果如何保存、何时整理 | [AGENTS 记录要求](../AGENTS.md#调研测试与实验记录)；每次结果落盘，任务收尾/交接整理，活跃开发每 7 天检查；最近周整理范围及剩余项见 [STATUS](STATUS.md#记录维护) |
 | 不预设信息选项，从合成原文提取需求/来源并判断缺口与选材 | [开放任务完整流程](design/2026-10-22-open-task-flow.md)及[独立评审](reviews/2026-10-22-open-task-flow.md)；Sol 24/Luna 12 原文主批完成，预整理因 HTTP502/未知结算停止；系列实验已按作者要求暂停，见[检查点](design/2026-10-22-open-task-flow.md#暂停检查点2026-10-22) |

@@ -30,6 +30,8 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
 uuid = { workspace = true }
+zeroize = { workspace = true }
+soul-win-dpapi = { workspace = true }
 
 [dev-dependencies]
 soul-store = { workspace = true, features = ["test-repair"] }

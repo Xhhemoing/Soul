@@ -26,6 +26,7 @@ import {
   FORGET_NOTICE,
   IMPORT_LOCAL_ONLY_NOTICE,
   LLM_ENDPOINT_SESSION_ONLY_NOTICE,
+  LLM_ENDPOINT_SAVED_NOTICE,
   NO_ANSWERS_NOTICE,
   NOT_SENT_NOTICE,
   QUESTIONS,
@@ -204,6 +205,9 @@ describe("壳与核心的边界", () => {
     expect(
       rustConstant(readFileSync(SHELL_RS, "utf8"), "LLM_ENDPOINT_SESSION_ONLY_NOTICE"),
     ).toBe(LLM_ENDPOINT_SESSION_ONLY_NOTICE);
+    expect(
+      rustConstant(readFileSync(SHELL_RS, "utf8"), "LLM_ENDPOINT_SAVED_NOTICE"),
+    ).toBe(LLM_ENDPOINT_SAVED_NOTICE);
     expect(
       rustConstant(readFileSync(CORE_SESSION_RS, "utf8"), "ENDPOINT_UNPARSABLE_NOTICE"),
     ).toBe(ENDPOINT_UNPARSABLE_NOTICE);

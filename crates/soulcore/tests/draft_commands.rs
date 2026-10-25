@@ -193,7 +193,18 @@ fn the_confirmation_notice_names_what_the_request_body_actually_carries() {
         "the notice still calls the panel the payload: {}",
         plan.notice,
     );
-    for named in ["模型", "系统指令", "档案摘要", "占位", "不会替你发送"] {
+    for named in [
+        "模型",
+        "系统指令",
+        "档案摘要",
+        "本次回复意图",
+        "补充事实",
+        "历史引用",
+        "完整脱敏材料",
+        "本人历史正文也默认占位",
+        "占位",
+        "不会替你发送",
+    ] {
         assert!(
             plan.notice.contains(named),
             "the notice does not mention `{named}`: {}",
@@ -505,15 +516,7 @@ fn a_t3_preview_is_the_complete_redacted_material_that_leaves_once_approved() {
     let requests = endpoint.requests();
     assert_eq!(requests.len(), 1);
     let actual: serde_json::Value = serde_json::from_str(&requests[0].body).unwrap();
-    assert_eq!(
-        actual["messages"][1]["content"],
-        format!(
-            "{}\n{}\n{}",
-            soul_policy::e1::QUOTE_OPEN,
-            plan.body_preview,
-            soul_policy::e1::QUOTE_CLOSE
-        )
-    );
+    assert_eq!(actual["messages"][1]["content"], plan.body_preview);
     assert!(drafting
         .generate(&mut policy, &plan.approval(), NOW_MS)
         .is_err());

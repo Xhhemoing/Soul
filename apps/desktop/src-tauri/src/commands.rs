@@ -387,14 +387,18 @@ pub fn prepare_draft_with_insight(
     include_counts: bool,
     include_original: bool,
     include_goal: Option<bool>,
+    intent: Option<soulcore::commands::draft::ReplyIntent>,
 ) -> Result<InsightDraftPlan, SessionRefusal> {
-    session.held().prepare_draft_with_insight_and_goal(
-        &pasted,
-        &context_id,
-        include_counts,
-        include_original,
-        include_goal.unwrap_or(false),
-    )
+    session
+        .held()
+        .prepare_draft_with_insight_and_goal_and_intent(
+            &pasted,
+            &context_id,
+            include_counts,
+            include_original,
+            include_goal.unwrap_or(false),
+            intent,
+        )
 }
 
 #[tauri::command]
@@ -431,10 +435,15 @@ pub fn prepare_draft_with_memory(
     context_id: String,
     owner_ids: Vec<ContextMemoryId>,
     include_original: bool,
+    intent: Option<soulcore::commands::draft::ReplyIntent>,
 ) -> Result<MemoryDraftPlan, SessionRefusal> {
-    session
-        .held()
-        .prepare_draft_with_memory(&pasted, &context_id, &owner_ids, include_original)
+    session.held().prepare_draft_with_memory_and_intent(
+        &pasted,
+        &context_id,
+        &owner_ids,
+        include_original,
+        intent,
+    )
 }
 
 #[tauri::command]
@@ -745,8 +754,49 @@ pub fn prepare_draft(
     session: State<'_, SessionState>,
     pasted: String,
     include_original: Option<bool>,
+    intent: Option<soulcore::commands::draft::ReplyIntent>,
 ) -> Result<E1DraftPlan, SessionRefusal> {
-    session.held().prepare_draft(&pasted, include_original)
+    session
+        .held()
+        .prepare_draft_with_intent(&pasted, include_original, intent)
+}
+
+/// Browse only verified indexed one-to-one conversation metadata.
+#[tauri::command]
+pub fn list_conversations(
+    session: State<'_, SessionState>,
+    request: soulcore::commands::session::ConversationsRequest,
+) -> Result<soulcore::commands::session::ConversationsView, SessionRefusal> {
+    session.held().list_conversations(&request)
+}
+#[tauri::command]
+pub fn conversation_timeline(
+    session: State<'_, SessionState>,
+    request: soulcore::commands::session::ConversationTimelineRequest,
+) -> Result<soulcore::commands::session::ConversationTimelineView, SessionRefusal> {
+    session.held().conversation_timeline(&request)
+}
+/// A complete local preview, with no E1 grant implicit in the read.
+#[tauri::command]
+pub fn select_conversation_segment(
+    session: State<'_, SessionState>,
+    request: soulcore::commands::session::ConversationSegmentRequest,
+) -> Result<soulcore::commands::session::ConversationSegmentView, SessionRefusal> {
+    session.held().select_conversation_segment(&request)
+}
+#[tauri::command]
+pub fn prepare_conversation_draft(
+    session: State<'_, SessionState>,
+    request: soulcore::commands::session::ConversationDraftRequest,
+) -> Result<E1DraftPlan, SessionRefusal> {
+    session.held().prepare_conversation_draft(&request)
+}
+#[tauri::command]
+pub fn draft_conversation_reply(
+    session: State<'_, SessionState>,
+    request: soulcore::commands::session::ConversationLocalDraftRequest,
+) -> Result<DraftValue, SessionRefusal> {
+    session.held().draft_conversation_reply(&request)
 }
 
 /// Step two: the user read the counts on screen and approved this exact
@@ -788,10 +838,24 @@ pub fn set_user_endpoint(
     session.held().set_user_endpoint(&url)
 }
 
-/// The user took the address away again. The guard goes back to refusing every
-/// origin, which is the state a fresh launch is in.
+/// Save the user's endpoint settings and DPAPI-protected optional bearer key.
+/// Validation and persistence complete before the live configuration changes;
+/// naming the endpoint makes no network request.
 #[tauri::command]
-pub fn clear_user_endpoint(session: State<'_, SessionState>) -> ConfigSnapshot {
+pub fn configure_user_endpoint(
+    session: State<'_, SessionState>,
+    configuration: soulcore::commands::session::EndpointConfiguration,
+) -> Result<ConfigSnapshot, SessionRefusal> {
+    session.require_product_mode()?;
+    session.held().configure_user_endpoint(configuration)
+}
+
+/// Clear saved endpoint settings before withdrawing the live destination.
+/// A persistence failure is returned without claiming the settings were cleared.
+#[tauri::command]
+pub fn clear_user_endpoint(
+    session: State<'_, SessionState>,
+) -> Result<ConfigSnapshot, SessionRefusal> {
     session.held().clear_user_endpoint()
 }
 
@@ -1098,6 +1162,11 @@ pub const COMMAND_NAMES: &[&str] = &[
     "prepare_assistance_context",
     "evidence_sources",
     "read_evidence_event",
+    "list_conversations",
+    "conversation_timeline",
+    "select_conversation_segment",
+    "prepare_conversation_draft",
+    "draft_conversation_reply",
     "prepare_insight_context",
     "local_draft_with_insight",
     "prepare_draft_with_insight",
@@ -1132,6 +1201,7 @@ pub const COMMAND_NAMES: &[&str] = &[
     "generate_draft",
     "discard_draft",
     "set_user_endpoint",
+    "configure_user_endpoint",
     "clear_user_endpoint",
     "preview_soul_import_v1",
     "preview_telegram",
@@ -1175,7 +1245,7 @@ mod shared_state_tests {
             .set_user_endpoint("http://127.0.0.1:9")
             .unwrap();
         assert!(worker.held().snapshot().llm_endpoint_configured);
-        worker.held().clear_user_endpoint();
+        worker.held().clear_user_endpoint().unwrap();
         assert!(!state.held().snapshot().llm_endpoint_configured);
         let first = state.held().store().expect("synthetic store opens");
         let second = worker.held().store().expect("same store opens");

@@ -197,12 +197,7 @@ fn wire_defaults_to_local_marker_and_only_explicit_counts_use_the_trusted_aggreg
         let json: serde_json::Value = serde_json::from_str(&recorded.body).unwrap();
         assert_eq!(
             json["messages"][1]["content"],
-            format!(
-                "{}\n{}\n{}",
-                soul_policy::e1::QUOTE_OPEN,
-                prepared.prepared.body_preview,
-                soul_policy::e1::QUOTE_CLOSE
-            )
+            prepared.prepared.body_preview
         );
         for id in [
             bundle.bundle_id,

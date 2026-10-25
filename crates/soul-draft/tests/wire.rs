@@ -11,7 +11,7 @@
 //! nowhere in them to name a host — the URL comes off the permit — which is
 //! the shape AC-11 is asking for.
 
-use soul_policy::e1::{E1RequestPlan, DRAFTING_INSTRUCTION, QUOTE_CLOSE, QUOTE_OPEN};
+use soul_policy::e1::{E1RequestPlan, DRAFTING_INSTRUCTION};
 use soul_policy::net_guard::{EgressConfig, NetGuard};
 use soul_policy::redactor::{
     ExemptionRequest, KnownIdentifiers, RedactedBody, Redactor, ACCOUNT_PLACEHOLDER,
@@ -174,11 +174,19 @@ fn the_instruction_slot_holds_the_constant_and_the_paste_is_quoted_material() {
 
     let (role, content) = &messages[1];
     assert_eq!(role, "user");
-    assert!(content.starts_with(QUOTE_OPEN));
-    assert!(content.trim_end().ends_with(QUOTE_CLOSE));
+    let nonce = content
+        .lines()
+        .next()
+        .and_then(|line| line.strip_prefix("<<<CURRENT_OWNER_"))
+        .and_then(|line| line.strip_suffix(">>>"))
+        .expect("current-owner section opening");
+    assert!(content.contains(&format!(
+        "<<<END_CURRENT_OWNER_{nonce}>>>\n<<<QUOTED_HISTORY_{nonce}>>>"
+    )));
+    assert!(content.ends_with(&format!("<<<END_QUOTED_HISTORY_{nonce}>>>")));
     assert!(
         content.contains(BRIEF_HEADING),
-        "the profile brief travels as material, above the conversation",
+        "the current profile is present above the quoted conversation",
     );
 }
 

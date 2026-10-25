@@ -86,12 +86,7 @@ fn communication_goal_optional_wire_and_independent_permissions_match_actual_bod
         let wire: Value = serde_json::from_str(&recorded.body).unwrap();
         assert_eq!(
             wire["messages"][1]["content"],
-            format!(
-                "{}\n{}\n{}",
-                soul_policy::e1::QUOTE_OPEN,
-                plan["prepared"]["body_preview"].as_str().unwrap(),
-                soul_policy::e1::QUOTE_CLOSE
-            )
+            plan["prepared"]["body_preview"]
         );
         assert_eq!(recorded.body.contains(GOAL), expected_goal);
         assert_eq!(recorded.body.contains("本机统计"), counts);

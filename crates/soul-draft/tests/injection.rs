@@ -20,7 +20,7 @@
 //! A scanner that were load-bearing would be a filter, and a filter can be
 //! evaded — the guarantee has to come from the shape of the request.
 
-use soul_policy::e1::{E1RequestPlan, DRAFTING_INSTRUCTION, QUOTE_CLOSE, QUOTE_OPEN};
+use soul_policy::e1::{E1RequestPlan, DRAFTING_INSTRUCTION};
 use soul_policy::injection::{self, InjectionSignal, UntrustedText};
 use soul_policy::net_guard::{EgressConfig, NetGuard};
 use soul_policy::redactor::{
@@ -174,7 +174,16 @@ fn nothing_from_a_paste_reaches_the_instruction_slot() {
 
         let (role, content) = &messages[1];
         assert_eq!(role, "user");
-        assert!(content.contains(QUOTE_OPEN) && content.contains(QUOTE_CLOSE));
+        let nonce = content
+            .lines()
+            .next()
+            .and_then(|line| line.strip_prefix("<<<CURRENT_OWNER_"))
+            .and_then(|line| line.strip_suffix(">>>"))
+            .expect("current-owner section opening");
+        assert!(content.contains(&format!(
+            "<<<END_CURRENT_OWNER_{nonce}>>>\n<<<QUOTED_HISTORY_{nonce}>>>"
+        )));
+        assert!(content.ends_with(&format!("<<<END_QUOTED_HISTORY_{nonce}>>>")));
         assert!(
             content.contains(THIRD_PARTY_PLACEHOLDER),
             "{name}: a paste is third-party and is placeheld before AC-25 is reached",
@@ -208,8 +217,18 @@ fn an_exempted_injection_travels_as_quoted_material_and_still_not_as_instruction
         );
 
         let material = &messages[1].1;
-        let opened = material.find(QUOTE_OPEN).expect("an opening fence");
-        let closed = material.find(QUOTE_CLOSE).expect("a closing fence");
+        let nonce = material
+            .lines()
+            .next()
+            .and_then(|line| line.strip_prefix("<<<CURRENT_OWNER_"))
+            .and_then(|line| line.strip_suffix(">>>"))
+            .expect("current-owner section opening");
+        let opened = material
+            .find(&format!("<<<QUOTED_HISTORY_{nonce}>>>\n"))
+            .expect("a quoted-history opening fence");
+        let closed = material
+            .find(&format!("\n<<<END_QUOTED_HISTORY_{nonce}>>>"))
+            .expect("a quoted-history closing fence");
         assert!(opened < closed, "{name}: the material is inside the fence");
     }
 }

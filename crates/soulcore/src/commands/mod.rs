@@ -36,6 +36,7 @@
 //! own those and a shell that owned them would be a shell holding state.
 
 pub mod collect;
+pub mod conversation;
 pub mod draft;
 pub mod fileplan;
 pub mod graph;

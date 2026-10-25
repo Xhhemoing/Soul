@@ -571,7 +571,7 @@ fn http_checks(
             request(
                 address,
                 auth,
-                Some("https://foreign.invalid"),
+                Some("http://localhost:9"),
                 "GET",
                 "/v1/status",
                 &Value::Null,

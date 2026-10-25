@@ -721,7 +721,7 @@ fn slow_source_check_is_not_a_late_dispatch_and_stop_is_pure_memory_even_while_s
         .assistance_notification_runtime_status()
         .last_error
         .is_none());
-    s.clear_user_endpoint();
+    s.clear_user_endpoint().unwrap();
     s.revoke_collect_consent().unwrap();
     assert!(start.elapsed() < Duration::from_secs(1));
     drop(guard);

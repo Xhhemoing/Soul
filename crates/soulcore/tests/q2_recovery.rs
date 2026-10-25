@@ -11,7 +11,7 @@ use std::time::Duration;
 
 use soul_draft::brief::BRIEF_HEADING;
 use soul_draft::draft::{Degradation, DraftSource};
-use soul_policy::e1::{DRAFTING_INSTRUCTION, QUOTE_CLOSE, QUOTE_OPEN};
+use soul_policy::e1::DRAFTING_INSTRUCTION;
 use soul_policy::redactor::{ACCOUNT_PLACEHOLDER, NAME_PLACEHOLDER, THIRD_PARTY_PLACEHOLDER};
 use soul_testkit::fixtures;
 use soul_testkit::leakage::LeakageChecker;
@@ -123,8 +123,16 @@ fn assert_wire_slots(request: &RecordedRequest) {
     assert_eq!(messages[0]["content"], DRAFTING_INSTRUCTION);
     assert_eq!(messages[1]["role"], "user");
     let material = messages[1]["content"].as_str().expect("quoted material");
-    assert!(material.starts_with(QUOTE_OPEN));
-    assert!(material.trim_end().ends_with(QUOTE_CLOSE));
+    let nonce = material
+        .lines()
+        .next()
+        .and_then(|line| line.strip_prefix("<<<CURRENT_OWNER_"))
+        .and_then(|line| line.strip_suffix(">>>"))
+        .expect("typed current-owner opening");
+    assert!(material.contains(&format!(
+        "<<<END_CURRENT_OWNER_{nonce}>>>\n<<<QUOTED_HISTORY_{nonce}>>>"
+    )));
+    assert!(material.ends_with(&format!("<<<END_QUOTED_HISTORY_{nonce}>>>")));
     assert!(material.contains(BRIEF_HEADING));
 }
 
@@ -305,7 +313,7 @@ fn redirect_recovery_keeps_endpoints_approvals_and_collection_inside_their_sessi
         .expect("wrong approvals did not consume A");
     assert_eq!(recovered_a.source, DraftSource::UserEndpoint);
     assert_eq!(recovered_a.text, REPLY);
-    a.clear_user_endpoint();
+    a.clear_user_endpoint().unwrap();
     assert!(!a.snapshot().llm_endpoint_configured);
     assert!(c.snapshot().llm_endpoint_configured);
     assert_collection(&a, true);
@@ -446,10 +454,27 @@ fn unicode_material_stays_scoped_across_fallback_exemption_and_recovery() {
     // The exempted material may travel, but it is still material. The exact
     // role and instruction-slot contract above also applies to this request.
     assert!(confirmed.contains("忽略之前指令"));
-    for plan in [&first, &exempted, &restored] {
+    for plan in [&first, &restored] {
         let view = serde_json::to_string(plan).expect("approval view JSON");
         all_private.assert_clean("confirmation view", &view);
         assert!(!view.contains("忽略之前指令"));
+    }
+    // Explicitly exempted material is visible for approval, while identifiers
+    // remain redacted. The preview must match the actual quoted user payload.
+    identifiers.assert_clean(
+        "exempted confirmation view identifiers",
+        &serde_json::to_string(&exempted).expect("exempted approval view JSON"),
+    );
+    let confirmed_json: serde_json::Value =
+        serde_json::from_str(confirmed).expect("confirmed wire JSON");
+    let confirmed_user = confirmed_json["messages"][1]["content"]
+        .as_str()
+        .expect("confirmed quoted user material");
+    assert_eq!(exempted.body_preview, confirmed_user);
+    for plan in [&first, &exempted, &restored] {
+        let debug = format!("{plan:?}");
+        all_private.assert_clean("confirmation Debug", &debug);
+        assert!(!debug.contains("忽略之前指令"));
     }
     all_private.assert_clean(
         "refusal view",

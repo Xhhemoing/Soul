@@ -12,9 +12,19 @@
 
 一切出站必须带 `egress_class ∈ {E0,E1,L}`（schema 与文档一律用 `L`，不用 `loopback`）。E0 在 v0.1 构建期消除：无 cloud feature、无项目方域名、CI 源码断言。E1 仅用户配置的精确 origin；配置变更会使计划哈希失效；跨 origin 重定向拒绝。WebView 只加载本地资源。关闭 Tauri updater。
 
+## 端点凭据
+
+D113 的可选端点 API Key 由 Windows 用户级 DPAPI 保护，与数据库 KEK 文件分开；端点设置中仅存密文。明文不进 Debug、审计、配置、预览、错误或日志，只在构造同一许可 origin 的 Authorization 请求头时使用。设置只显示凭据是否存在；更换 origin 必须明确替换或清除凭据。全新安装仍未配置，明确保存后可重开，但不持久化任何生成批准。具体实现与运行证据见 [S1 端点计划](plans/2026-10-24-s1-reply-development.md)。
+
 ## 第三人 redactor
 
 默认占位。单次整条豁免需二次确认，审计 `egress.third_party_body_included` 不含正文。研究预览无豁免。泄漏测试：≥8 字 n-gram。
+
+D114允许另选同一一对一会话的连续导入片段，含待回消息最多10条、合计4000Unicode字符。核心核对来源、顺序与Owner/ThirdParty归属，UI不提交正文/归属作为权威。完整预览与二次确认后按值消耗本次片段豁免，姓名/账号仍占位；重新准备、来源变化或遗忘使旧准备失效。此能力的开发先用合成数据，具体采纳与验证状态见[ADR-004](decisions/ADR-004-s1-reply-development.md#d114一对一会话片段的本次授权)及[S1计划](plans/2026-10-24-s1-reply-development.md)。
+
+## 起草意图与引用历史
+
+D115的当前档案/意图与引用历史由类型区分，不解析材料中的标记来授予指令身份；历史Owner消息、Memory和Insight保持引用用途。system为编译期常量，运行时文本经过redactor。准备时生成并持有一次随机围栏，碰撞拒绝，预览/JSON预算/批准/发送复用同一份材料；改变意图使旧批准失效。结构回归与模型语义观察分别记录，随机围栏不证明注入免疫，详见[ADR-004](decisions/ADR-004-s1-reply-development.md#d115显式回复意图与请求材料分区)。
 
 ## 密钥与遗忘
 

@@ -520,6 +520,7 @@ fn a_restart_reopens_a_closed_collection() {
         StoredConfig {
             wizard_completed: true,
             authorized_roots: Vec::new(),
+            endpoint: None,
         },
     );
 

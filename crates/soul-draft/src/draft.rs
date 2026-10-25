@@ -133,15 +133,34 @@ impl Degradation {
 }
 
 /// The conversation a draft is being written against, plus who the user is.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct DraftRequest {
     brief: ProfileBrief,
     turns: Vec<Turn>,
+    intent: soul_policy::reply_intent::ReplyIntent,
+}
+impl std::fmt::Debug for DraftRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DraftRequest")
+            .field("turn_count", &self.turns.len())
+            .finish_non_exhaustive()
+    }
 }
 
 impl DraftRequest {
     pub fn new(brief: ProfileBrief, turns: Vec<Turn>) -> DraftRequest {
-        DraftRequest { brief, turns }
+        DraftRequest {
+            brief,
+            turns,
+            intent: Default::default(),
+        }
+    }
+    pub fn with_intent(mut self, intent: soul_policy::reply_intent::ReplyIntent) -> Self {
+        self.intent = intent;
+        self
+    }
+    pub fn intent(&self) -> &soul_policy::reply_intent::ReplyIntent {
+        &self.intent
     }
 
     /// The paste box: whatever the user pasted is one turn belonging to
@@ -332,20 +351,50 @@ impl Drafter {
         request: &DraftRequest,
         exemption: Option<OneShotExemption>,
     ) -> DraftResult<RedactedBody> {
-        let mut turns = Vec::with_capacity(request.turns.len() + 1);
-        turns.push(Turn::new(
-            BRIEF_TURN_ID,
-            SealedSubject::Owner,
-            request.brief.render()?,
-        ));
-        turns.extend(request.turns.iter().cloned());
-
-        Ok(match exemption {
+        let history = match exemption {
             Some(exemption) => self
                 .redactor
-                .redact_for_e1_with_exemption(&turns, exemption),
-            None => self.redactor.redact_for_e1(&turns),
-        })
+                .redact_for_e1_with_exemption(&request.turns, exemption),
+            None => self.redactor.redact_for_e1(&request.turns),
+        };
+        self.redactor
+            .attach_current_owner(history, &request.brief.render()?, &request.intent)
+            .map_err(|_| {
+                crate::error::DraftError::Generation(GenerationRefused::new(
+                    "invalid draft section composition",
+                ))
+            })
+    }
+
+    /// A verified source fragment has its own one-shot grant. Imported owner
+    /// history remains history and is also hidden without this confirmation.
+    pub fn redact_segment(
+        &self,
+        request: &DraftRequest,
+        confirmed: bool,
+    ) -> DraftResult<RedactedBody> {
+        let grant =
+            soul_policy::redactor::OneShotSegmentExemption::confirm(request.turns(), confirmed)
+                .map_err(|_| {
+                    crate::error::DraftError::Generation(GenerationRefused::new(
+                        "invalid conversation fragment",
+                    ))
+                })?;
+        let material = self
+            .redactor
+            .redact_segment_for_e1(request.turns(), grant)
+            .map_err(|_| {
+                crate::error::DraftError::Generation(GenerationRefused::new(
+                    "invalid conversation fragment",
+                ))
+            })?;
+        self.redactor
+            .attach_current_owner(material, &request.brief.render()?, &request.intent)
+            .map_err(|_| {
+                crate::error::DraftError::Generation(GenerationRefused::new(
+                    "invalid conversation fragment",
+                ))
+            })
     }
 
     /// Redact the conversation once and every memory independently without

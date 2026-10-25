@@ -27,13 +27,42 @@ async function preview(user: ReturnType<typeof userEvent.setup>): Promise<void> 
 }
 
 describe("本次手选记忆的真实起草UI", () => {
+  it("本次意图统一进入Memory准备，不扩大本人原文许可", async () => {
+    const { core, user } = await page();
+    await user.selectOptions(screen.getByLabelText("本次模型回复意图"), "decline");
+    fireEvent.change(screen.getByLabelText("补充说明（用于模型回复）"), { target: { value: " 合成已有安排 " } });
+    await preview(user);
+    await user.click(screen.getByRole("button", { name: "用你自己的模型端点写" }));
+    expect(core.callsTo("prepare_draft_with_memory")[0]?.payload).toEqual({ pasted: TEXT,
+      contextId: DRAFT_CONTEXT_ID, ownerIds: [], includeOriginal: false, intent: { kind: "decline", note: "合成已有安排" } });
+  });
+  it("意图编辑拒收迟到Memory预览，不恢复旧context", async () => {
+    const pending = deferred<MemoryContextView>();
+    const { core, user } = await page({ preparingMemory: () => pending.promise });
+    await user.click(screen.getByRole("button", { name: "预览本次记忆与出处" }));
+    await waitFor(() => expect(core.callsTo("prepare_memory_context")).toHaveLength(1));
+    fireEvent.change(screen.getByLabelText("补充说明（用于模型回复）"), { target: { value: "合成事实已变" } });
+    await act(async () => { pending.resolve(aMemoryContextView()); await pending.promise; });
+    expect(screen.queryByRole("heading", { name: "合成图书馆偏好" })).toBeNull();
+    expect(core.callsTo("prepare_draft_with_memory")).toHaveLength(0);
+  });
+  it("Memory预览点击后、工厂微任务前改意图，不启动旧预览IPC", async () => {
+    const { core } = await page(); const oldPreview = screen.getByRole("button", { name: "预览本次记忆与出处" });
+    act(() => {
+      oldPreview.click();
+      fireEvent.change(screen.getByLabelText("本次模型回复意图"), { target: { value: "defer" } });
+    });
+    await idle();
+    expect(core.callsTo("prepare_memory_context")).toHaveLength(0);
+    expect(screen.queryByRole("heading", { name: "合成图书馆偏好" })).toBeNull();
+  });
   it("候选和关键词只提交明确范围；默认本人原文未勾选，最终引用与实际字节独立展示", async () => {
     const { core, user } = await page(); await user.type(screen.getByLabelText("仅在本次候选内查关键词"), "图书馆"); await preview(user);
     expect(core.callsTo("prepare_memory_context")[0]?.payload).toEqual({ request: { candidate_ids: [DRAFT_MEMORY_ID], query: "图书馆", memory_type: null, time_specific: false } });
     const owner = screen.getByRole("checkbox", { name: /本次另行允许/ }); expect(owner).not.toBeChecked();
     await user.click(screen.getByRole("button", { name: "用你自己的模型端点写" }));
     await screen.findByRole("heading", { name: "确认这一次要生成什么" });
-    expect(core.callsTo("prepare_draft_with_memory")[0]?.payload).toEqual({ pasted: TEXT, contextId: DRAFT_CONTEXT_ID, ownerIds: [], includeOriginal: false });
+    expect(core.callsTo("prepare_draft_with_memory")[0]?.payload).toEqual({ pasted: TEXT, contextId: DRAFT_CONTEXT_ID, ownerIds: [], includeOriginal: false, intent: { kind: "answer_only", note: "" } });
     expect(owner).toBeDisabled(); expect(screen.getByText(/完整请求 UTF-8 JSON：1024 字节/)).toBeVisible();
     expect(screen.getByText("明确提供的本人记录：无，记忆正文保持本地")).toBeVisible();
     expect(core.callsTo("generate_draft")).toHaveLength(0);
@@ -48,8 +77,8 @@ describe("本次手选记忆的真实起草UI", () => {
     await user.click(screen.getByTestId("e1-carry-original"));
     await waitFor(() => expect(core.callsTo("prepare_draft_with_memory")).toHaveLength(2));
     expect(core.callsTo("prepare_draft_with_memory").map((call) => call.payload)).toEqual([
-      { pasted: TEXT, contextId: DRAFT_CONTEXT_ID, ownerIds: [DRAFT_MEMORY_ID], includeOriginal: false },
-      { pasted: TEXT, contextId: DRAFT_CONTEXT_ID, ownerIds: [DRAFT_MEMORY_ID], includeOriginal: true },
+      { pasted: TEXT, contextId: DRAFT_CONTEXT_ID, ownerIds: [DRAFT_MEMORY_ID], includeOriginal: false, intent: { kind: "answer_only", note: "" } },
+      { pasted: TEXT, contextId: DRAFT_CONTEXT_ID, ownerIds: [DRAFT_MEMORY_ID], includeOriginal: true, intent: { kind: "answer_only", note: "" } },
     ]); expect(core.callsTo("generate_draft")).toHaveLength(0);
   });
   it("Clarify没有grant时两种生成都阻止，须明确清除后才能普通fallback", async () => {

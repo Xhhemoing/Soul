@@ -32,6 +32,36 @@ async function preview(user: ReturnType<typeof userEvent.setup>): Promise<void> 
 }
 
 describe("明确本地统计参与本次起草", () => {
+  it("本次意图统一进入Insight准备，计数和目标默认许可不变", async () => {
+    const { native, user } = await page();
+    await user.selectOptions(screen.getByLabelText("本次模型回复意图"), "accept");
+    fireEvent.change(screen.getByLabelText("补充说明（用于模型回复）"), { target: { value: " 合成时间已确认 " } });
+    await preview(user);
+    await user.click(screen.getByRole("button", { name: "用你自己的模型端点写" }));
+    expect(native.callsTo("prepare_draft_with_insight")[0]?.payload).toEqual({ pasted: TEXT,
+      contextId: INSIGHT_CONTEXT_ID, includeCounts: false, includeOriginal: false, includeGoal: false,
+      intent: { kind: "accept", note: "合成时间已确认" } });
+  });
+  it("意图编辑拒收迟到Insight预览，不恢复旧计数用途", async () => {
+    const pending = deferred<InsightContextView>();
+    const { native, user } = await page({ preparingInsight: () => pending.promise });
+    await user.click(screen.getByRole("button", { name: "预览本次统计与出处" }));
+    await waitFor(() => expect(native.callsTo("prepare_insight_context")).toHaveLength(1));
+    fireEvent.change(screen.getByLabelText("补充说明（用于模型回复）"), { target: { value: "合成事实已变" } });
+    await act(async () => { pending.resolve(anInsightContext()); await pending.promise; });
+    expect(screen.queryByRole("heading", { name: "本次统计材料出处" })).toBeNull();
+    expect(native.callsTo("prepare_draft_with_insight")).toHaveLength(0);
+  });
+  it("Insight预览点击后、工厂微任务前改意图，不启动旧预览IPC", async () => {
+    const { native } = await page(); const oldPreview = screen.getByRole("button", { name: "预览本次统计与出处" });
+    act(() => {
+      oldPreview.click();
+      fireEvent.change(screen.getByLabelText("本次模型回复意图"), { target: { value: "decline" } });
+    });
+    await idle();
+    expect(native.callsTo("prepare_insight_context")).toHaveLength(0);
+    expect(screen.queryByRole("heading", { name: "本次统计材料出处" })).toBeNull();
+  });
   it("真实Import页从同操作选B只保留ID且替换memory；显式本地预览/起草没有E1", async () => {
     const network = forbidNetwork();
     const native = installFakeCore({ insights: [aLocalInsight({ summaries: [aPersonSummary(), aPersonSummary({ contact_id: B })] })] });
@@ -58,10 +88,10 @@ describe("明确本地统计参与本次起草", () => {
     const checkbox = screen.getByRole("checkbox", { name: /匿名 A2 派生计数/ }); expect(checkbox).not.toBeChecked();
     await user.click(checkbox); await user.click(screen.getByRole("button", { name: "用你自己的模型端点写" }));
     await screen.findByRole("heading", { name: "确认这一次要生成什么" }); expect(checkbox).toBeDisabled();
-    expect(native.callsTo("prepare_draft_with_insight")[0]?.payload).toEqual({ pasted: TEXT, contextId: INSIGHT_CONTEXT_ID, includeCounts: true, includeOriginal: false, includeGoal: false });
+    expect(native.callsTo("prepare_draft_with_insight")[0]?.payload).toEqual({ pasted: TEXT, contextId: INSIGHT_CONTEXT_ID, includeCounts: true, includeOriginal: false, includeGoal: false, intent: { kind: "answer_only", note: "" } });
     await user.click(screen.getByTestId("e1-carry-original"));
     await waitFor(() => expect(native.callsTo("prepare_draft_with_insight")).toHaveLength(2));
-    expect(native.callsTo("prepare_draft_with_insight")[1]?.payload).toEqual({ pasted: TEXT, contextId: INSIGHT_CONTEXT_ID, includeCounts: true, includeOriginal: true, includeGoal: false });
+    expect(native.callsTo("prepare_draft_with_insight")[1]?.payload).toEqual({ pasted: TEXT, contextId: INSIGHT_CONTEXT_ID, includeCounts: true, includeOriginal: true, includeGoal: false, intent: { kind: "answer_only", note: "" } });
     await screen.findByRole("heading", { name: "确认这一次要生成什么" });
     expect(screen.getByText("本次模型请求包含已勾选的匿名 A2 派生计数。")).toBeVisible();
     expect(screen.getByText(/完整请求 UTF-8 JSON：1200 字节/)).toBeVisible();
