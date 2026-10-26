@@ -22,6 +22,7 @@ soul-graph = { workspace = true }
 soul-import = { workspace = true }
 soul-profile = { workspace = true }
 soul-memory = { workspace = true }
+soul-index = { workspace = true }
 soul-collect = { workspace = true }
 soul-draft = { workspace = true }
 soul-fileplan = { workspace = true }

@@ -11,6 +11,418 @@ const COMMANDS_RS: &str = include_str!("../src/commands.rs");
 const CORE_TS: &str = include_str!("../../src/core.ts");
 const LIB_RS: &str = include_str!("../src/lib.rs");
 
+/// Remove comments and whitespace, but preserve every Rust token. In
+/// particular, braces in strings/comments must not truncate a closure body.
+fn compact_code(source: &str) -> String {
+    let bytes = source.as_bytes();
+    let mut result = Vec::new();
+    let mut at = 0;
+    while at < bytes.len() {
+        if bytes[at..].starts_with(b"//") {
+            at += 2;
+            while at < bytes.len() && bytes[at] != b'\n' {
+                at += 1;
+            }
+        } else if bytes[at..].starts_with(b"/*") {
+            at += 2;
+            let mut depth = 1;
+            while at < bytes.len() && depth != 0 {
+                if bytes[at..].starts_with(b"/*") {
+                    depth += 1;
+                    at += 2;
+                } else if bytes[at..].starts_with(b"*/") {
+                    depth -= 1;
+                    at += 2;
+                } else {
+                    at += 1;
+                }
+            }
+            assert_eq!(depth, 0, "unterminated Rust comment");
+        } else if bytes[at] == b'"' {
+            result.push(bytes[at]);
+            at += 1;
+            while at < bytes.len() {
+                let current = bytes[at];
+                result.push(current);
+                at += 1;
+                if current == b'\\' && at < bytes.len() {
+                    result.push(bytes[at]);
+                    at += 1;
+                } else if current == b'"' {
+                    break;
+                }
+            }
+        } else {
+            if !bytes[at].is_ascii_whitespace() {
+                result.push(bytes[at]);
+            }
+            at += 1;
+        }
+    }
+    String::from_utf8(result).expect("source stays UTF-8")
+}
+
+fn matching_close(source: &str, open: usize) -> Option<usize> {
+    let bytes = source.as_bytes();
+    let closing = match *bytes.get(open)? {
+        b'(' => b')',
+        b'{' => b'}',
+        b'[' => b']',
+        _ => return None,
+    };
+    let mut depth = 1;
+    let mut at = open + 1;
+    while at < bytes.len() {
+        if bytes[at] == b'"' {
+            at += 1;
+            while at < bytes.len() {
+                if bytes[at] == b'\\' {
+                    at += 2;
+                } else if bytes[at] == b'"' {
+                    at += 1;
+                    break;
+                } else {
+                    at += 1;
+                }
+            }
+            continue;
+        }
+        if bytes[at] == bytes[open] {
+            depth += 1;
+        }
+        if bytes[at] == closing {
+            depth -= 1;
+            if depth == 0 {
+                return Some(at);
+            }
+        }
+        at += 1;
+    }
+    None
+}
+
+fn command_parts(source: &str, name: &str) -> Option<(String, String)> {
+    let source = compact_code(source);
+    let position = source
+        .find(&format!("pubfn{name}("))
+        .or_else(|| source.find(&format!("pubasyncfn{name}(")))?;
+    let rest = &source[position..];
+    let open = rest.find('{')?;
+    let close = matching_close(rest, open)?;
+    Some((rest[..open].to_owned(), rest[open + 1..close].to_owned()))
+}
+
+/// Only a final comma in a known argument list is optional. Tuples, extra
+/// arguments, nested statements and closure conditions are never normalized.
+fn arguments(source: &str, angle_brackets: bool) -> Option<Vec<&str>> {
+    let bytes = source.as_bytes();
+    let mut result = Vec::new();
+    let mut stack = Vec::new();
+    let mut start = 0;
+    let mut at = 0;
+    while at < bytes.len() {
+        match bytes[at] {
+            b'"' => {
+                at += 1;
+                while at < bytes.len() {
+                    if bytes[at] == b'\\' {
+                        at += 2;
+                    } else if bytes[at] == b'"' {
+                        break;
+                    } else {
+                        at += 1;
+                    }
+                }
+            }
+            b'(' => stack.push(b')'),
+            b'[' => stack.push(b']'),
+            b'{' => stack.push(b'}'),
+            b'<' if angle_brackets => stack.push(b'>'),
+            b')' | b']' | b'}' => {
+                if stack.pop() != Some(bytes[at]) {
+                    return None;
+                }
+            }
+            b'>' if angle_brackets => {
+                if stack.pop() != Some(b'>') {
+                    return None;
+                }
+            }
+            b',' if stack.is_empty() => {
+                if start == at {
+                    return None;
+                }
+                result.push(&source[start..at]);
+                start = at + 1;
+            }
+            _ => {}
+        }
+        at += 1;
+    }
+    if !stack.is_empty() {
+        return None;
+    }
+    if start < source.len() {
+        result.push(&source[start..]);
+    }
+    Some(result)
+}
+
+fn call_arguments<'a>(source: &'a str, callee: &str) -> Option<Vec<&'a str>> {
+    let rest = source.strip_prefix(callee)?;
+    if !rest.starts_with('(') || matching_close(rest, 0)? != rest.len() - 1 {
+        return None;
+    }
+    arguments(&rest[1..rest.len() - 1], false)
+}
+
+fn exact_call(source: &str, callee: &str, expected: &[&str]) -> bool {
+    call_arguments(source, callee).is_some_and(|actual| actual == expected)
+}
+
+fn closure_expression<'a>(source: &'a str, prefix: &str) -> Option<&'a str> {
+    let expression = source.strip_prefix(prefix)?;
+    if expression.starts_with('{') {
+        if matching_close(expression, 0)? != expression.len() - 1 {
+            return None;
+        }
+        Some(&expression[1..expression.len() - 1])
+    } else {
+        Some(expression)
+    }
+}
+
+fn has_trusted_ui_caller(signature: &str) -> bool {
+    let Some(open) = signature.find('(') else {
+        return false;
+    };
+    let Some(close) = matching_close(signature, open) else {
+        return false;
+    };
+    arguments(&signature[open + 1..close], true).is_some_and(|parameters| {
+        parameters
+            .iter()
+            .filter(|parameter| **parameter == "caller:UiCaller")
+            .count()
+            == 1
+    })
+}
+
+enum RuntimeForward {
+    Context(&'static str, &'static [&'static str]),
+    Direct(&'static str, &'static [&'static str], bool, bool),
+    Generate,
+}
+
+fn runtime_forward(name: &str) -> Option<RuntimeForward> {
+    use RuntimeForward::{Context, Direct, Generate};
+    Some(match name {
+        "prepare_assistance_context" => Context("prepare_assistance_context", &["request"]),
+        "prepare_insight_context" => Context("prepare_insight_context", &["request"]),
+        "local_draft_with_insight" => {
+            Context("local_draft_with_insight", &["&pasted", "&context_id"])
+        }
+        "prepare_draft_with_insight" => Context(
+            "prepare_draft_with_insight_and_goal_and_intent",
+            &[
+                "&pasted",
+                "&context_id",
+                "include_counts",
+                "include_original",
+                "include_goal.unwrap_or(false)",
+                "intent",
+            ],
+        ),
+        "prepare_memory_context" => Context("prepare_memory_context", &["request"]),
+        "prepare_task_context" => Context("prepare_task_context", &["request"]),
+        "draft_reply_with_memory" => {
+            Context("draft_pasted_with_memory", &["&pasted", "&context_id"])
+        }
+        "prepare_draft_with_memory" => Context(
+            "prepare_draft_with_memory_and_intent",
+            &[
+                "&pasted",
+                "&context_id",
+                "&owner_ids",
+                "include_original",
+                "intent",
+            ],
+        ),
+        "draft_reply" => Context("draft_pasted", &["&pasted"]),
+        "prepare_draft" => Direct(
+            "prepare_draft",
+            &[
+                "&caller.context(None)",
+                "&pasted",
+                "include_original",
+                "intent",
+            ],
+            true,
+            false,
+        ),
+        "list_conversations" => Direct("list_conversations", &["&request"], false, false),
+        "conversation_timeline" => Direct("conversation_timeline", &["&request"], false, false),
+        "select_conversation_segment" => Direct(
+            "select_conversation_segment",
+            &["&caller.context(None)", "&request"],
+            true,
+            false,
+        ),
+        "prepare_conversation_draft" => Direct(
+            "prepare_conversation_draft",
+            &["&caller.context(None)", "&request"],
+            true,
+            false,
+        ),
+        "draft_conversation_reply" => Direct(
+            "draft_conversation_reply",
+            &["&caller.context(None)", "&request"],
+            true,
+            false,
+        ),
+        "discard_draft" => Direct("discard_draft", &["&caller.context(None)"], true, false),
+        "library_sources" => Direct("library_sources", &[], false, false),
+        "library_items" => Direct("library_items", &["&request"], false, false),
+        "library_item" => Direct("library_item", &["&request"], false, false),
+        "search_library" => Direct("search_library", &["&request"], false, false),
+        "start_draft" => Direct(
+            "start_draft",
+            &["&caller.context(None)", "&request"],
+            true,
+            true,
+        ),
+        "draft_operation" => Direct(
+            "draft_operation",
+            &["&caller.context(None)", "operation_id"],
+            true,
+            false,
+        ),
+        "draft_operation_result" => Direct(
+            "draft_operation_result",
+            &["&caller.context(None)", "operation_id"],
+            true,
+            false,
+        ),
+        "cancel_draft_operation" => Direct(
+            "cancel_draft_operation",
+            &["&caller.context(None)", "operation_id"],
+            true,
+            false,
+        ),
+        "generate_draft" => Generate,
+        _ => return None,
+    })
+}
+
+fn matches_runtime_forward(source: &str, name: &str, rule: &RuntimeForward) -> bool {
+    let Some((signature, body)) = command_parts(source, name) else {
+        return false;
+    };
+    match rule {
+        RuntimeForward::Context(method, expected) => {
+            if !has_trusted_ui_caller(&signature) {
+                return false;
+            }
+            let Some(args) = call_arguments(&body, "session.0.with_draft_session") else {
+                return false;
+            };
+            if args.len() != 2 || args[0] != "&caller.context(None)" {
+                return false;
+            }
+            closure_expression(args[1], "|s|")
+                .is_some_and(|expression| exact_call(expression, &format!("s.{method}"), expected))
+        }
+        RuntimeForward::Direct(method, expected, caller, product_mode) => {
+            if *caller && !has_trusted_ui_caller(&signature) {
+                return false;
+            }
+            let expression = if *product_mode {
+                let Some(rest) = body.strip_prefix("session.require_product_mode()?;") else {
+                    return false;
+                };
+                rest
+            } else {
+                body.as_str()
+            };
+            exact_call(expression, &format!("session.0.{method}"), expected)
+        }
+        RuntimeForward::Generate => {
+            if !has_trusted_ui_caller(&signature) {
+                return false;
+            }
+            let Some(expression) = body.strip_prefix("session.require_product_mode()?;letsession=session.inner().clone();letcontext=caller.context(None);")
+                .and_then(|body| body.strip_suffix(".await.map_err(|_|SessionRefusal::from(DraftRefusal::WorkerFailed))?")) else { return false; };
+            let Some(args) = call_arguments(expression, "tauri::async_runtime::spawn_blocking")
+            else {
+                return false;
+            };
+            args.len() == 1
+                && closure_expression(args[0], "move||").is_some_and(|expression| {
+                    exact_call(
+                        expression,
+                        "session.0.generate_draft",
+                        &["&context", "&approval"],
+                    )
+                })
+        }
+    }
+}
+
+#[test]
+fn runtime_forwarding_rejects_extra_logic_and_owner_bypasses() {
+    let good = "pub fn prepare_memory_context(session: State<'_, SessionState>, caller: UiCaller, request: MemoryContextRequest) -> Result<MemoryContextView, SessionRefusal> { session.0.with_draft_session(&caller.context(None), |s| { s.prepare_memory_context(request,) },) }";
+    let rule = runtime_forward("prepare_memory_context").unwrap();
+    assert!(matches_runtime_forward(
+        good,
+        "prepare_memory_context",
+        &rule
+    ));
+    for bad in [
+        good.replace(
+            "s.prepare_memory_context(request,)",
+            "record();s.prepare_memory_context(request,)",
+        ),
+        good.replace(
+            "s.prepare_memory_context(request,)",
+            "if allowed {s.prepare_memory_context(request,)}else{panic!()}",
+        ),
+        good.replace("},)", "},);authorize_e1();"),
+        good.replace("&caller.context(None)", "&untrusted_context"),
+        good.replace("caller: UiCaller", "other_caller: UiCaller"),
+        good.replace(
+            "s.prepare_memory_context(request,)",
+            "session.held().prepare_memory_context(request)",
+        ),
+        good.replace("request,)", "(request,),)"),
+        good.replace(
+            "s.prepare_memory_context(request,)",
+            "s.prepare_memory_context(request,extra)",
+        ),
+    ] {
+        assert!(
+            !matches_runtime_forward(&bad, "prepare_memory_context", &rule),
+            "must reject {bad}"
+        );
+    }
+    let good = "pub async fn generate_draft(session: State<'_,SessionState>, caller: UiCaller, approval: Approval) -> Result<DraftValue,SessionRefusal> { session.require_product_mode()?;let session=session.inner().clone();let context=caller.context(None);tauri::async_runtime::spawn_blocking(move || { session.0.generate_draft(&context,&approval) }).await.map_err(|_|SessionRefusal::from(DraftRefusal::WorkerFailed))? }";
+    let rule = runtime_forward("generate_draft").unwrap();
+    assert!(matches_runtime_forward(good, "generate_draft", &rule));
+    for bad in [
+        good.replace("session.0.generate_draft", "session.held().generate_draft"),
+        good.replace(
+            "{ session.0.generate_draft",
+            "{ authorize_e1();session.0.generate_draft",
+        ),
+        good.replace("session.require_product_mode()?;", ""),
+        good.replace("caller: UiCaller", "other_caller: UiCaller"),
+    ] {
+        assert!(
+            !matches_runtime_forward(&bad, "generate_draft", &rule),
+            "must reject {bad}"
+        );
+    }
+}
+
 /// Command names as `core.ts` spells them, read out of the `COMMANDS` object.
 fn names_the_webview_uses() -> Vec<String> {
     let start = CORE_TS
@@ -140,6 +552,13 @@ fn the_shell_never_reads_an_endpoint_address_itself() {
 #[test]
 fn the_command_layer_stays_thin() {
     for name in COMMAND_NAMES {
+        if let Some(rule) = runtime_forward(name) {
+            assert!(
+                matches_runtime_forward(COMMANDS_RS, name, &rule),
+                "{name} must only inject trusted context and perform its exact Runtime delegation"
+            );
+            continue;
+        }
         if matches!(
             *name,
             "prepare_import" | "confirm_import" | "prepare_synthetic_import"
@@ -216,8 +635,7 @@ fn the_command_layer_stays_thin() {
         }
         if matches!(
             *name,
-            "generate_draft"
-                | "person_summary"
+            "person_summary"
                 | "preview_plan"
                 | "prepare_import"
                 | "confirm_import"
@@ -232,9 +650,7 @@ fn the_command_layer_stays_thin() {
                 .next()
                 .unwrap();
             assert!(body.contains("tauri::async_runtime::spawn_blocking(move ||"));
-            let (begin, complete) = if *name == "generate_draft" {
-                ("begin_draft(&approval)", "complete_draft(completed)")
-            } else if *name == "person_summary" {
+            let (begin, complete) = if *name == "person_summary" {
                 (
                     "begin_person_summary(&contact_id)",
                     "complete_person_summary(completed)",

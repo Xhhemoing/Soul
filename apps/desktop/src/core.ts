@@ -270,6 +270,7 @@ export interface E1DraftPlan {
   readonly preparation_id: string;
   readonly plan_hash: string;
   readonly model: string;
+  readonly origin: string | null;
   readonly third_party_turns: number;
   readonly placeheld_turns: number;
   readonly carries_exempted_original: boolean;
@@ -731,6 +732,14 @@ export const COMMANDS = {
   prepareDraft: "prepare_draft",
   generateDraft: "generate_draft",
   discardDraft: "discard_draft",
+  librarySources: "library_sources",
+  libraryItems: "library_items",
+  libraryItem: "library_item",
+  searchLibrary: "search_library",
+  startDraft: "start_draft",
+  draftOperation: "draft_operation",
+  draftOperationResult: "draft_operation_result",
+  cancelDraftOperation: "cancel_draft_operation",
   scopedRegisterRecipients: "scoped_register_recipients",
   scopedRegisterStatus: "scoped_register_status",
   draftScopedReply: "draft_scoped_reply",
@@ -767,6 +776,47 @@ export const COMMANDS = {
 } as const;
 
 export type ImportSource = "soul-import-v1" | "telegram-desktop";
+
+export interface LibrarySource {
+  readonly namespace_id: string; readonly source: ImportSource; readonly state: "active" | "revoked";
+  readonly coverage: "full_from_creation" | "forward_only"; readonly message_count: number;
+  readonly available_body_count: number; readonly no_body_count: number; readonly unavailable_count: number;
+  readonly external_missing_count: number | null;
+}
+export interface LibrarySourcesView { readonly sources: readonly LibrarySource[]; readonly notice: string }
+export interface LibraryItemRequest { readonly namespace_id: string; readonly event_id: string }
+export interface LibraryItem extends LibraryItemRequest {
+  readonly source: ImportSource; readonly conversation_ref: string; readonly sender_contact_id: string;
+  readonly occurred_at: string | null; readonly direction: "incoming" | "outgoing"; readonly venue: "direct" | "group";
+  readonly body_chars: number | null; readonly availability: EvidenceEventAvailability;
+}
+export interface LibraryItemsRequest {
+  readonly namespace_id?: string; readonly conversation_ref?: string; readonly after_event_id?: string; readonly limit?: number;
+}
+export interface LibraryItemsView { readonly items: readonly LibraryItem[]; readonly next_after_event_id: string | null; readonly notice: string }
+export interface LibraryItemDetail { readonly item: LibraryItem; readonly body: string | null; readonly notice: string }
+export interface LibrarySearchRequest {
+  readonly text: string; readonly namespace_id?: string; readonly conversation_ref?: string; readonly contact_id?: string;
+  readonly since?: string; readonly until?: string; readonly limit?: number;
+}
+export interface LibrarySearchView {
+  readonly hits: readonly { readonly item: LibraryItem; readonly relevance: number; readonly matched_terms: number }[];
+  readonly notice: string;
+}
+export function librarySources(): Promise<LibrarySourcesView> { return currentSourceRead("library_sources"); }
+export function libraryItems(request: LibraryItemsRequest = {}): Promise<LibraryItemsView> { return currentSourceRead("library_items", { request: { ...request } }); }
+export function libraryItem(request: LibraryItemRequest): Promise<LibraryItemDetail> { return currentSourceRead("library_item", { request: { ...request } }); }
+export function searchLibrary(request: LibrarySearchRequest): Promise<LibrarySearchView> { return currentSourceRead("search_library", { request: { ...request } }); }
+
+export interface DraftStartRequest { readonly operation_id: string; readonly approval: Approval }
+export interface DraftOperationView {
+  readonly operation_id: string; readonly state: "running" | "completed" | "cancelled" | "failed" | "invalidated";
+  readonly physical_running: boolean; readonly result_available: boolean; readonly reason_code: string | null;
+}
+export function startDraft(request: DraftStartRequest): Promise<DraftOperationView> { return invoke("start_draft", { request: { ...request, approval: { ...request.approval } } }); }
+export function draftOperation(operationId: string): Promise<DraftOperationView> { return invoke("draft_operation", { operationId }); }
+export function draftOperationResult(operationId: string): Promise<Draft> { return currentDraftResult("draft_operation_result", { operationId }); }
+export function cancelDraftOperation(operationId: string): Promise<DraftOperationView> { return invoke("cancel_draft_operation", { operationId }); }
 export interface SelectedMemory {
   readonly memory_id: string; readonly memory_type: string; readonly title: string; readonly summary: string;
   readonly privacy_class: "owner" | "third_party" | "mixed" | "unknown";

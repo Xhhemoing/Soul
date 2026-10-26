@@ -38,7 +38,7 @@ impl Caller {
 
 #[derive(Debug, Clone)]
 pub struct RuntimeContext {
-    caller: Caller,
+    pub(super) caller: Caller,
     correlation_id: Option<Uuid>,
 }
 
@@ -438,6 +438,7 @@ impl Runtime {
     ) -> Result<ScopedDraftView, SessionRefusal> {
         self.tracked(ctx, OperationKind::ScopedDraft, |_operation_uuid| {
             self.in_session(|session, slots| {
+                self.check_workbench_draft(session, ctx)?;
                 let result = session.draft_scoped_reply(pasted, person_id, occasion)?;
                 slots.result = Some(OwnedSlot {
                     id: result.result_id,

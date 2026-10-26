@@ -137,6 +137,7 @@ impl Session {
         pasted: &str,
         context_id: &str,
     ) -> Result<InsightDraftValue, SessionRefusal> {
+        self.draft_readback = None;
         self.clear_segment();
         self.clear_scoped_draft();
         self.require_store_idle()?;
@@ -199,6 +200,7 @@ impl Session {
         include_goal: bool,
         intent: Option<draft::ReplyIntent>,
     ) -> Result<InsightDraftPlan, SessionRefusal> {
+        self.draft_readback = None;
         self.clear_segment();
         self.clear_scoped_draft();
         self.require_store_idle()?;

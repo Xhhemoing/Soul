@@ -311,9 +311,12 @@ pub fn act_assistance_item(
 #[tauri::command]
 pub fn prepare_assistance_context(
     session: State<'_, SessionState>,
+    caller: UiCaller,
     request: AssistanceItemRequest,
 ) -> Result<AssistanceContextView, SessionRefusal> {
-    session.held().prepare_assistance_context(request)
+    session.0.with_draft_session(&caller.context(None), |s| {
+        s.prepare_assistance_context(request)
+    })
 }
 
 #[tauri::command]
@@ -363,25 +366,33 @@ pub fn recompute_local_insight(
 #[tauri::command]
 pub fn prepare_insight_context(
     session: State<'_, SessionState>,
+    caller: UiCaller,
     request: InsightContextRequest,
 ) -> Result<InsightContextView, SessionRefusal> {
-    session.held().prepare_insight_context(request)
+    session.0.with_draft_session(&caller.context(None), |s| {
+        s.prepare_insight_context(request)
+    })
 }
 
 #[tauri::command]
 pub fn local_draft_with_insight(
     session: State<'_, SessionState>,
+    caller: UiCaller,
     pasted: String,
     context_id: String,
 ) -> Result<InsightDraftValue, SessionRefusal> {
-    session
-        .held()
-        .local_draft_with_insight(&pasted, &context_id)
+    session.0.with_draft_session(&caller.context(None), |s| {
+        s.local_draft_with_insight(&pasted, &context_id)
+    })
 }
 
+// Tauri injects the trusted caller; preserve the existing IPC fields instead
+// of changing the wire shape solely to reduce this function's argument count.
+#[allow(clippy::too_many_arguments)]
 #[tauri::command]
 pub fn prepare_draft_with_insight(
     session: State<'_, SessionState>,
+    caller: UiCaller,
     pasted: String,
     context_id: String,
     include_counts: bool,
@@ -389,9 +400,8 @@ pub fn prepare_draft_with_insight(
     include_goal: Option<bool>,
     intent: Option<soulcore::commands::draft::ReplyIntent>,
 ) -> Result<InsightDraftPlan, SessionRefusal> {
-    session
-        .held()
-        .prepare_draft_with_insight_and_goal_and_intent(
+    session.0.with_draft_session(&caller.context(None), |s| {
+        s.prepare_draft_with_insight_and_goal_and_intent(
             &pasted,
             &context_id,
             include_counts,
@@ -399,51 +409,62 @@ pub fn prepare_draft_with_insight(
             include_goal.unwrap_or(false),
             intent,
         )
+    })
 }
 
 #[tauri::command]
 pub fn prepare_memory_context(
     session: State<'_, SessionState>,
+    caller: UiCaller,
     request: MemoryContextRequest,
 ) -> Result<MemoryContextView, SessionRefusal> {
-    session.held().prepare_memory_context(request)
+    session
+        .0
+        .with_draft_session(&caller.context(None), |s| s.prepare_memory_context(request))
 }
 
 #[tauri::command]
 pub fn prepare_task_context(
     session: State<'_, SessionState>,
+    caller: UiCaller,
     request: TaskContextRequest,
 ) -> Result<TaskContextView, SessionRefusal> {
-    session.held().prepare_task_context(request)
+    session
+        .0
+        .with_draft_session(&caller.context(None), |s| s.prepare_task_context(request))
 }
 
 #[tauri::command]
 pub fn draft_reply_with_memory(
     session: State<'_, SessionState>,
+    caller: UiCaller,
     pasted: String,
     context_id: String,
 ) -> Result<MemoryDraftValue, SessionRefusal> {
-    session
-        .held()
-        .draft_pasted_with_memory(&pasted, &context_id)
+    session.0.with_draft_session(&caller.context(None), |s| {
+        s.draft_pasted_with_memory(&pasted, &context_id)
+    })
 }
 
 #[tauri::command]
 pub fn prepare_draft_with_memory(
     session: State<'_, SessionState>,
+    caller: UiCaller,
     pasted: String,
     context_id: String,
     owner_ids: Vec<ContextMemoryId>,
     include_original: bool,
     intent: Option<soulcore::commands::draft::ReplyIntent>,
 ) -> Result<MemoryDraftPlan, SessionRefusal> {
-    session.held().prepare_draft_with_memory_and_intent(
-        &pasted,
-        &context_id,
-        &owner_ids,
-        include_original,
-        intent,
-    )
+    session.0.with_draft_session(&caller.context(None), |s| {
+        s.prepare_draft_with_memory_and_intent(
+            &pasted,
+            &context_id,
+            &owner_ids,
+            include_original,
+            intent,
+        )
+    })
 }
 
 #[tauri::command]
@@ -662,9 +683,12 @@ pub fn release_tie(
 #[tauri::command]
 pub fn draft_reply(
     session: State<'_, SessionState>,
+    caller: UiCaller,
     pasted: String,
 ) -> Result<DraftValue, SessionRefusal> {
-    session.held().draft_pasted(&pasted)
+    session
+        .0
+        .with_draft_session(&caller.context(None), |s| s.draft_pasted(&pasted))
 }
 
 #[tauri::command]
@@ -752,13 +776,14 @@ pub fn discard_scoped_register_proposal(
 #[tauri::command]
 pub fn prepare_draft(
     session: State<'_, SessionState>,
+    caller: UiCaller,
     pasted: String,
     include_original: Option<bool>,
     intent: Option<soulcore::commands::draft::ReplyIntent>,
 ) -> Result<E1DraftPlan, SessionRefusal> {
     session
-        .held()
-        .prepare_draft_with_intent(&pasted, include_original, intent)
+        .0
+        .prepare_draft(&caller.context(None), &pasted, include_original, intent)
 }
 
 /// Browse only verified indexed one-to-one conversation metadata.
@@ -767,36 +792,45 @@ pub fn list_conversations(
     session: State<'_, SessionState>,
     request: soulcore::commands::session::ConversationsRequest,
 ) -> Result<soulcore::commands::session::ConversationsView, SessionRefusal> {
-    session.held().list_conversations(&request)
+    session.0.list_conversations(&request)
 }
 #[tauri::command]
 pub fn conversation_timeline(
     session: State<'_, SessionState>,
     request: soulcore::commands::session::ConversationTimelineRequest,
 ) -> Result<soulcore::commands::session::ConversationTimelineView, SessionRefusal> {
-    session.held().conversation_timeline(&request)
+    session.0.conversation_timeline(&request)
 }
 /// A complete local preview, with no E1 grant implicit in the read.
 #[tauri::command]
 pub fn select_conversation_segment(
     session: State<'_, SessionState>,
+    caller: UiCaller,
     request: soulcore::commands::session::ConversationSegmentRequest,
 ) -> Result<soulcore::commands::session::ConversationSegmentView, SessionRefusal> {
-    session.held().select_conversation_segment(&request)
+    session
+        .0
+        .select_conversation_segment(&caller.context(None), &request)
 }
 #[tauri::command]
 pub fn prepare_conversation_draft(
     session: State<'_, SessionState>,
+    caller: UiCaller,
     request: soulcore::commands::session::ConversationDraftRequest,
 ) -> Result<E1DraftPlan, SessionRefusal> {
-    session.held().prepare_conversation_draft(&request)
+    session
+        .0
+        .prepare_conversation_draft(&caller.context(None), &request)
 }
 #[tauri::command]
 pub fn draft_conversation_reply(
     session: State<'_, SessionState>,
+    caller: UiCaller,
     request: soulcore::commands::session::ConversationLocalDraftRequest,
 ) -> Result<DraftValue, SessionRefusal> {
-    session.held().draft_conversation_reply(&request)
+    session
+        .0
+        .draft_conversation_reply(&caller.context(None), &request)
 }
 
 /// Step two: the user read the counts on screen and approved this exact
@@ -804,26 +838,93 @@ pub fn draft_conversation_reply(
 #[tauri::command]
 pub async fn generate_draft(
     session: State<'_, SessionState>,
+    caller: UiCaller,
     approval: Approval,
 ) -> Result<DraftValue, SessionRefusal> {
     session.require_product_mode()?;
     let session = session.inner().clone();
+    let context = caller.context(None);
     // The closure owns the Session handle and completes/audits even when the
     // IPC future is dropped. Aborting an await must not abandon a live worker.
-    tauri::async_runtime::spawn_blocking(move || {
-        let work = session.held().begin_draft(&approval)?;
-        let completed = work.execute();
-        let result = session.held().complete_draft(completed);
-        result
-    })
-    .await
-    .map_err(|_| SessionRefusal::from(DraftRefusal::WorkerFailed))?
+    tauri::async_runtime::spawn_blocking(move || session.0.generate_draft(&context, &approval))
+        .await
+        .map_err(|_| SessionRefusal::from(DraftRefusal::WorkerFailed))?
 }
 
 /// The user read the plan and said no.
 #[tauri::command]
-pub fn discard_draft(session: State<'_, SessionState>) -> bool {
-    session.held().discard_draft()
+pub fn discard_draft(
+    session: State<'_, SessionState>,
+    caller: UiCaller,
+) -> Result<bool, SessionRefusal> {
+    session.0.discard_draft(&caller.context(None))
+}
+
+#[tauri::command]
+pub fn library_sources(
+    session: State<'_, SessionState>,
+) -> Result<soulcore::commands::session::LibrarySourcesView, SessionRefusal> {
+    session.0.library_sources()
+}
+#[tauri::command]
+pub fn library_items(
+    session: State<'_, SessionState>,
+    request: soulcore::commands::session::LibraryItemsRequest,
+) -> Result<soulcore::commands::session::LibraryItemsView, SessionRefusal> {
+    session.0.library_items(&request)
+}
+#[tauri::command]
+pub fn library_item(
+    session: State<'_, SessionState>,
+    request: soulcore::commands::session::LibraryItemRequest,
+) -> Result<soulcore::commands::session::LibraryItemDetail, SessionRefusal> {
+    session.0.library_item(&request)
+}
+#[tauri::command]
+pub fn search_library(
+    session: State<'_, SessionState>,
+    request: soulcore::commands::session::LibrarySearchRequest,
+) -> Result<soulcore::commands::session::LibrarySearchView, SessionRefusal> {
+    session.0.search_library(&request)
+}
+#[tauri::command]
+pub fn start_draft(
+    session: State<'_, SessionState>,
+    caller: UiCaller,
+    request: soulcore::commands::session::DraftStartRequest,
+) -> Result<soulcore::commands::session::DraftOperationView, SessionRefusal> {
+    session.require_product_mode()?;
+    session.0.start_draft(&caller.context(None), &request)
+}
+#[tauri::command]
+pub fn draft_operation(
+    session: State<'_, SessionState>,
+    caller: UiCaller,
+    operation_id: ContextMemoryId,
+) -> Result<soulcore::commands::session::DraftOperationView, SessionRefusal> {
+    session
+        .0
+        .draft_operation(&caller.context(None), operation_id)
+}
+#[tauri::command]
+pub fn draft_operation_result(
+    session: State<'_, SessionState>,
+    caller: UiCaller,
+    operation_id: ContextMemoryId,
+) -> Result<DraftValue, SessionRefusal> {
+    session
+        .0
+        .draft_operation_result(&caller.context(None), operation_id)
+}
+#[tauri::command]
+pub fn cancel_draft_operation(
+    session: State<'_, SessionState>,
+    caller: UiCaller,
+    operation_id: ContextMemoryId,
+) -> Result<soulcore::commands::session::DraftOperationView, SessionRefusal> {
+    session
+        .0
+        .cancel_draft_operation(&caller.context(None), operation_id)
 }
 
 /// The user entered their own OpenAI-compatible endpoint. This process only:
@@ -1200,6 +1301,14 @@ pub const COMMAND_NAMES: &[&str] = &[
     "prepare_draft",
     "generate_draft",
     "discard_draft",
+    "library_sources",
+    "library_items",
+    "library_item",
+    "search_library",
+    "start_draft",
+    "draft_operation",
+    "draft_operation_result",
+    "cancel_draft_operation",
     "set_user_endpoint",
     "configure_user_endpoint",
     "clear_user_endpoint",

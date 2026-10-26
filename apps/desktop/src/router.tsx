@@ -14,6 +14,7 @@ import { useEffect, useState } from "react";
 export type RouteId =
   | "home"
   | "import"
+  | "library"
   | "insights"
   | "assistance"
   | "collect"
@@ -39,6 +40,7 @@ export interface RouteDefinition {
 export const ROUTES: readonly RouteDefinition[] = [
   { id: "home", path: "/", title: "概览", ownedBy: null },
   { id: "import", path: "/import", title: "导入", ownedBy: null },
+  { id: "library", path: "/library", title: "资料浏览", ownedBy: null },
   { id: "insights", path: "/insights", title: "本地洞察", ownedBy: null },
   { id: "assistance", path: "/assistance", title: "辅助事项", ownedBy: null },
   { id: "collect", path: "/collect", title: "采集", ownedBy: null },
@@ -61,6 +63,7 @@ export function routeForHash(hash: string): RouteDefinition {
   if (path.startsWith("/graph?")) return ROUTES.find((route) => route.id === "graph") ?? HOME;
   if (path.startsWith("/assistance?")) return ROUTES.find((route) => route.id === "assistance") ?? HOME;
   if (path.startsWith("/memory?")) return ROUTES.find((route) => route.id === "memory") ?? HOME;
+  if (path.startsWith("/draft?")) return ROUTES.find((route) => route.id === "draft") ?? HOME;
   return ROUTES.find((route) => route.path === path) ?? HOME;
 }
 

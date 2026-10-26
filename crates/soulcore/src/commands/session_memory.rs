@@ -194,6 +194,7 @@ impl Session {
         pasted: &str,
         context_id: &str,
     ) -> Result<MemoryDraftValue, SessionRefusal> {
+        self.draft_readback = None;
         self.clear_segment();
         self.clear_scoped_draft();
         self.require_store_idle()?;
@@ -237,6 +238,7 @@ impl Session {
         include_original: bool,
         intent: Option<draft::ReplyIntent>,
     ) -> Result<MemoryDraftPlan, SessionRefusal> {
+        self.draft_readback = None;
         self.clear_segment();
         self.clear_scoped_draft();
         self.require_draft_slot()?;

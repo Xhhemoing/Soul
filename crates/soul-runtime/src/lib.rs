@@ -19,6 +19,7 @@ use uuid::Uuid;
 
 mod ownership;
 mod projection;
+mod workbench;
 pub use ownership::{Caller, RuntimeContext};
 
 #[derive(Debug, Clone)]
@@ -26,6 +27,7 @@ pub struct Runtime {
     session: Arc<Mutex<Session>>,
     synthetic: bool,
     control: Arc<Mutex<ownership::Control>>,
+    drafts: Arc<Mutex<workbench::DraftControl>>,
 }
 
 impl Runtime {
@@ -34,6 +36,7 @@ impl Runtime {
             session: Arc::new(Mutex::new(session)),
             synthetic: false,
             control: Arc::new(Mutex::new(ownership::Control::new())),
+            drafts: Arc::new(Mutex::new(workbench::DraftControl::default())),
         }
     }
 
@@ -43,6 +46,7 @@ impl Runtime {
             session: Arc::new(Mutex::new(session)),
             synthetic: true,
             control: Arc::new(Mutex::new(ownership::Control::new())),
+            drafts: Arc::new(Mutex::new(workbench::DraftControl::default())),
         }
     }
 

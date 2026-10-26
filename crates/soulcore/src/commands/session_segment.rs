@@ -90,6 +90,7 @@ impl Session {
         &mut self,
         request: &ConversationDraftRequest,
     ) -> Result<E1DraftPlan, SessionRefusal> {
+        self.draft_readback = None;
         self.require_draft_slot()?;
         self.draft.discard();
         self.pending_segment = None;

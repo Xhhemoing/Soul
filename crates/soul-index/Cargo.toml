@@ -1,0 +1,17 @@
+[package]
+name = "soul-index"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+description = "In-memory full-text index with BM25 ranking over decrypted messages and memories; never persisted, so forgetting a content key leaves no searchable trace."
+
+# No storage dependency on purpose. Every body in `soul-store` is sealed under
+# a per-unit content key and forgetting destroys that key; a plaintext token
+# index on disk would outlive the key in free pages. The core rebuilds this
+# index from decrypted content at session open and keeps it in step on import
+# and forget.
+[dependencies]
+unicode-normalization = { workspace = true }
+uuid = { workspace = true }

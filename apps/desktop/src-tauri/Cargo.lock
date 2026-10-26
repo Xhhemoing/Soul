@@ -3627,6 +3627,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "soul-index"
+version = "0.1.0"
+dependencies = [
+ "unicode-normalization",
+ "uuid",
+]
+
+[[package]]
 name = "soul-local-files"
 version = "0.1.0"
 
@@ -3770,6 +3778,7 @@ dependencies = [
  "soul-fileplan",
  "soul-graph",
  "soul-import",
+ "soul-index",
  "soul-local-files",
  "soul-memory",
  "soul-policy",

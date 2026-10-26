@@ -31,6 +31,7 @@ import { Files } from "./routes/Files";
 import { Graph } from "./routes/Graph";
 import { Home } from "./routes/Home";
 import { Import } from "./routes/Import";
+import { Library } from "./routes/Library";
 import { LocalInsights } from "./routes/LocalInsights";
 import { Assistance } from "./routes/Assistance";
 import { Memory } from "./routes/Memory";
@@ -112,10 +113,11 @@ export function App(): React.JSX.Element {
   return (
     <div className="layout">
       <NavRail current={route} />
-      <main className="content" aria-labelledby="route-title">
+      <main className={`content${route.id === "draft" || route.id === "library" ? " content-wide" : ""}`} aria-labelledby="route-title">
         <h1 id="route-title">{route.title}</h1>
         {route.id === "home" ? <Home snapshot={snapshot} status={status} /> : null}
         {route.id === "import" ? <Import /> : null}
+        {route.id === "library" ? <Library /> : null}
         {route.id === "insights" ? <LocalInsights /> : null}
         {route.id === "assistance" ? <Assistance /> : null}
         {route.id === "collect" ? <Collect /> : null}

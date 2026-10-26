@@ -12,6 +12,8 @@ import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import { vi } from "vitest";
 
 import type {
+  DraftStartRequest, DraftOperationView,
+  LibraryItem, LibrarySourcesView, LibraryItemsView, LibraryItemsRequest, LibraryItemDetail, LibraryItemRequest, LibrarySearchRequest, LibrarySearchView,
   AuditChain,
   CloudNotice,
   CollectStatus,
@@ -265,6 +267,7 @@ export function anE1Plan(overrides: Partial<E1DraftPlan> = {}): E1DraftPlan {
     preparation_id: "0192f000-0000-7000-8000-0000000000f1",
     plan_hash: "d5".repeat(32),
     model: "unnamed-model",
+    origin: "http://127.0.0.1:9410",
     third_party_turns: 1,
     placeheld_turns: 1,
     carries_exempted_original: false,
@@ -345,6 +348,10 @@ export function anImportReceipt(overrides: Partial<ImportReceipt> = {}): ImportR
 export const IMPORT_NAMESPACE_ID = "0192f000-0000-7000-8000-00000000aa01";
 export const CONVERSATION_KEY: ConversationKey = { namespace_id: IMPORT_NAMESPACE_ID, conversation_ref: "synthetic-direct-conversation" };
 export const CONVERSATION_TARGET_ID = "0192f000-0000-7000-8000-00000000cc02";
+export function aLibraryItem(overrides: Partial<LibraryItem> = {}): LibraryItem {
+  return { ...CONVERSATION_KEY, event_id: CONVERSATION_TARGET_ID, source: "soul-import-v1", sender_contact_id: "0192f000-0000-7000-8000-000000000002",
+    occurred_at: "2026-10-24T10:01:00Z", direction: "incoming", venue: "direct", body_chars: 8, availability: "available", ...overrides };
+}
 export function aConversationList(overrides: Partial<ConversationList> = {}): ConversationList {
   return { conversations: [{ conversation: CONVERSATION_KEY, source: "soul-import-v1", peer_contact_id: "0192f000-0000-7000-8000-000000000002",
     peer_label: "合成联系人", message_count: 2, last_occurred_at: "2026-10-24T10:01:00Z" }], next_cursor: null, notice: "仅列合成一对一会话。", ...overrides };
@@ -1027,6 +1034,14 @@ export interface FakeCore {
  * refuse the way a real refusal arrives — as a value, not an exception type.
  */
 export interface FakeCoreOptions {
+  readonly startingDraft?: (request: DraftStartRequest) => DraftOperationView | Promise<DraftOperationView>;
+  readonly readingDraftOperation?: (operationId: string) => DraftOperationView | Promise<DraftOperationView>;
+  readonly readingDraftResult?: (operationId: string) => Draft | Promise<Draft>;
+  readonly cancellingDraftOperation?: (operationId: string) => DraftOperationView | Promise<DraftOperationView>;
+  readonly librarySources?: () => LibrarySourcesView | Promise<LibrarySourcesView>;
+  readonly libraryItems?: (request: LibraryItemsRequest) => LibraryItemsView | Promise<LibraryItemsView>;
+  readonly libraryItem?: (request: LibraryItemRequest) => LibraryItemDetail | Promise<LibraryItemDetail>;
+  readonly searchLibrary?: (request: LibrarySearchRequest) => LibrarySearchView | Promise<LibrarySearchView>;
   readonly snapshot?: ConfigSnapshot;
   readonly status?: SessionStatus;
   readonly drafting?: (pasted: string) => Draft;
@@ -1309,6 +1324,26 @@ export function installFakeCore(
   mockIPC((cmd, payload) => {
     calls.push({ cmd, payload });
     switch (cmd) {
+      case "start_draft": {
+        const request = (payload as { request: DraftStartRequest }).request;
+        return options.startingDraft?.(request) ?? { operation_id: request.operation_id, state: "completed", physical_running: false, result_available: true, reason_code: null };
+      }
+      case "draft_operation": {
+        const id = (payload as { operationId: string }).operationId;
+        return options.readingDraftOperation?.(id) ?? { operation_id: id, state: "completed", physical_running: false, result_available: true, reason_code: null };
+      }
+      case "draft_operation_result": {
+        const id = (payload as { operationId: string }).operationId;
+        return options.readingDraftResult?.(id) ?? aTemplateDraft({ source: "user_endpoint" });
+      }
+      case "cancel_draft_operation": {
+        const id = (payload as { operationId: string }).operationId;
+        return options.cancellingDraftOperation?.(id) ?? { operation_id: id, state: "cancelled", physical_running: false, result_available: false, reason_code: "CANCELLED" };
+      }
+      case "library_sources": return options.librarySources?.() ?? { sources: [], notice: "只显示本机已有资料；外部遗漏未知。" };
+      case "library_items": return options.libraryItems?.((payload as { request: LibraryItemsRequest }).request) ?? { items: [], next_after_event_id: null, notice: "本地消息元数据" };
+      case "library_item": return options.libraryItem?.((payload as { request: LibraryItemRequest }).request) ?? { item: aLibraryItem(), body: "合成正文", notice: "仅在本机查看" };
+      case "search_library": return options.searchLibrary?.((payload as { request: LibrarySearchRequest }).request) ?? { hits: [], notice: "仅搜索本机可用正文" };
       case "runtime_event_snapshot":
         return { epoch: "10000000-0000-4000-8000-000000000001", sequence: 0, active_operations: [] };
       case "config_snapshot":

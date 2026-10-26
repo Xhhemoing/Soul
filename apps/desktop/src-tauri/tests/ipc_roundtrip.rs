@@ -29,6 +29,8 @@ mod communication_goal;
 mod conversation_segment;
 #[path = "ipc_roundtrip/endpoint_configuration.rs"]
 mod endpoint_configuration;
+#[path = "ipc_roundtrip/library_workbench.rs"]
+mod library_workbench;
 #[path = "ipc_roundtrip/reply_intent.rs"]
 mod reply_intent;
 #[cfg(windows)]

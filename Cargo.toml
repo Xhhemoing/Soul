@@ -16,6 +16,7 @@ members = [
   "crates/soul-api",
   "crates/soul-profile",
   "crates/soul-memory",
+  "crates/soul-index",
   "crates/soul-collect",
   "crates/soul-draft",
   "crates/soul-fileplan",
@@ -87,6 +88,7 @@ soul-import = { path = "crates/soul-import", version = "0.1.0" }
 soul-testkit = { path = "crates/soul-testkit", version = "0.1.0" }
 soul-profile = { path = "crates/soul-profile", version = "0.1.0" }
 soul-memory = { path = "crates/soul-memory", version = "0.1.0" }
+soul-index = { path = "crates/soul-index", version = "0.1.0" }
 soul-collect = { path = "crates/soul-collect", version = "0.1.0" }
 soul-draft = { path = "crates/soul-draft", version = "0.1.0" }
 soul-fileplan = { path = "crates/soul-fileplan", version = "0.1.0" }

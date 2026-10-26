@@ -230,6 +230,10 @@ impl DraftSession {
         self.pending.as_ref().map(|pending| &pending.plan_hash)
     }
 
+    pub(crate) fn pending_preparation_id(&self) -> Option<String> {
+        self.pending.as_ref().map(|pending| pending.id.to_string())
+    }
+
     /// Throw away a prepared body without sending it.
     ///
     /// The honest answer to a user who read the plan and said no. Returns
@@ -435,6 +439,11 @@ impl DraftSession {
             preparation_id: id.to_string(),
             plan_hash: plan_hash.as_str().to_owned(),
             model: self.drafter.model().to_owned(),
+            origin: policy
+                .guard()
+                .config()
+                .e1_endpoint()
+                .map(ToString::to_string),
             third_party_turns: facts.third_party_turns,
             placeheld_turns: facts.placeheld_turns,
             carries_exempted_original: facts.carries_exempted_original,
@@ -680,6 +689,7 @@ pub struct E1DraftPlan {
     pub preparation_id: String,
     pub plan_hash: String,
     pub model: String,
+    pub origin: Option<String>,
     pub third_party_turns: usize,
     pub placeheld_turns: usize,
     /// True only when the user has already confirmed twice for one turn.

@@ -61,6 +61,8 @@ import { getRouteAddress, subscribeRouteAddress, useRouteAddress } from "../rout
 import { DraftScopedVoice } from "./DraftScopedVoice";
 import { DraftConversation } from "./DraftConversation";
 import { ReplyIntentFields, replyIntentProblem } from "./ReplyIntentFields";
+import { draftLibraryTarget } from "./draftLibraryTarget";
+import { WorkspaceLayout } from "../components/WorkspaceLayout";
 
 /** What the core said, in the shape the screen renders it. */
 type Outcome =
@@ -78,7 +80,7 @@ const DEGRADED: Record<string, string> = {
 };
 
 export function Draft(): React.JSX.Element {
-  const [inputMode, setInputMode] = useState<"paste" | "conversation">("paste");
+  const [inputMode, setInputMode] = useState<"paste" | "conversation">(() => draftLibraryTarget(window.location.hash) === null ? "paste" : "conversation");
   const address = useRouteAddress();
   const material = useSyncExternalStore(draftMaterialSelection.subscribe, draftMaterialSelection.generation);
   const lane = useSyncExternalStore(draftLane.subscribe, draftLane.snapshot);
@@ -104,6 +106,7 @@ export function Draft(): React.JSX.Element {
       }}><option value="paste">粘贴收到的消息</option><option value="conversation">选择已导入的一对一会话</option></select>
     </section>
     {inputMode === "conversation" ? <DraftConversation Confirmation={Confirm}
+      initialTarget={draftLibraryTarget(address.hash)}
       renderResult={(draft, attempt) => <Result key={attempt} draft={draft} />}
     /> : <><section className="panel"><button type="button" disabled={hasMaterials || lane.busy || lane.uncertain} onClick={enter}>按联系人和场合本地起草</button>
       <p className="muted">这是普通本地模板的可选范围。使用手选记忆、Insight 或 Assistance 时，先结束材料选择再进入。</p></section>
@@ -363,9 +366,7 @@ function OrdinaryDraft(): React.JSX.Element {
     || (assistance.kind === "memory" ? memory?.context.context_id == null : insight?.context_id == null));
 
   return (
-    <>
-      <ReplyIntentFields value={intent} onChange={editIntent} />
-      <section className="panel" aria-labelledby="paste-heading">
+    <WorkspaceLayout sources={<section className="panel" aria-labelledby="paste-heading">
         <h2 id="paste-heading">你收到的消息</h2>
         <p className="muted">
           贴进来的内容一律当作别人的话。写一版草稿走本机的确定性语气模板，不构造任何请求；
@@ -414,8 +415,8 @@ function OrdinaryDraft(): React.JSX.Element {
             不会自动重试。请保留原文，完全退出并重新打开应用后再准备；本机模板仍可使用。
           </p>
         ) : null}
-      </section>
-
+        <a href="#/library">从资料库选择消息</a>
+      </section>} context={<>
       {assistanceSelection !== null ? <DraftAssistance selection={assistanceSelection} context={displayCurrent ? assistance : null} memory={displayCurrent ? memory : null} insight={displayCurrent ? insight : null}
         busy={lane.busy || lane.uncertain} hasQuote={quote !== null} getHasQuote={() => requests.hasQuote()} getPasteGeneration={() => pasteGeneration.current}
         onPrepared={(value) => {
@@ -447,6 +448,10 @@ function OrdinaryDraft(): React.JSX.Element {
         <p>明确提供的本人记录：{memoryPlan.prepared.endpoint_owner_ids.join("、") || "无，记忆正文保持本地"}</p>
         <details><summary>查看实际脱敏材料</summary><pre className="pre-wrap">{memoryPlan.prepared.body_preview}</pre></details>
       </section>}
+      </>}>
+      <ol className="task-steps" aria-label="回复流程"><li>1 选消息与材料</li><li>2 表达意图</li><li>3 预览与批准</li><li>4 编辑与复制</li></ol>
+      {displayCurrent && outcome.kind === "draft" ? <Result key={attempt} draft={outcome.draft} /> : null}
+      <ReplyIntentFields value={intent} onChange={editIntent} />
       {!displayCurrent || quote === null ? null : (
         <Confirm
           plan={quote.plan}
@@ -470,8 +475,7 @@ function OrdinaryDraft(): React.JSX.Element {
         </p>
       ) : null}
 
-      {displayCurrent && outcome.kind === "draft" ? <Result key={attempt} draft={outcome.draft} /> : null}
-    </>
+    </WorkspaceLayout>
   );
 }
 
@@ -520,6 +524,7 @@ function Confirm({
         <li data-testid="e1-model">
           模型：<code>{plan.model}</code>
         </li>
+        <li>接收端点：<code>{plan.origin ?? "未配置端点"}</code></li>
         <li data-testid="e1-counts">
           别人的话 {plan.third_party_turns} 段，其中已占位 {plan.placeheld_turns} 段。
         </li>
@@ -528,13 +533,9 @@ function Confirm({
             ? segment ? "本次选中片段已二次确认，完整脱敏正文将用于这一次生成。" : "有一段是你二次确认过、按原文带上的。"
             : segment ? "本次片段所有正文均保持占位，包括本人历史消息。" : "没有任何一段按原文带上。"}
         </li>
-        <li data-testid="e1-plan-hash">
-          计划哈希：<code>{plan.plan_hash}</code>
-        </li>
-        <li data-testid="e1-preparation-id">
-          这次准备的编号：<code>{plan.preparation_id}</code>
-        </li>
       </ul>
+      <details><summary>本次准备的技术详情</summary><p data-testid="e1-plan-hash">计划哈希：<code>{plan.plan_hash}</code></p>
+        <p data-testid="e1-preparation-id">这次准备的编号：<code>{plan.preparation_id}</code></p></details>
       <h3>这次将提供给模型的脱敏材料</h3>
       <p>请完整核对以下内容；如果仍有不想提供的信息，可以取消这次准备。</p>
       <pre className="reading" style={{ overflowWrap: "anywhere" }} data-testid="e1-body-preview">{plan.body_preview}</pre>
@@ -599,7 +600,7 @@ function Result({ draft }: ResultProps): React.JSX.Element {
   };
 
   return (
-    <section className="panel" aria-labelledby="draft-heading">
+    <section className="panel draft-result" aria-labelledby="draft-heading">
       <h2 id="draft-heading">草稿</h2>
       <label className="field" htmlFor="draft-text">
         你可以直接改

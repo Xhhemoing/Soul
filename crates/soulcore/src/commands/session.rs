@@ -95,12 +95,21 @@ use crate::config::Config;
 #[path = "session_endpoint.rs"]
 mod endpoint;
 pub use endpoint::{EndpointConfiguration, EndpointKeyUpdate, StoredEndpoint};
+#[path = "session_draft_readback.rs"]
+mod draft_readback;
+#[path = "session_library.rs"]
+mod library;
 #[path = "session_segment.rs"]
 mod segment;
 pub use super::conversation::{
     ConversationDraftRequest, ConversationKey, ConversationLocalDraftRequest,
     ConversationSegmentMessage, ConversationSegmentRequest, ConversationSegmentView,
     ConversationTimelineRequest, ConversationTimelineView, ConversationsRequest, ConversationsView,
+};
+pub use draft_readback::{DraftOperationView, DraftReadbackBinding, DraftStartRequest};
+pub use library::{
+    LibraryItem, LibraryItemDetail, LibraryItemRequest, LibraryItemsRequest, LibraryItemsView,
+    LibrarySearchHit, LibrarySearchRequest, LibrarySearchView, LibrarySource, LibrarySourcesView,
 };
 use segment::{HeldSegment, PendingSegment, SegmentExecution};
 
@@ -512,6 +521,7 @@ pub struct Session {
     draft_revision: Uuid,
     /// The one physical E1 worker, shared by drafting and person summaries.
     active_draft: Option<ActiveDraft>,
+    draft_readback: Option<draft_readback::HeldDraftReadback>,
     active_assistance: Option<assistance_work::ActiveAssistance>,
     assistance_runtime_state: AssistanceRuntimeState,
     last_assistance_runtime_error: Option<String>,
@@ -892,6 +902,7 @@ impl Session {
             policy,
             draft_revision: Uuid::now_v7(),
             active_draft: None,
+            draft_readback: None,
             active_assistance: None,
             assistance_runtime_state: AssistanceRuntimeState::NotStarted,
             last_assistance_runtime_error: None,
@@ -1268,6 +1279,7 @@ impl Session {
     /// did not open leaves the neutral voice, which is what a blank profile
     /// would have said anyway.
     pub fn draft_pasted(&mut self, pasted: &str) -> Result<DraftValue, SessionRefusal> {
+        self.draft_readback = None;
         self.clear_segment();
         self.clear_scoped_draft();
         self.require_store_idle()?;
@@ -1318,6 +1330,7 @@ impl Session {
         include_original: Option<bool>,
         intent: Option<draft::ReplyIntent>,
     ) -> Result<E1DraftPlan, SessionRefusal> {
+        self.draft_readback = None;
         self.clear_segment();
         self.clear_scoped_draft();
         self.require_store_idle()?;
@@ -1524,6 +1537,7 @@ impl Session {
     /// endpoint parse. Background foreground-duration events are not inputs
     /// to the current draft or person summary and do not use this revision.
     fn invalidate_drafts(&mut self) -> bool {
+        self.draft_readback = None;
         let segment_changed = self.clear_segment();
         let scoped_changed = self.clear_scoped_draft();
         self.held_memory = None;
