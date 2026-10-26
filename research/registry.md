@@ -4,7 +4,7 @@
 
 | 编号 | 问题 | 环节 | 状态 | 数据集 | 运行 | 决定 |
 | --- | --- | --- | --- | --- | --- | --- |
-| [EXP-001](experiments/EXP-001-qq-connector-completeness/card.md) | QQ 读取链能否完整、可重复地导出本人会话 | connector | planned | DS-003 | — | 待定 |
+| [EXP-001](experiments/EXP-001-qq-connector-completeness/card.md) | QQ 读取链能否完整、可重复地导出本人会话 | connector | running | DS-001, DS-003 | 1 次（最近 2026-10-25 partial，未成功 1） | 待定 |
 | [EXP-002](experiments/EXP-002-retrieval-modes/card.md) | 关键词、向量与混合检索谁能更好地找回回复所需材料 | index | planned | DS-002 | — | 待定 |
 | [EXP-003](experiments/EXP-003-fact-extraction/card.md) | LLM 从聊天记录抽取人物事实与承诺是否可靠 | process | planned | DS-004 | — | 待定 |
 | [EXP-004](experiments/EXP-004-reply-context/card.md) | 自动带上下文后回复是否更可用、更像本人 | model | planned | DS-002, DS-005 | — | 待定 |
@@ -13,4 +13,4 @@
 | [HIST-003](experiments/HIST-003-task-model-comparison/card.md) | 先判断必需信息与缺口再选材，哪个模型更可靠、成本如何 | model | done | DS-002 | — | 待定 |
 | [HIST-004](experiments/HIST-004-qq-archive-speed/card.md) | QQ 归档身份查询能否提速且不丢行 | connector | done | DS-003 | — | D117 |
 
-合计 8：planned 4，running 0，done 4，abandoned 0。
+合计 8：planned 3，running 1，done 4，abandoned 0。

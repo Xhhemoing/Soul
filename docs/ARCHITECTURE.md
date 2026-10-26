@@ -1,74 +1,84 @@
 # Soul 架构
 
-2026-10-25 按 D116 重写。旧版（W1–W5、U1–U7 说明与 10-15 固定基线图）见[归档](archive/ARCHITECTURE_20261025_before_reset.md)；本地 API 细节见 [architecture/local-api.md](architecture/local-api.md)。
+2026-10-25 按 D116 重写，并吸收同日 A/B 参考方案修订。旧版（W1–W5、U1–U7 说明与 10-15 固定基线图）见[归档](archive/ARCHITECTURE_20261025_before_reset.md)；本地 API 细节见 [architecture/local-api.md](architecture/local-api.md)；排期见[重整计划](plans/2026-10-25-project-reset-plan.md)。
 
 ## 1. 总体形态
 
 ```
 ┌──────────── 客户端 ────────────┐      ┌──────────────────────── Soul Core（本机进程） ────────────────────────┐
 │ 桌面 UI（React，apps/desktop） │ IPC  │ soul-runtime：唯一持有 Session，统一命令与事件                        │
-│ 未来：手机 / 网页 / 外部 agent │ HTTP │ soul-api：本机 HTTP（中期扩展为 Soul Hub，加 TLS 与设备配对）         │
-└────────────────────────────────┘ ───► │ soulcore：组装各领域服务（目标：只做生命周期与依赖注入）              │
-                                        │ 领域服务 → 数据主链（见第 2 节） → 底座：store / policy / egress      │
+│ 本地 API / 脚本 / 外部 agent   │ HTTP │ soul-api：本机 HTTP（中期服务中心沿用同一入口）                       │
+│ 中期：其他设备客户端           │      │ soulcore：组装各领域服务                                              │
+└────────────────────────────────┘ ───► │ 领域服务 → 信息主链（见第 2 节） → 底座：store / policy / egress      │
                                         └───────────────────────────────────────────────────────────────────────┘
 ```
 
-客户端只通过 runtime 的命令与事件访问核心；授权、事务和遗忘只在核心判定。中期把 IPC 换成 HTTP 时 UI 不重写。
+客户端只通过 runtime 的命令与事件访问核心；授权、事务和遗忘只在核心判定。
 
-## 2. 数据主链
+**数据权威**：近期本机是主数据与任务状态的权威；中期服务中心为每个数据域指定写入协调者；后期云端只持有按用途选定的独立副本，结果作为带来源的候选回到本地。远程模型调用、跨设备同步、云研究副本三种出本机操作分别授权。
 
-| 环节 | 职责 | 现在 | 目标模块 |
+## 2. 信息主链
+
+**接入 → 规范化 → 本地存储 → 分析与确认 → 检索选材 → 任务辅助 → 纠正与遗忘**
+
+| 环节 | 职责 | 现在承载的模块与状态 | 主要缺口 |
 | --- | --- | --- | --- |
-| 接入 Connector | 发现来源、增量读取、输出规范化事件与来源自然键 | JSONL、Telegram 全量导出（`soul-import`）；QQ 在 `scripts/qq-readonly/` 外部链路；前台应用时长（`soul-collect`） | `soul-connect` 接口 + 各来源实现；QQ 首版 sidecar 输出 JSONL（D117） |
-| 存储 Store | 加密持久化、CK 封存、遗忘、审计 | **成熟**：SQLCipher + DPAPI → KEK → DEK → CK，约 35 张表（`soul-store`） | 保留；功能表逐步下沉到领域模块 |
-| 处理 Jobs | 分段、人物合并、统计、嵌入、事实/承诺/偏好抽取 | 只有确定性计数与规则（T4D 档位、A2 摘要、问卷特质轴） | `soul-process`：后台任务框架 + 各处理任务 |
-| 索引 Index | 全文与向量检索，随遗忘删除 | 无 | `soul-index`：SQLCipher 内 FTS5 + 向量表 |
-| 选取 Context | 按任务组装带来源的材料包与预算 | 用户粘贴对话 + ≤32 条手选记忆内关键词匹配（`soul-memory/selection`） | `soul-context`：混合检索 + 任务预算；吸收选材实验结论 |
-| 模型 Model | 生成与本地推理 | OpenAI 兼容端点（E1 链）或模板 | `soul-model`：远端 API / 本地模型 / 模板三种后端（D121） |
-| 能力 Capabilities | 回复、人物分析、记忆回顾、建议、提醒 | 起草（`soul-draft`）、人脉（`soul-graph`）、档案（`soul-profile`）；提醒/事项/通知长在 soulcore 内 | 每个场景一个服务；提醒类拆为 `soul-assist` |
+| 接入与规范化 | 来源、归属、发生时间、重复与冲突 | `soul-import`：JSONL、Telegram 全量导出，来源自然键去重；`soul-collect`：前台应用时长；QQ 只在 `scripts/qq-readonly/` 外部链路 | QQ 进入产品（D117：sidecar 输出 JSONL）；缺失与不可解码内容的分类展示 |
+| 本地存储 | 原始来源、明确记忆、纠正、派生信息的保存、关联与失效 | `soul-store`：SQLCipher + DPAPI → KEK → DEK → CK，约 35 张表；遗忘即销毁 CK | 设计完整；恢复、故障、迁移与真实数据链路仍要看对应证据 |
+| 分析与确认 | 区分原文观察、本人确认、统计推断、模型建议 | `soul-graph`（T4D 档位）、`soul-draft` 的 A2 摘要、`soul-profile`（问卷与纠正得到的特质轴） | 只有计数与规则；无分段、抽取 |
+| 检索选材 | 当前问题需要什么、为什么选中 | `soul-memory/selection`：≤32 条显式候选内简单匹配；起草依赖粘贴对话；`soul-index`：已接资料库的内存 BM25 关键词查找 | 有界查找已接线；自动选材与语义检索仍由使用证据决定 |
+| 任务辅助 | 准备、批准、执行、取消、结果结算 | `soul-draft` + `soulcore` 起草链（E1 单次批准、脱敏、预览） | 桌面与脚本共用的完整任务链（见 [S1 API 计划](plans/2026-10-25-s1-api-implementation.md)） |
+| 纠正与遗忘 | 纠正优先、遗忘传播到派生对象 | `soul-store/forget`、Memory 纠正、D109 偏好 | 新增派生对象（如索引）须同步移除 |
+
+### 存储对象的语义区别
+
+至少区分：**原始来源、规范化事件、本人确认的信息、机器推断、可重建索引、临时任务材料**。模型输出须经本人确认才成为长期事实；录入时间不能充当事实的有效时间。
+
+`soul-index` 只在内存中：库里每段正文都以 CK 封存、遗忘靠销毁 CK，落盘的明文词项索引会在空闲页中残留；当前资料库每次查找只从仍有效的来源临时重建索引，查询后丢弃；来源失效与遗忘不会留下可复用词项缓存，`Debug` 只打印计数。
 
 ## 3. 现有 crate 与分层
 
-根 workspace（`crates/`），自下而上；行数为 src 近似值（2026-10-25）。
+根 workspace（`crates/`）共 23 个成员，自下而上；行数为 src 近似值（2026-10-25）。
 
 | 层 | crate | 职责 | 状态 |
 | --- | --- | --- | --- |
 | L0 | `soul-schema` 1.0k、`soul-types` 0.6k | 数据契约 / 边界 DTO | 两者都放边界类型，待收敛 |
 | L0 | `soul-win-dpapi` 0.3k、`soul-local-files` 0.4k | DPAPI 包装 / 原子写文件 | 稳定 |
 | L0 | `soul-algo-tie` 2.7k、`soul-algo-trait` 2.6k | 冻结算法 T4D / A0–A3 | 生产只用 T4D 与 A2 |
+| L0 | `soul-index` | 内存全文索引 | 已接资料库，每次查询临时重建 |
 | L1 | `soul-store-api` 2.1k | 存储接口 + 内存替身 | 稳定 |
-| L2 | `soul-store` 9.8k | SQLCipher 实现 | 成熟 |
-| L2 | `soul-policy` 2.9k | 出网许可、脱敏、批准、注入防护 | 成熟，安全热点 |
+| L2 | `soul-store` 9.8k | SQLCipher 实现 | 设计完整 |
+| L2 | `soul-policy` 2.9k | 出网许可、脱敏、批准、注入防护 | 安全热点 |
 | L3 | `soul-egress` 0.4k | 唯一 HTTP 客户端 | 稳定 |
 | L3 | `soul-import` 3.3k、`soul-collect` 1.3k、`soul-fileplan` 2.0k | 导入 / 采集 / 只读文件计划 | 接入面窄 |
 | L3 | `soul-graph` 1.9k、`soul-memory` 1.5k | 人脉图 / 记忆 | 可用 |
 | L4 | `soul-profile` 1.8k、`soul-draft` 2.4k | 档案语气 / 起草与人物摘要 | 可用 |
 | L5 | `soulcore` 17.1k | 编排 | **热点**：`session.rs` 2.6k 行吸入 14 个 `session_*.rs` |
-| L6 | `soul-runtime` 1.1k、`soul-api` 1.3k | 共享运行时 / 本机 HTTP | typed 与 `legacy_*` 并存，待收尾 |
+| L6 | `soul-runtime` 1.1k、`soul-api` 1.3k | 共享运行时 / 本机 HTTP | typed 与 `legacy_*` 并存 |
 | 工具 | `soul-testkit`、`xtask` | 测试替身 / 守卫检查 | — |
 
 桌面 `apps/desktop/src-tauri` 是独立 Cargo workspace（约 4.6k 行），依赖 soulcore、runtime、types、api。
 
-## 4. 重构方向（按阶段执行，不一次性重建）
+## 4. 演进原则
 
-1. **Session 拆薄**：业务方法迁回领域服务，`Session` 只持有 store、配置、密钥与后台工作槽；先拆提醒/事项/通知为 `soul-assist`。
-2. **runtime 收尾**：删除 `legacy_*` 读接口，UI 与 HTTP 走同一套 typed 命令。
-3. **研究代码移出产品测试**：`soulcore/tests` 下约 14k 行探针与 val01 评测迁入 `research/harness`，产品测试只保留回归。
-4. **新模块按主链需要逐个加入**：先 `soul-index`（阶段 1），再 `soul-process`、`soul-context`、`soul-model`（阶段 2）。
+1. **职责先由现有模块承载**，不预先新建一批 crate；某个切片确有需要（如独立的隐私或依赖理由）时再拆出。
+2. **不先全面拆薄 Session**；在实际触及的操作上局部解决耦合，热点文件单一写者。
+3. **runtime 是共同入口**：桌面、本地 API、脚本、中期多端都经它；`legacy_*` 在触及时迁移。
+4. **研究代码不阻塞产品**：`soulcore/tests` 下的探针与评测在相关研究重新启动时再迁入 `research/`，不作为开工前置。
 
-## 5. 工作线与所有权
+## 5. 角色与所有权
 
-| 线 | 拥有的路径 | 依赖 |
+近期两条实现线加主线程与独立评审（见[重整计划 §8](plans/2026-10-25-project-reset-plan.md#8-派工)）。
+
+| 角色 | 拥有的路径 | 说明 |
 | --- | --- | --- |
-| A 界面 | `apps/desktop/src/**`（`core.ts` 命令表除外） | D 线发布的命令/事件 |
-| B 接入 | `soul-connect*`、`soul-import`、`soul-collect`、`scripts/qq-readonly/` | 规范化事件 schema |
-| C 理解 | `soul-process`、`soul-index`、`soul-context`、`soul-memory`、`soul-model` | store、model 接口 |
-| D 核心/服务 | `soulcore`、`soul-runtime`、`soul-api`、`soul-types`、`src-tauri`、`apps/desktop/src/core.ts` | 各领域服务接口 |
-| S 安全底座 | `soul-store`、`soul-policy`、`soul-egress`、`soul-win-dpapi` | 改动必须独立评审 |
-| R 研究 | `research/**` | 各线公开接口，只读 |
+| 本地能力实现者 | `crates/**`、`apps/desktop/src-tauri/**`、`apps/desktop/src/core.ts` | 当前切片涉及的 Session/runtime、数据与共享接口；授权、事务、来源失效协议串行处理 |
+| 产品体验实现者 | `apps/desktop/src/**`（`core.ts` 除外） | 工作区、列表与详情、流程与交互；消费已交接的接口 |
+| 主线程 | `docs/**`、`research/**`、共享文件的调度 | 选定完整结果、协调接口、集成、构建与验收 |
+| 独立评审者 | 只读 | 授权、数据正确性、生命周期、证据边界；安全底座（`soul-store`、`soul-policy`、`soul-egress`、`soul-win-dpapi`）的改动必须评审 |
 
-热点文件（`session.rs`、`core.ts`、`fakeCore.ts`、`ipc_roundtrip.rs`）只归 D 线；其他线需要新命令时提交接口约定，由 D 线落地。
+热点文件（`session.rs`、共享 DTO、`core.ts`、`fakeCore.ts`、Tauri commands、`ipc_roundtrip.rs`）同一时间只有一名写者；接入脚本（`scripts/qq-readonly/`）可由空闲名额单独承担。
 
 ## 6. 不变的安全边界
 
-只起草不发送；出网仅指定 origin、脱敏、单次批准；第三人数据默认不出本机；遗忘销毁内容密钥（CK）且索引同步删除；审计不含正文；推断带可解引用证据，用户纠正优先。详见 [SECURITY](SECURITY.md)。
+只起草不发送；出网仅指定 origin、脱敏、单次批准；第三人数据默认不出本机；遗忘销毁内容密钥（CK）且派生索引同步移除；审计不含正文；推断带可解引用证据，用户纠正优先。详见 [SECURITY](SECURITY.md)。
