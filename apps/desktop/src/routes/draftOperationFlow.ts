@@ -3,12 +3,17 @@ import { asRefusal } from "../refusal";
 import { getRouteAddress } from "../routeAddress";
 import { draftLane, isDraftRefusal } from "./draftRequests";
 
+export interface DraftMaterialReferenceSet {
+  readonly namespace_id: string; readonly target_event_id: string;
+  readonly event_ids: readonly string[]; readonly message_count: number;
+}
 interface Execution {
   readonly operationId: string | null; readonly operation: DraftOperationView | null;
   readonly source: symbol | null; readonly address: ReturnType<typeof getRouteAddress> | null;
   readonly pending: boolean; readonly startPending: boolean; readonly resumable: boolean; readonly error: string | null;
+  readonly references: DraftMaterialReferenceSet | null;
 }
-let state: Execution = { operationId: null, operation: null, source: null, address: null, pending: false, startPending: false, resumable: false, error: null };
+let state: Execution = { operationId: null, operation: null, source: null, address: null, pending: false, startPending: false, resumable: false, error: null, references: null };
 let slot: ReturnType<typeof draftLane.begin> = null;
 let sequence = 0; let accepted = 0;
 let metadataWork: { readonly id: string; readonly promise: Promise<void> } | null = null;
@@ -57,10 +62,12 @@ export const draftOperationFlow = {
   subscribe: (listener: () => void): (() => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
   retains: (id: string | null = state.operationId): boolean => id !== null && state.operationId === id && state.resumable && state.source === getDraftSourceRevision(),
   abandon: (): void => { if (state.resumable) publish({ ...state, resumable: false }); },
-  start: (approval: Approval): boolean => {
+  start: (approval: Approval, references?: DraftMaterialReferenceSet): boolean => {
     const held = draftLane.begin("generate"); if (held === null) return false;
     const id = crypto.randomUUID(); const ticket = ++sequence; slot = held; accepted = 0;
-    publish({ operationId: id, operation: null, source: getDraftSourceRevision(), address: getRouteAddress(), pending: false, startPending: true, resumable: true, error: null });
+    const selectedReferences = references === undefined ? null : { namespace_id: references.namespace_id, target_event_id: references.target_event_id,
+      event_ids: [...references.event_ids], message_count: references.message_count };
+    publish({ operationId: id, operation: null, source: getDraftSourceRevision(), address: getRouteAddress(), pending: false, startPending: true, resumable: true, error: null, references: selectedReferences });
     // A hanging start can be reconciled by the same ID. Its older response cannot overwrite a newer receipt.
     void startDraft({ operation_id: id, approval }).then((value) => settle(value, id, ticket, true)).catch((error: unknown) => startFailed(error, id, ticket));
     return true;

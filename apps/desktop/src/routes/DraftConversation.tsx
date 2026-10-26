@@ -232,7 +232,9 @@ export function DraftConversation({ Confirmation, renderResult, initialTarget }:
   const approve = (expected: E1DraftPlan): void => {
     const selected = segmentRef.current;
     if (!scopeCurrent() || planRef.current !== expected || selected === null) return;
-    if (draftOperationFlow.start({ preparation_id: expected.preparation_id, plan_hash: expected.plan_hash })) {
+    const references = { namespace_id: selected.namespace_id, target_event_id: selected.target_event_id,
+      event_ids: selected.messages.map((message) => message.event_id), message_count: selected.message_count };
+    if (draftOperationFlow.start({ preparation_id: expected.preparation_id, plan_hash: expected.plan_hash }, references)) {
       executionOwner.current = { id: draftOperationFlow.snapshot().operationId!, generation: generation.current };
       submitted.current = { id: draftOperationFlow.snapshot().operationId!, source: getDraftSourceRevision() };
       planRef.current = null; setPlan(null); setResult(null); setError(null); setUsable(false);

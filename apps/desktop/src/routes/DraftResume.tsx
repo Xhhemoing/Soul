@@ -3,6 +3,7 @@ import { draftOperationResult, getDraftSourceRevision, subscribeDraftSource, typ
 import { asRefusal } from "../refusal";
 import { getRouteAddress, useRouteAddress } from "../routeAddress";
 import { draftOperationFlow } from "./draftOperationFlow";
+import { DraftMaterialReferences } from "./DraftMaterialReferences";
 
 export function draftResumeTarget(hash: string): string | null {
   if (!hash.startsWith("#/draft?")) return null;
@@ -74,6 +75,7 @@ export function DraftResume({ operationId, renderResult }: { readonly operationI
       </>}
       <a href="#/">返回概览</a><details><summary>任务技术详情</summary><p>{operationId}</p></details>
     </section>
+    <DraftMaterialReferences operationId={operationId} />
     {!allowed || result === null || result.owner.source !== source || result.owner.address !== address ? null : renderResult(result.draft, result.owner.generation)}
   </>;
 }
