@@ -73,12 +73,44 @@ node --experimental-strip-types scripts/s1-http-lab/cli.ts --credentials 'E:\Lab
 if ($LASTEXITCODE -ne 0) { throw 'real lab run failed; retain report' }
 ```
 
-`--budget-usd`只记录声明预算。当前API不提供usage/cost，报告中保持null，美元预算无法技术强制；只有start请求数上限可强制。必须使用有效的既定服务凭据；401时记录失败并停止，不轮流尝试其他服务的key。取消可能已经产生端点费用，也不自动重试。
+`--budget-usd`只记录声明预算。当前API透传端点报告的prompt/completion/cached tokens；缺项保持null。没有计价来源时cost仍为null，美元预算无法技术强制；只有start请求数上限可强制。必须使用有效的既定服务凭据；401时记录失败并停止，不轮流尝试其他服务的key。取消可能已经产生端点费用，也不自动重试。
 
 ## 报告边界
 
 每次运行输出JSON、Markdown和初始作者评分表。报告包含目标、合成前文、意图、未发送给模型的验收条件、实际草稿、实际source、fallback、整例耗时、端点origin/model、operation及失败。耗时包含导入、检索、准备、生成和清理，不冒称纯模型延迟。评分初始null。
 
-批准前`body_preview`仅记录摘要和字符数；选材不等于实际请求，实际dispatch标为unknown，端点返回单独记录。fake即使返回`source=user_endpoint`也只说明走了fake端点工程路径，不能声称真实模型质量合格。usage/cost未知不填零。没有实际生成时保存null和具体状态，不冒充20条运行成功。
+批准前`body_preview`仅记录摘要和字符数；选材不等于实际请求，实际dispatch标为unknown，端点返回单独记录。fake即使返回`source=user_endpoint`也只说明走了fake端点工程路径，不能声称真实模型质量合格。usage缺项与cost未知均不填零。没有实际生成时保存null和具体状态，不冒充20条运行成功。
 
 Node自测中的HTTP测试服务用于验证runner契约、次数上限、取消结算与报告；它不替代Rust host实际整链或真实T3验收。
+
+## A组：reported usage与网关说明
+
+原20条合成黄金候选标记为 `A_group=synthetic`，与host的`run_mode=real/fake`分开。端点响应中的`usage.prompt_tokens`、`usage.completion_tokens`和`usage.prompt_tokens_details.cached_tokens`由生产解析器提取，经原Session唯一结果槽回读，HTTP wrapper单独投影，不改变旧Draft JSON，不缓存原始响应。每个计数只接受非负安全整数，缺测、异常、超限分别保持null；明确报告的零保留为零。
+
+报告逐条列出三项，并按实际尝试start的请求汇总known/unknown覆盖。prompt已经包含cached部分，总计仅加prompt与completion；部分和明确标为已知部分，不从token数推测费用。
+
+> 网关存在约4.2k token隐藏前置提示（作者提供的网关说明，非本机完整可见请求；不从reported usage扣4200，不视为每次实测）。
+
+作者更换本机凭据后，使用同一真实host与runner命令重跑20条A组，仍只使用合成材料。当前服务已由作者确认可用，不对旧401无变更重试，也不重复索取既定端点和模型。A组结果用于工程和合成基线，不替代B组作者评分。
+
+## B组：QQ式本地回复评阅
+
+B自动载入20条历史待回样本，不再要求作者先挑数据。左侧切换样本，中间按聊天顺序显示：群友在左、本人在右，同一群友跨样本使用固定匿名编号；右侧展示模型草稿和五档评分。本人历史实际回复仅在独立折叠区作本地对照，不混进模型草稿或提示。群聊时间相邻不证明回复对象，本人相邻消息也可能回复其他人，界面保留这个不确定性。
+
+来源仅为当前任务授权的独立测试库；不读取日常库或QQ在线库。Rust `b_group_candidates` 的标准输出只能直接进入Node viewer内存，禁止重定向真实正文文件或贴入聊天。Windows只读入口要求既有DB/WAL/SHM与无活跃写者，保护句柄禁止写入和删除；不迁移、恢复、checkpoint或创建密钥，其他平台明确拒绝。已知标识使用生产redactor；未知自由文标识可能残留，作者可在实际外发预览前添加隐藏词。
+
+先以合成数据验证展示与接口：
+
+```powershell
+$ErrorActionPreference = 'Stop'
+cargo run -p soulcore --example b_group_candidates --locked -- --synthetic | node --experimental-strip-types scripts/s1-http-lab/b-group-review.ts --metadata 'E:\Lab\new-b-control.json' --receipt 'E:\Lab\new-b-ratings.json'
+if ($LASTEXITCODE -ne 0) { throw 'B review failed' }
+```
+
+真实来源将`--synthetic`换为`--source-root`，仅传明确授权的独立root。viewer同时传`--source-executable`与`--source-root`，在准备、批准、交付及缓存回看时重新读取只读来源并核对投影。此链明确是独立离线快照的本机复核，不冒充日常Session的原库CK原子派发绑定。
+
+生成使用全新的专用host root，增加`--author-review`启动参数；真实模式仍由可信启动器提供`--real`、origin、model与专用key-env。普通生产API和A合成lab均不开放该评阅路由。viewer通过`--generation-credentials 'E:\Lab\fresh-review-host\credentials.json'`读取本机host凭据；浏览器只持本机viewer临时capability，不接收模型密钥或host bearer。没有可用配置时显示“尚未生成”，不拿mock代替真实B效果。
+
+每条操作为“预览本条外发内容”→核对完整生产body_preview、origin/model及网关说明→“批准本条并生成”。单次批准沿用核心prepare TTL、operation owner与物理取消；切换样本、修改材料或来源改变撤销旧批准，导航不自动start。未知派发状态不重试。整组所有历史实际回复从全部模型上下文中排除；不包含未来消息、reference或事件ID。
+
+控制文件放当前用户私有目录，URL含本机临时capability，不贴聊天或日志。viewer只在内存保留正文与已交付草稿供切换查看，最长20分钟；到期/关闭清理，不声称JS字符串可物理擦除。关闭时独占新建评分回执，仅含ID、评分、时间、actual_source、fallback、host_mode、operation、usage和质量资格，不含正文或自由文本。尚未生成只能标“未生成”；fake/template不计真实B质量。Memory扩展仍以B组真实生成后的作者五档评分为前置。
