@@ -163,6 +163,7 @@ pub(crate) fn execute(
                     "mode": match mode { crate::DraftLabMode::Fake => "fake", crate::DraftLabMode::Real => "real" },
                     "synthetic_only": true,
                     "endpoint": runtime.held_session().snapshot().llm_endpoint,
+                    "usage_reporting": {"source":"endpoint_response", "fields":["prompt_tokens","completion_tokens","cached_tokens"], "missing":"unknown", "prompt_includes_cached_tokens":true},
                     "usage": null, "cost": null
                 }),
             ),
@@ -171,11 +172,9 @@ pub(crate) fn execute(
             "memories" => outcome(runtime.held_session().memories()),
             _ => match operation_route(tail) {
                 Some((id, "status")) => outcome(runtime.draft_operation(&ctx, id)),
-                Some((id, "result")) => outcome(
-                    runtime
-                        .draft_operation_result(&ctx, id)
-                        .map(|draft| serde_json::json!({"draft":draft,"usage":null,"cost":null})),
-                ),
+                Some((id, "result")) => outcome(runtime.draft_operation_result(&ctx, id).map(
+                    |draft| serde_json::json!({"draft":draft,"usage":draft.usage,"cost":null}),
+                )),
                 _ => refuse(StatusCode::NOT_FOUND),
             },
         };

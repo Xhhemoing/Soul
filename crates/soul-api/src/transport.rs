@@ -27,12 +27,16 @@ pub(crate) enum HostScope {
     S1Validation,
     #[cfg(feature = "local-validation")]
     DraftLab(crate::DraftLabMode),
+    #[cfg(feature = "local-validation")]
+    AuthorReview(crate::DraftLabMode),
 }
 
 impl HostScope {
     fn permits(self, _method: &Method, _path: &str) -> bool {
         match self {
-            Self::Synthetic => !_path.starts_with("/v1/lab/"),
+            Self::Synthetic => !_path.starts_with("/v1/lab/") && !_path.starts_with("/v1/review/"),
+            #[cfg(feature = "local-validation")]
+            Self::AuthorReview(_) => crate::author_review::permits(_method, _path),
             #[cfg(feature = "local-validation")]
             Self::DraftLab(_) => {
                 crate::draft_lab::permits(_method, _path)
@@ -196,7 +200,22 @@ async fn handle(State(context): State<Context>, request: Request) -> Response {
         return reject(StatusCode::NOT_FOUND);
     }
     let is_write = request.method() != Method::GET;
-    let operation = if request.uri().path().starts_with("/v1/lab/") {
+    let operation = if request.uri().path().starts_with("/v1/review/") {
+        #[cfg(feature = "local-validation")]
+        {
+            match crate::author_review::parse(request).await {
+                Ok(operation) => match context.scope {
+                    HostScope::AuthorReview(mode) => Operation::AuthorReview(operation, mode),
+                    _ => return reject(StatusCode::NOT_FOUND),
+                },
+                Err(response) => return response,
+            }
+        }
+        #[cfg(not(feature = "local-validation"))]
+        {
+            return reject(StatusCode::NOT_FOUND);
+        }
+    } else if request.uri().path().starts_with("/v1/lab/") {
         #[cfg(feature = "local-validation")]
         {
             match crate::draft_lab::parse(request).await {
@@ -301,6 +320,10 @@ async fn handle(State(context): State<Context>, request: Request) -> Response {
             Operation::Write(operation) => crate::writes::execute(&runtime, operation),
             #[cfg(feature = "local-validation")]
             Operation::Lab(operation, mode) => crate::draft_lab::execute(&runtime, operation, mode),
+            #[cfg(feature = "local-validation")]
+            Operation::AuthorReview(operation, mode) => {
+                crate::author_review::execute(&runtime, operation, mode)
+            }
         }
     })
     .await
@@ -322,6 +345,8 @@ enum Operation {
     Write(crate::writes::WriteOperation),
     #[cfg(feature = "local-validation")]
     Lab(crate::draft_lab::Operation, crate::DraftLabMode),
+    #[cfg(feature = "local-validation")]
+    AuthorReview(crate::author_review::Operation, crate::DraftLabMode),
 }
 
 pub(crate) fn json(status: StatusCode, value: &impl Serialize) -> Response {

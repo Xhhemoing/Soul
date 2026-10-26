@@ -14,9 +14,13 @@ use std::path::{Path, PathBuf};
 
 use chacha20poly1305::aead::{Aead, AeadCore, KeyInit, OsRng, Payload};
 use chacha20poly1305::{Key, XChaCha20Poly1305, XNonce};
+#[cfg(windows)]
+use rusqlite::OpenFlags;
 use rusqlite::{Connection, OptionalExtension};
 use serde_json::Value;
 use uuid::Uuid;
+#[cfg(windows)]
+use zeroize::Zeroizing;
 
 use soul_schema::audit::SoulAuditEntry;
 use soul_schema::common::{field_aad, SealAlg, SealedText};
@@ -192,9 +196,81 @@ pub struct SqlCipherStore {
     key_provider_label: String,
     /// Raw store handles may outlive Session (for example a collector).
     pub(crate) import_runtime: Option<std::sync::Arc<crate::import_ops::ImportRuntimeLease>>,
+    // Declaration order matters: SQLite closes before these Windows handles
+    // release their denial of source writes/deletes.
+    _read_guards: Vec<std::fs::File>,
 }
 
 impl SqlCipherStore {
+    /// Read an existing encrypted source without migration, recovery, import
+    /// claims, journal changes or checkpoints. This strict entry is Windows
+    /// only and requires all three pre-existing DB/WAL/SHM files with no open
+    /// writer. Source share guards remain held until SQLite closes.
+    #[cfg(windows)]
+    pub fn open_read_only(path: impl AsRef<Path>, keys: &dyn KeyProvider) -> StoreResult<Self> {
+        let path = std::fs::canonicalize(path.as_ref()).map_err(backend)?;
+        if !path.is_file() {
+            return Err(StoreError::Backend("read-only source is not a file".into()));
+        }
+        let uri = read_only_uri(&path)?;
+        let read_guards = protect_read_only_source(&path)?;
+        let dek = keys.database_key().map_err(backend)?;
+        let kek = keys.key_encryption_key().map_err(backend)?;
+        let conn = Connection::open_with_flags(
+            uri,
+            OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_URI,
+        )
+        .map_err(|error| read_only_sqlite_error("open", error))?;
+        let dek_hex = Zeroizing::new(dek.to_hex());
+        let key_pragma = Zeroizing::new(format!("PRAGMA key = \"x'{}'\";", dek_hex.as_str()));
+        conn.execute_batch(&key_pragma).map_err(backend)?;
+        conn.pragma_update(None, "query_only", true)
+            .map_err(backend)?;
+        let cipher_version: Option<String> = conn
+            .query_row("PRAGMA cipher_version", [], |row| row.get(0))
+            .optional()
+            .map_err(backend)?;
+        if cipher_version
+            .as_deref()
+            .map(str::trim)
+            .unwrap_or("")
+            .is_empty()
+        {
+            return Err(StoreError::Backend(
+                "read-only source requires SQLCipher".into(),
+            ));
+        }
+        conn.query_row("SELECT count(*) FROM sqlite_schema", [], |row| {
+            row.get::<_, i64>(0)
+        })
+        .map_err(|error| read_only_sqlite_error("schema read", error))?;
+        if matches!(
+            stamped_version(&conn, &path)?,
+            StampedVersion::Unreadable(_)
+        ) {
+            return Err(StoreError::Backend(
+                "read-only source schema is unsupported".into(),
+            ));
+        }
+        Ok(Self {
+            conn,
+            schemas: SchemaSet::load().map_err(backend)?,
+            kek,
+            path,
+            key_provider_label: keys.describe(),
+            import_runtime: None,
+            _read_guards: read_guards,
+        })
+    }
+
+    /// No equivalent OS share-denial implementation ships on other platforms.
+    #[cfg(not(windows))]
+    pub fn open_read_only(_path: impl AsRef<Path>, _keys: &dyn KeyProvider) -> StoreResult<Self> {
+        Err(StoreError::Backend(
+            "strict read-only sources require Windows share guards".into(),
+        ))
+    }
+
     /// Open, or create, the encrypted database at `path`.
     ///
     /// Fails rather than falling back if the linked SQLite is not a SQLCipher
@@ -320,6 +396,7 @@ impl SqlCipherStore {
             path,
             key_provider_label: keys.describe(),
             import_runtime: None,
+            _read_guards: Vec::new(),
         })
     }
 
@@ -634,6 +711,70 @@ impl SqlCipherStore {
     fn roll_back_quietly(&self) {
         let _ = self.conn.execute_batch("ROLLBACK");
     }
+}
+
+/// Escape the whole canonical filename before adding our own URI parameters.
+/// A filename containing `?`, `#`, `%` or `&` cannot inject SQLite options.
+#[cfg(windows)]
+fn read_only_uri(path: &Path) -> StoreResult<String> {
+    let text = path
+        .to_str()
+        .ok_or_else(|| StoreError::Backend("source path must be UTF-8".into()))?;
+    #[cfg(windows)]
+    let text = text
+        .strip_prefix(r"\\?\")
+        .unwrap_or(text)
+        .replace('\\', "/");
+    #[cfg(not(windows))]
+    let text = text.to_owned();
+    // Network/UNC roots are outside this explicitly local source entry point.
+    if text.starts_with("//") || text.starts_with("UNC/") {
+        return Err(StoreError::Backend(
+            "source must use a local filesystem path".into(),
+        ));
+    }
+    let mut uri = String::from("file:///");
+    for byte in text.trim_start_matches('/').bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'/' | b':' | b'-' | b'_' | b'.' | b'~') {
+            uri.push(byte as char);
+        } else {
+            use std::fmt::Write;
+            write!(&mut uri, "%{byte:02X}").expect("writing a String cannot fail");
+        }
+    }
+    uri.push_str("?mode=ro&readonly_shm=1");
+    Ok(uri)
+}
+
+#[cfg(windows)]
+fn read_only_sqlite_error(stage: &str, error: rusqlite::Error) -> StoreError {
+    StoreError::Backend(format!(
+        "read-only SQLCipher {stage} failed (SQLite code {:?})",
+        error.sqlite_error().map(|error| error.extended_code)
+    ))
+}
+
+#[cfg(windows)]
+fn protect_read_only_source(path: &Path) -> StoreResult<Vec<std::fs::File>> {
+    use std::os::windows::fs::OpenOptionsExt;
+    const FILE_SHARE_READ: u32 = 1;
+    let mut guards = Vec::new();
+    for suffix in ["", "-wal", "-shm"] {
+        let mut source = path.as_os_str().to_os_string();
+        source.push(suffix);
+        let guard = std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(FILE_SHARE_READ)
+            .open(source)
+            .map_err(|error| {
+                StoreError::Backend(format!(
+                    "read-only source protection failed (artifact={suffix:?}, OS code {:?})",
+                    error.raw_os_error()
+                ))
+            })?;
+        guards.push(guard);
+    }
+    Ok(guards)
 }
 
 impl EventStore for SqlCipherStore {

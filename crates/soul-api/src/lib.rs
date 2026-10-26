@@ -3,6 +3,8 @@
 #![cfg_attr(not(windows), forbid(unsafe_code))]
 #![cfg_attr(windows, deny(unsafe_code))]
 
+#[cfg(feature = "local-validation")]
+mod author_review;
 mod credentials;
 mod deadline_io;
 #[cfg(feature = "local-validation")]
@@ -99,6 +101,36 @@ impl ApiServer {
         configuration: soulcore::commands::session::EndpointConfiguration,
         mode: DraftLabMode,
     ) -> io::Result<Self> {
+        Self::start_fresh_host(
+            directory,
+            configuration,
+            mode,
+            transport::HostScope::DraftLab(mode),
+        )
+    }
+
+    /// Separate local author-review purpose; never a synthetic scenario host.
+    #[cfg(feature = "local-validation")]
+    pub fn start_author_review_new(
+        directory: &std::path::Path,
+        configuration: soulcore::commands::session::EndpointConfiguration,
+        mode: DraftLabMode,
+    ) -> io::Result<Self> {
+        Self::start_fresh_host(
+            directory,
+            configuration,
+            mode,
+            transport::HostScope::AuthorReview(mode),
+        )
+    }
+
+    #[cfg(feature = "local-validation")]
+    fn start_fresh_host(
+        directory: &std::path::Path,
+        configuration: soulcore::commands::session::EndpointConfiguration,
+        mode: DraftLabMode,
+        scope: transport::HostScope,
+    ) -> io::Result<Self> {
         use std::path::Component;
         if !directory.is_absolute()
             || directory
@@ -136,7 +168,7 @@ impl ApiServer {
             .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "lab endpoint refused"))?;
         // Deliberately not new_synthetic: the default synthetic server's
         // external-model denial must not be relaxed for this trusted host.
-        Self::start_with_scope(Runtime::new(session), transport::HostScope::DraftLab(mode))
+        Self::start_with_scope(Runtime::new(session), scope)
     }
 
     /// Explicit finite S1 validation host; unavailable in default builds.

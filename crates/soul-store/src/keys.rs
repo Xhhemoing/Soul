@@ -433,12 +433,54 @@ pub struct DpapiKeyProvider {
 }
 
 /// The two root secrets, as they come out of one read of the blob.
+#[derive(Debug)]
 struct RootKeys {
     dek: SecretKey,
     kek: SecretKey,
 }
 
+/// Already-unwrapped existing secrets. Unlike `DpapiKeyProvider`, accessors
+/// cannot create, recover, or reopen any key file.
+#[derive(Debug)]
+pub struct ExistingDpapiKeyProvider {
+    keys: RootKeys,
+}
+
+impl KeyProvider for ExistingDpapiKeyProvider {
+    fn database_key(&self) -> KeyResult<SecretKey> {
+        Ok(self.keys.dek.clone())
+    }
+    fn key_encryption_key(&self) -> KeyResult<SecretKey> {
+        Ok(self.keys.kek.clone())
+    }
+    fn describe(&self) -> String {
+        "dpapi-existing-key-provider(current-user)".into()
+    }
+}
+
 impl DpapiKeyProvider {
+    /// Load an existing blob through a read-only handle with a shared lock.
+    /// Missing and empty files are errors; this path never calls create_blob.
+    pub fn load_existing(blob_path: impl Into<PathBuf>) -> KeyResult<ExistingDpapiKeyProvider> {
+        let provider = Self::new(blob_path);
+        let bytes = read_claimed_key_file(&provider.blob_path)
+            .map_err(|error| KeyError::Io(error.to_string()))?;
+        if bytes.is_empty() {
+            return Err(KeyError::Corrupt {
+                path: provider.blob_path.display().to_string(),
+                detail: "the existing key blob is empty".into(),
+            });
+        }
+        if !Self::is_available() {
+            return Err(KeyError::Unsupported(
+                "DPAPI is unavailable on this platform".into(),
+            ));
+        }
+        Ok(ExistingDpapiKeyProvider {
+            keys: provider.open_blob(&bytes)?,
+        })
+    }
+
     /// `blob_path` is where the DPAPI-protected KEK lives, normally
     /// `%LOCALAPPDATA%\Soul\keys.dpapi`.
     pub fn new(blob_path: impl Into<PathBuf>) -> Self {

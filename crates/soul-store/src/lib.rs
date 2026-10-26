@@ -46,7 +46,10 @@ pub mod store;
 pub mod local_ciphertext_repair;
 
 pub use audit::{AuditLink, ChainError, GENESIS_PREV_HASH};
-pub use keys::{DpapiKeyProvider, KeyError, KeyProvider, KeyResult, SecretKey, TestKeyProvider};
+pub use keys::{
+    DpapiKeyProvider, ExistingDpapiKeyProvider, KeyError, KeyProvider, KeyResult, SecretKey,
+    TestKeyProvider,
+};
 pub use store::SqlCipherStore;
 
 use soul_store_api::types::StoreResult;

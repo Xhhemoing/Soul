@@ -28,6 +28,7 @@ fn request_end(header_end: usize, content_length: usize) -> Checked<usize> {
 }
 
 struct Args {
+    author_review: bool,
     root: PathBuf,
     real: bool,
     origin: Option<String>,
@@ -42,6 +43,7 @@ impl Args {
     fn parse() -> Checked<Self> {
         let mut args = std::env::args_os().skip(1);
         let mut result = Self {
+            author_review: false,
             root: PathBuf::new(),
             real: false,
             origin: None,
@@ -59,6 +61,7 @@ impl Args {
                     result.root = value()?.into()
                 }
                 Some("--real") if !result.real => result.real = true,
+                Some("--author-review") if !result.author_review => result.author_review = true,
                 Some("--origin") if result.origin.is_none() => result.origin = Some(value()?),
                 Some("--model") if result.model.is_none() => result.model = Some(value()?),
                 Some("--timeout-secs") if result.timeout.is_none() => {
@@ -225,27 +228,31 @@ fn run() -> Checked<()> {
     } else {
         EndpointKeyUpdate::Clear
     };
-    let server = ApiServer::start_draft_lab_new(
-        &args.root,
-        EndpointConfiguration {
-            url,
-            model,
-            timeout_secs,
-            key_update,
-        },
-        if args.real {
-            DraftLabMode::Real
-        } else {
-            DraftLabMode::Fake
-        },
-    )
+    let configuration = EndpointConfiguration {
+        url,
+        model,
+        timeout_secs,
+        key_update,
+    };
+    let mode = if args.real {
+        DraftLabMode::Real
+    } else {
+        DraftLabMode::Fake
+    };
+    let server = if args.author_review {
+        ApiServer::start_author_review_new(&args.root, configuration, mode)
+    } else {
+        ApiServer::start_draft_lab_new(&args.root, configuration, mode)
+    }
     .map_err(|_| ())?;
     server
         .write_credentials_new(&args.root.join("credentials.json"))
         .map_err(|_| ())?;
     println!(
         "{}",
-        serde_json::json!({"outcome":"ready", "mode":if args.real {"real"} else {"fake"}, "synthetic_only":true})
+        serde_json::json!({"outcome":"ready", "mode":if args.real {"real"} else {"fake"},
+            "purpose":if args.author_review {"author_review"} else {"synthetic_lab"},
+            "synthetic_only":!args.author_review})
     );
     let end = Instant::now() + Duration::from_secs(args.serve_seconds);
     while Instant::now() < end && !args.root.join("stop").exists() {

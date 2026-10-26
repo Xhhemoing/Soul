@@ -1330,6 +1330,43 @@ impl Session {
         include_original: Option<bool>,
         intent: Option<draft::ReplyIntent>,
     ) -> Result<E1DraftPlan, SessionRefusal> {
+        self.prepare_draft_with_review_identifiers(pasted, include_original, intent, None)
+    }
+
+    /// Trusted local author-review adapter. Extra identifiers live only in
+    /// this preparation's in-memory redactors, never in profile/config rows.
+    pub fn prepare_author_review_draft(
+        &mut self,
+        pasted: &str,
+        names: &[String],
+        accounts: &[String],
+    ) -> Result<E1DraftPlan, SessionRefusal> {
+        if names.len().saturating_add(accounts.len()) > 64
+            || names
+                .iter()
+                .chain(accounts)
+                .any(|word| word.trim().is_empty() || word.chars().count() > 128)
+        {
+            return Err(SessionRefusal {
+                reason_code: "AUTHOR_REVIEW_IDENTIFIERS_INVALID".into(),
+                explanation: "本次隐藏词最多64项，每项须非空且不超过128字。".into(),
+            });
+        }
+        self.prepare_draft_with_review_identifiers(
+            pasted,
+            Some(true),
+            Some(draft::ReplyIntent::default()),
+            Some((names, accounts)),
+        )
+    }
+
+    fn prepare_draft_with_review_identifiers(
+        &mut self,
+        pasted: &str,
+        include_original: Option<bool>,
+        intent: Option<draft::ReplyIntent>,
+        additional: Option<(&[String], &[String])>,
+    ) -> Result<E1DraftPlan, SessionRefusal> {
         self.draft_readback = None;
         self.clear_segment();
         self.clear_scoped_draft();
@@ -1342,7 +1379,20 @@ impl Session {
         // Read every time, for the reason `owner_brief` is: a cached set is a
         // set that does not have the person imported five minutes ago in it,
         // and their name is what this call is deciding whether to send.
-        self.sync_identifiers();
+        if let Some((names, accounts)) = additional {
+            let store = self.opened_store()?;
+            let mut identifiers = draft::known_identifiers(&hold(&store))?;
+            for name in names {
+                identifiers.add_name(name.trim());
+            }
+            for account in accounts {
+                identifiers.add_account(account.trim());
+            }
+            self.draft.set_identifiers(identifiers.clone());
+            self.policy.set_identifiers(identifiers);
+        } else {
+            self.sync_identifiers();
+        }
         let brief = self.owner_brief();
         let prepared = draft::prepare_pasted_with_intent(
             &mut self.draft,

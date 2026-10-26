@@ -46,6 +46,10 @@ struct Gate {
 }
 impl Gate {
     fn new() -> Self {
+        Self::with_usage(None)
+    }
+
+    fn with_usage(usage: Option<Value>) -> Self {
         let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
         let address = listener.local_addr().unwrap();
         let (seen_tx, seen) = mpsc::channel();
@@ -92,7 +96,11 @@ impl Gate {
             }
             seen_tx.send(()).unwrap();
             go.recv_timeout(Duration::from_secs(8)).unwrap();
-            let body = r#"{"choices":[{"message":{"content":"合成回复"}}]}"#;
+            let mut response = json!({"choices":[{"message":{"content":"合成回复"}}]});
+            if let Some(usage) = usage {
+                response["usage"] = usage;
+            }
+            let body = response.to_string();
             let _ = write!(stream,"HTTP/1.1 200 OK\r\nContent-Length: {}\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n{body}",body.len());
             listener.set_nonblocking(true).unwrap();
             assert!(
@@ -261,6 +269,244 @@ fn completed_result_reuses_the_only_runtime_readback() {
         409
     );
     lab.shutdown();
+}
+
+#[test]
+fn endpoint_usage_survives_the_session_result_slot_without_changing_draft_json() {
+    let temp = tempfile::tempdir().unwrap();
+    let gate = Gate::with_usage(Some(json!({"prompt_tokens":4500,"completion_tokens":20,
+        "prompt_tokens_details":{"cached_tokens":4200},"total_tokens":4520})));
+    let lab = ApiServer::start_draft_lab_new(
+        &temp.path().join("lab"),
+        config(format!("http://{}", gate.address)),
+        DraftLabMode::Fake,
+    )
+    .unwrap();
+    let (status, plan) = call(
+        &lab,
+        "POST",
+        "/v1/lab/draft/prepare",
+        json!({"pasted":"合成计量测试","include_original":true}),
+    );
+    assert_eq!(status, 200, "{plan}");
+    let id = "019a2000-0000-7000-8000-000000000003";
+    assert_eq!(
+        call(
+            &lab,
+            "POST",
+            "/v1/lab/draft/start",
+            json!({"operation_id":id,
+        "approval":{"preparation_id":plan["preparation_id"],"plan_hash":plan["plan_hash"]}})
+        )
+        .0,
+        200
+    );
+    gate.seen.recv_timeout(Duration::from_secs(8)).unwrap();
+    gate.release.send(()).unwrap();
+    let operation = format!("/v1/lab/draft/operations/{id}");
+    assert_eq!(settled(&lab, &operation)["state"], "completed");
+    let (status, result) = call(&lab, "GET", &format!("{operation}/result"), json!(null));
+    assert_eq!(status, 200, "{result}");
+    assert_eq!(
+        result["usage"],
+        json!({"prompt_tokens":4500,"completion_tokens":20,"cached_tokens":4200})
+    );
+    assert!(result["draft"].get("usage").is_none());
+    assert!(result["cost"].is_null());
+    // Re-read the same sole result slot; no new request or counter accumulation.
+    assert_eq!(
+        call(&lab, "GET", &format!("{operation}/result"), json!(null)).1["usage"],
+        result["usage"]
+    );
+    assert_eq!(
+        call(&lab, "POST", "/v1/lab/draft/discard", json!({})).0,
+        200
+    );
+    assert_eq!(
+        call(&lab, "GET", &format!("{operation}/result"), json!(null)).0,
+        409
+    );
+    lab.shutdown();
+}
+
+#[test]
+fn author_review_purpose_is_narrow_and_requires_both_per_item_confirmations() {
+    let temp = tempfile::tempdir().unwrap();
+    let review = ApiServer::start_author_review_new(
+        &temp.path().join("review"),
+        config("http://127.0.0.1:1".into()),
+        DraftLabMode::Fake,
+    )
+    .unwrap();
+    let (status, info) = call(&review, "GET", "/v1/review/info", json!(null));
+    assert_eq!(status, 200);
+    assert_eq!(info["purpose"], "author_review");
+    assert_eq!(info["synthetic_only"], false);
+    assert_eq!(
+        info["source_binding"],
+        "offline_snapshot_rechecked_by_local_host"
+    );
+    for path in [
+        "/v1/lab/info",
+        "/v1/status",
+        "/v1/people",
+        "/v1/lab/library/sources",
+    ] {
+        assert_eq!(call(&review, "GET", path, json!(null)).0, 404);
+    }
+    for (original, identifiers) in [(false, false), (false, true), (true, false)] {
+        assert_eq!(
+            call(
+                &review,
+                "POST",
+                "/v1/review/draft/prepare",
+                json!({"pasted":"synthetic",
+            "third_party_original_confirmed":original,"identifiers_reviewed":identifiers})
+            )
+            .0,
+            409
+        );
+    }
+    for extra in [
+        "caller",
+        "source_path",
+        "origin",
+        "key",
+        "intent",
+        "include_original",
+    ] {
+        let mut request = json!({"pasted":"synthetic","third_party_original_confirmed":true,"identifiers_reviewed":true});
+        request[extra] = json!("forged");
+        assert_eq!(
+            call(&review, "POST", "/v1/review/draft/prepare", request).0,
+            400
+        );
+    }
+    let lab = ApiServer::start_draft_lab_new(
+        &temp.path().join("lab"),
+        config("http://127.0.0.1:1".into()),
+        DraftLabMode::Fake,
+    )
+    .unwrap();
+    assert_eq!(call(&lab, "GET", "/v1/review/info", json!(null)).0, 404);
+    let default = ApiServer::start(Runtime::new_synthetic(Session::open(
+        temp.path().join("default"),
+    )))
+    .unwrap();
+    assert_eq!(call(&default, "GET", "/v1/review/info", json!(null)).0, 404);
+    review.shutdown();
+    lab.shutdown();
+    default.shutdown();
+}
+
+#[test]
+fn author_review_hidden_identifiers_replace_the_preparation_and_are_not_persisted() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("review");
+    let review = ApiServer::start_author_review_new(
+        &root,
+        config("http://127.0.0.1:1".into()),
+        DraftLabMode::Fake,
+    )
+    .unwrap();
+    let input = |names: Value, accounts: Value| {
+        json!({"pasted":"李雷找小王，联系人privatealias。",
+        "names_to_hide":names,"accounts_to_hide":accounts,
+        "third_party_original_confirmed":true,"identifiers_reviewed":true})
+    };
+    let (status, first) = call(
+        &review,
+        "POST",
+        "/v1/review/draft/prepare",
+        input(json!([" 李雷 "]), json!([" privatealias "])),
+    );
+    assert_eq!(status, 200, "{first}");
+    let preview = first["body_preview"].as_str().unwrap();
+    assert!(
+        !preview.contains("李雷") && !preview.contains("privatealias") && preview.contains("小王")
+    );
+    assert_eq!(first["carries_exempted_original"], true);
+    let (status, second) = call(
+        &review,
+        "POST",
+        "/v1/review/draft/prepare",
+        input(json!(["小王"]), json!([])),
+    );
+    assert_eq!(status, 200, "{second}");
+    let preview = second["body_preview"].as_str().unwrap();
+    assert!(
+        preview.contains("李雷") && preview.contains("privatealias") && !preview.contains("小王")
+    );
+    assert_ne!(first["preparation_id"], second["preparation_id"]);
+    assert_eq!(
+        call(
+            &review,
+            "POST",
+            "/v1/review/draft/start",
+            json!({
+        "operation_id":"019a2000-0000-7000-8000-000000000010",
+        "approval":{"preparation_id":first["preparation_id"],"plan_hash":first["plan_hash"]}})
+        )
+        .0,
+        409
+    );
+    assert_eq!(
+        call(&review, "POST", "/v1/review/draft/discard", json!({})).0,
+        200
+    );
+    review.shutdown();
+    drop(review);
+    let mut reopened = Session::open(&root);
+    let plan = reopened
+        .prepare_draft("李雷 小王 privatealias", Some(true))
+        .unwrap();
+    assert!(
+        plan.body_preview.contains("李雷")
+            && plan.body_preview.contains("小王")
+            && plan.body_preview.contains("privatealias")
+    );
+}
+
+#[test]
+fn author_review_uses_owned_worker_once_and_keeps_cancelled_result_unavailable_until_settlement() {
+    let temp = tempfile::tempdir().unwrap();
+    let gate = Gate::new();
+    let review = ApiServer::start_author_review_new(
+        &temp.path().join("review"),
+        config(format!("http://{}", gate.address)),
+        DraftLabMode::Fake,
+    )
+    .unwrap();
+    let (status, plan) = call(
+        &review,
+        "POST",
+        "/v1/review/draft/prepare",
+        json!({"pasted":"合成本条明确核对后的待回材料",
+        "third_party_original_confirmed":true,"identifiers_reviewed":true}),
+    );
+    assert_eq!(status, 200, "{plan}");
+    let id = "019a2000-0000-7000-8000-000000000011";
+    let request = json!({"operation_id":id,"approval":{"preparation_id":plan["preparation_id"],"plan_hash":plan["plan_hash"]}});
+    assert_eq!(
+        call(&review, "POST", "/v1/review/draft/start", request.clone()).0,
+        200
+    );
+    gate.seen.recv_timeout(Duration::from_secs(8)).unwrap();
+    assert_eq!(
+        call(&review, "POST", "/v1/review/draft/start", request).1["operation_id"],
+        id
+    );
+    let operation = format!("/v1/review/draft/operations/{id}");
+    let (status, cancelled) = call(&review, "POST", &format!("{operation}/cancel"), json!({}));
+    assert_eq!(status, 200);
+    assert_eq!(cancelled["physical_running"], true);
+    gate.release.send(()).unwrap();
+    assert_eq!(settled(&review, &operation)["result_available"], false);
+    assert_eq!(
+        call(&review, "GET", &format!("{operation}/result"), json!(null)).0,
+        409
+    );
+    review.shutdown();
 }
 
 #[test]
