@@ -290,3 +290,5 @@ UI 现在就只通过 `soul-runtime` 的命令/事件接口访问 Core（ADR-002
 - B展示回执：自动样本+QQ左右角色气泡/固定匿名群友/独立模型草稿/折叠历史本人回复；最终Node35（B17+A18）与全脚本strict退出0。迟到切换、core discard串行、确认撤回、丢响应只查同operation不重发、缓存条件回填、缺exe固定错误及受控响应时限均有反例；合成桌面图位于 `E:/SoulSyntheticLab/project-reset-20261026/b-node-fixes-eb99df230a2e4353a153b36a9fcaa7ba/desktop.png`。
 - 实际入口：Rust AuthorReview fake host→Node→prepare/approve/result/rating退出0，reference不入preview、host=fake且quality_eligible=false；不证明真实模型质量。当前受影响libs/tests及两个example严格Clippy通过；扩all-targets被未改的`s1_c1_c2_probe`两项dead_code阻断，失败日志保留，未全仓修复或声称全量通过。
 - 最终收口：六组Node反例与AuthorReview授权路径独立只读复核无剩余阻塞；当前fake实际整链复核含切换回看条件，主线程Node35/strict及受影响Clippy/构建/格式exit0。新真实源读取exit0、20候选、六文件大小/修改时间一致，已打开QQ式本机页（20分钟）；真实正文未进工具输出，真实模型请求仍0。原始证据在既有C盘任务日志与上述E盘合成截图目录；未执行真实质量/原生/远端CI/发布/作者评分。
+
+作者再次纠正：没有草稿的展示页没有可评价结果，不能让作者承担挑数据或测试空流程。实际查询上一页为configured=false、idle、result=null、operation=null，并非作者漏点生成；已停止该空会话。上述“展示工程收口”不等于P1回复效果交付。下一完整交付必须含真正生成的草稿，再让作者看效果；命名凭据尚未观察替换，不重试旧401，B真实材料逐条外发预览批准与Memory评分前置继续保留。诊断只记录布尔/状态，不含正文或capability。

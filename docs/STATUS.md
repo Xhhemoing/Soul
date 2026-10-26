@@ -7,7 +7,7 @@
 | --- | --- |
 | 本地工作台 | 本地日期/来源/发言人关键词回看、已批准任务续办与选材出处已推送 |
 | A组合成 | 20条固定候选；reported prompt/completion/cached与约4.2k网关隐藏前置说明已接入 |
-| B组评阅 | 自动载入历史样本，QQ式左右气泡、固定匿名群友；模型草稿与折叠的历史本人回复分开 |
+| B组展示（工程） | QQ式左右气泡与自动样本已实现；真实模型草稿0，尚未交付可评分结果 |
 | 评阅起草 | 专用AuthorReview HTTP、完整外发预览、逐条单次批准、取消、五档评分；不发送聊天 |
 | 只读来源 | Windows保护既有DB/WAL/SHM；缺件或活写者拒绝，不迁移/恢复/checkpoint/创建密钥 |
 
@@ -18,7 +18,7 @@
 - B只读首轮3失败已修：保护句柄后8项通过，含WAL/SHM exact bytes/mtime、拒writer/缺件及Unicode。
 - AuthorReview HTTP8、Core意图3/工作槽12、B提取5通过；跨样本reference排除、12匿名群友区分覆盖。
 - 实际Rust AuthorReview host→Node→合成prepare/approve/result/rating跑通，host=fake、quality_eligible=false；未作模型质量证明。
-- 新真实源读取exit0、20候选，新版已打开；六文件大小/修改时间一致，正文只过内存管道，不进聊天/仓库/日志。
+- 真实源20候选只读读取exit0；实查空页configured=false/idle/无任务无草稿，已停止该会话，不能计作效果交付。
 - QQ布局以20条合成样本看图；最终Node35项/全脚本strict通过，含切换/撤回确认/丢响应/缓存条件/缺exe反例。
 
 ## 计划进度
@@ -37,4 +37,4 @@
 
 ## 下一步
 
-B新版本机页直接查看20样本；凭据替换后跑A，B经逐条预览批准生成供作者评分，再排Memory。
+先由开发方核通真实模型调用并交付实际草稿；空页不交作者评分。A凭据条件和B逐条外发批准保留，评分前暂停Memory。
