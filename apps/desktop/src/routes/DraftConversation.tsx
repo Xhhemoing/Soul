@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ComponentType, type ReactNode } from "react";
 import {
-  conversationTimeline, draftConversationReply, DraftSourceChangedError, generateDraft, libraryItem,
+  conversationTimeline, draftConversationReply, DraftSourceChangedError, draftOperationResult, libraryItem,
   getDraftSourceRevision, listConversations, prepareConversationDraft, selectConversationSegment,
   subscribeDraftSource, type ConversationList, type ConversationSegment, type ConversationTimeline,
   type Draft, type E1DraftPlan, type Refusal, type ReplyIntent,
@@ -13,6 +13,7 @@ import { draftLane, isDraftRefusal, type DraftRequestKind } from "./draftRequest
 import { ReplyIntentFields, replyIntentProblem } from "./ReplyIntentFields";
 import type { DraftLibraryTarget } from "./draftLibraryTarget";
 import { WorkspaceLayout } from "../components/WorkspaceLayout";
+import { draftOperationFlow } from "./draftOperationFlow";
 
 type Conversation = ConversationList["conversations"][number];
 interface ConversationConfirmationProps {
@@ -35,6 +36,7 @@ const sameConversation = (left: ConversationTimeline["conversation"], right: Con
 export function DraftConversation({ Confirmation, renderResult, initialTarget }: DraftConversationProps): React.JSX.Element {
   const [intent, setIntent] = useState<ReplyIntent>({ kind: "answer_only", note: "" });
   const lane = useSyncExternalStore(draftLane.subscribe, draftLane.snapshot);
+  const execution = useSyncExternalStore(draftOperationFlow.subscribe, draftOperationFlow.snapshot);
   const [list, setList] = useState<ConversationList | null>(null);
   const [chosen, setChosen] = useState<Conversation | null>(null);
   const [timeline, setTimeline] = useState<ConversationTimeline | null>(null);
@@ -54,9 +56,13 @@ export function DraftConversation({ Confirmation, renderResult, initialTarget }:
   const address = getRouteAddress();
   const material = draftMaterialSelection.generation();
   const [renderedSource, setRenderedSource] = useState(getDraftSourceRevision);
+  const retrieved = useRef<string | null>(null);
+  const executionOwner = useRef<{ readonly id: string; readonly generation: number } | null>(null);
+  const submitted = useRef<{ readonly id: string; readonly source: symbol } | null>(null);
 
   const clearDraft = useCallback((): void => {
     generation.current += 1;
+    executionOwner.current = null;
     segmentRef.current = null; planRef.current = null;
     setSegment(null); setUsable(false); setPlan(null); setResult(null); setError(null); setReading(false);
   }, []);
@@ -68,16 +74,42 @@ export function DraftConversation({ Confirmation, renderResult, initialTarget }:
     };
     const unsubscribe = subscribeDraftSource((next) => {
       if (next === source) return;
-      source = next; setRenderedSource(next); invalidate();
+      source = next; submitted.current = null; setRenderedSource(next); invalidate();
     });
     const unsubscribeRoute = subscribeRouteAddress(invalidate);
-    const unsubscribeMaterial = draftMaterialSelection.subscribe(invalidate);
+    const unsubscribeMaterial = draftMaterialSelection.subscribe(() => { submitted.current = null; draftOperationFlow.abandon(); invalidate(); });
     return () => {
       live.current = false; generation.current += 1;
       segmentRef.current = null; planRef.current = null;
-      unsubscribe(); unsubscribeRoute(); unsubscribeMaterial(); requestDraftDiscard();
+      unsubscribe(); unsubscribeRoute(); unsubscribeMaterial();
+      const task = submitted.current;
+      if (task === null || task.source !== getDraftSourceRevision() || !draftOperationFlow.retains(task.id)) requestDraftDiscard();
     };
   }, [clearDraft]);
+
+  useEffect(() => {
+    const id = execution.operationId;
+    const owner = executionOwner.current;
+    if (execution.source === getDraftSourceRevision() && execution.address === getRouteAddress()
+      && execution.operation?.physical_running === false && execution.operation.state !== "completed") {
+      segmentRef.current = null; planRef.current = null;
+    }
+    if (id === null || owner === null || owner.id !== id || owner.generation !== generation.current
+      || !draftOperationFlow.retains(id)
+      || execution.operation?.result_available !== true || execution.operation.state !== "completed"
+      || execution.source !== getDraftSourceRevision() || execution.address !== getRouteAddress() || retrieved.current === id) return;
+    retrieved.current = id;
+    const source = getDraftSourceRevision(); const route = getRouteAddress(); const input = owner.generation;
+    void draftOperationResult(id).then((value) => {
+      if (live.current && executionOwner.current === owner && draftOperationFlow.retains(id) && source === getDraftSourceRevision() && route === getRouteAddress() && input === generation.current) {
+        segmentRef.current = null; setUsable(false); setResult(value); setError(null); setAttempt((previous) => previous + 1);
+      }
+    }, (problem: unknown) => {
+      if (live.current && executionOwner.current === owner && draftOperationFlow.retains(id) && source === getDraftSourceRevision() && route === getRouteAddress() && input === generation.current) {
+        retrieved.current = null; setError(asRefusal(problem));
+      }
+    });
+  }, [execution]);
 
   const renderedGeneration = generation.current;
   const scopeCurrent = (): boolean => live.current && address === getRouteAddress()
@@ -87,7 +119,8 @@ export function DraftConversation({ Confirmation, renderResult, initialTarget }:
   const owns = (ticket: ReturnType<typeof ownership>): boolean => live.current && ticket.generation === generation.current
     && ticket.source === getDraftSourceRevision() && ticket.address === getRouteAddress() && ticket.material === draftMaterialSelection.generation();
   const changedInput = (): void => {
-    const held = segmentRef.current !== null || planRef.current !== null || draftLane.isPreparing();
+    const held = segmentRef.current !== null || planRef.current !== null || draftLane.isPreparing() || draftOperationFlow.retains();
+    submitted.current = null; draftOperationFlow.abandon();
     clearDraft();
     if (held) requestDraftDiscard();
   };
@@ -197,10 +230,13 @@ export function DraftConversation({ Confirmation, renderResult, initialTarget }:
     });
   };
   const approve = (expected: E1DraftPlan): void => {
-    if (planRef.current !== expected) return;
-    perform("generate", () => generateDraft({ preparation_id: expected.preparation_id, plan_hash: expected.plan_hash }), (value) => {
-      segmentRef.current = null; setUsable(false); setResult(value); setAttempt((previous) => previous + 1);
-    });
+    const selected = segmentRef.current;
+    if (!scopeCurrent() || planRef.current !== expected || selected === null) return;
+    if (draftOperationFlow.start({ preparation_id: expected.preparation_id, plan_hash: expected.plan_hash })) {
+      executionOwner.current = { id: draftOperationFlow.snapshot().operationId!, generation: generation.current };
+      submitted.current = { id: draftOperationFlow.snapshot().operationId!, source: getDraftSourceRevision() };
+      planRef.current = null; setPlan(null); setResult(null); setError(null); setUsable(false);
+    }
   };
   const discardPlan = (expected: E1DraftPlan): void => {
     if (planRef.current === expected && scopeCurrent()) changedInput();
@@ -258,6 +294,14 @@ export function DraftConversation({ Confirmation, renderResult, initialTarget }:
       {!usable ? <p role="status">本次片段用途已消费或失效，请重新预览。</p> : null}
     </section>}
     {lane.busy ? <p role="status">正在等待本次操作实际结束。修改范围会使旧结果失效，不会取消已经开始的请求。</p> : null}
+    {execution.operationId === null || (execution.source !== renderedSource && !execution.operation?.physical_running && execution.error === null) ? null : <section className="panel" aria-label="本次执行状态">
+      <h2>执行与结果</h2>
+      <p role="status">{execution.operation?.state === "cancelled" ? execution.operation.physical_running ? "取消已记录，物理工作仍在结算。已发出的请求无法撤回。" : "本次结果已取消，物理工作已结算。" : execution.operation?.state === "invalidated" ? "来源或准备已变化，本次结果失效。" : execution.operation?.state === "failed" ? "本次执行失败，没有可用结果。" : execution.operation?.state === "completed" ? "本次执行已完成，可回读结果。" : "本次批准已提交，等待执行回执。"}</p>
+      {execution.error === null ? null : <p role="alert">{execution.error}</p>}
+      <button type="button" disabled={execution.pending} onClick={draftOperationFlow.read}>核对本次执行结果</button>
+      {execution.operation?.state === "cancelled" || execution.operation?.state === "invalidated" ? null : <button type="button" disabled={execution.pending || execution.operation?.physical_running === false} onClick={draftOperationFlow.cancel}>取消本次结果</button>}
+      <details><summary>执行编号与技术详情</summary><p>{execution.operationId}</p><p>{execution.operation?.reason_code}</p></details>
+    </section>}
     {lane.uncertain ? <p role="alert">上一次端点操作的结果未能确认，端点起草已暂停。请完全退出并重新打开应用；不会自动重试。</p> : null}
     {error === null ? null : <Refused title="会话起草这一步未完成" refusal={error} testId="conversation-refusal" />}
     {plan === null ? null : <Confirmation plan={plan} onApprove={() => approve(plan)}

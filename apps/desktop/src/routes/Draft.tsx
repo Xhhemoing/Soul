@@ -63,6 +63,8 @@ import { DraftConversation } from "./DraftConversation";
 import { ReplyIntentFields, replyIntentProblem } from "./ReplyIntentFields";
 import { draftLibraryTarget } from "./draftLibraryTarget";
 import { WorkspaceLayout } from "../components/WorkspaceLayout";
+import { DraftResume, draftResumeTarget } from "./DraftResume";
+import { draftOperationFlow } from "./draftOperationFlow";
 
 /** What the core said, in the shape the screen renders it. */
 type Outcome =
@@ -82,6 +84,7 @@ const DEGRADED: Record<string, string> = {
 export function Draft(): React.JSX.Element {
   const [inputMode, setInputMode] = useState<"paste" | "conversation">(() => draftLibraryTarget(window.location.hash) === null ? "paste" : "conversation");
   const address = useRouteAddress();
+  const resumeId = draftResumeTarget(address.hash);
   const material = useSyncExternalStore(draftMaterialSelection.subscribe, draftMaterialSelection.generation);
   const lane = useSyncExternalStore(draftLane.subscribe, draftLane.snapshot);
   const [scope, setScope] = useState<{ readonly address: typeof address; readonly material: number } | null>(null);
@@ -97,10 +100,11 @@ export function Draft(): React.JSX.Element {
       if (address === getRouteAddress() && material === draftMaterialSelection.generation()) setScope({ address, material });
     }, () => { draftLane.finish(slot, true); });
   };
-  return scoped ? <DraftScopedVoice onExit={() => setScope(null)} /> : <>
+  return resumeId !== null ? <DraftResume key={resumeId} operationId={resumeId} renderResult={(draft, attempt) => <Result key={attempt} draft={draft} />} /> : scoped ? <DraftScopedVoice onExit={() => setScope(null)} /> : <>
     <section className="panel"><label className="field" htmlFor="draft-input-mode">输入方式</label>
       <select id="draft-input-mode" value={inputMode} onChange={(event) => {
         if (address !== getRouteAddress()) return;
+        draftOperationFlow.abandon();
         requestDraftDiscard();
         setInputMode(event.target.value === "conversation" ? "conversation" : "paste");
       }}><option value="paste">粘贴收到的消息</option><option value="conversation">选择已导入的一对一会话</option></select>

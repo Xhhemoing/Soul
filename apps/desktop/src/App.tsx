@@ -40,6 +40,7 @@ import { Research } from "./routes/Research";
 import { Settings } from "./routes/Settings";
 import { Wizard } from "./routes/Wizard";
 import { useRoute } from "./router";
+import { useDraftOperationMonitor } from "./routes/DraftTaskStatus";
 
 export function App(): React.JSX.Element {
   const [snapshot, setSnapshot] = useState<ConfigSnapshot | null>(null);
@@ -48,6 +49,7 @@ export function App(): React.JSX.Element {
   /** Set when the wizard finishes, so this launch does not wait for a reread. */
   const [justFinished, setJustFinished] = useState(false);
   const route = useRoute();
+  useDraftOperationMonitor();
 
   useEffect(() => startRuntimeEvents(), []);
 

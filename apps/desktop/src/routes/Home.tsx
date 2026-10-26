@@ -29,6 +29,7 @@ import {
   type SessionStatus,
 } from "../core";
 import { ROUTES } from "../router";
+import { DraftTaskStatus } from "./DraftTaskStatus";
 
 export interface HomeProps {
   /** What the shell read at launch, shown until this page's own read lands. */
@@ -86,6 +87,7 @@ export function Home({ snapshot, status }: HomeProps): React.JSX.Element {
 
   return (
     <>
+      <DraftTaskStatus />
       <section className="panel" aria-labelledby="state-heading">
         <h2 id="state-heading">这台机器上的 Soul</h2>
         <p className="badge" data-testid="closed-state">

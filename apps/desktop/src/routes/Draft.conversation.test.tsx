@@ -43,7 +43,7 @@ describe("从已导入的一对一会话起草", () => {
 
     expect(screen.getByRole("heading", { name: "选择已导入的一对一会话" })).toBeVisible();
     expect(screen.queryByLabelText("原文")).toBeNull();
-    for (const command of ["select_conversation_segment", "prepare_conversation_draft", "generate_draft"]) {
+    for (const command of ["select_conversation_segment", "prepare_conversation_draft", "start_draft"]) {
       expect(core.callsTo(command)).toHaveLength(0);
     }
     expect(network).toEqual([]);
@@ -66,7 +66,7 @@ describe("从已导入的一对一会话起草", () => {
     expect(core.callsTo("prepare_conversation_draft")[0]?.payload).toEqual({ request: {
       selection_id: "0192f000-0000-7000-8000-00000000cc03", include_original: false, intent: { kind: "answer_only", note: "" },
     } });
-    expect(core.callsTo("generate_draft")).toHaveLength(0);
+    expect(core.callsTo("start_draft")).toHaveLength(0);
     expect(network).toEqual([]);
   });
 
@@ -81,9 +81,9 @@ describe("从已导入的一对一会话起草", () => {
     ]);
     await user.click(screen.getByRole("button", { name: "确认，开始生成" }));
     expect(await screen.findByLabelText("你可以直接改")).toBeVisible();
-    expect(core.callsTo("generate_draft")[0]?.payload).toEqual({ approval: {
+    expect(core.callsTo("start_draft")[0]?.payload).toEqual({ request: { operation_id: expect.any(String), approval: {
       preparation_id: "0192f000-0000-7000-8000-00000000ee11", plan_hash: "a".repeat(64),
-    } });
+    } } });
     fireEvent.change(screen.getByLabelText("包含目标前面的连续消息条数"), { target: { value: "0" } });
     expect(screen.queryByLabelText("你可以直接改")).toBeNull();
     expect(screen.queryByRole("button", { name: "确认，开始生成" })).toBeNull();
@@ -119,7 +119,7 @@ describe("从已导入的一对一会话起草", () => {
     expect(await screen.findByLabelText("你可以直接改")).toBeVisible();
     expect(core.callsTo("draft_conversation_reply")).toHaveLength(1);
     expect(core.callsTo("prepare_conversation_draft")).toHaveLength(0);
-    expect(core.callsTo("generate_draft")).toHaveLength(0);
+    expect(core.callsTo("start_draft")).toHaveLength(0);
   });
 
   it("预览点击后、IPC工厂微任务前改变范围，不以旧范围开始select", async () => {
@@ -207,7 +207,7 @@ describe("从已导入的一对一会话起草", () => {
       oldApprove.click();
     });
     await act(async () => { await Promise.resolve(); });
-    expect(core.callsTo("generate_draft")).toHaveLength(0);
+    expect(core.callsTo("start_draft")).toHaveLength(0);
     expect(screen.queryByRole("button", { name: "确认，开始生成" })).toBeNull();
   });
 
@@ -234,7 +234,7 @@ describe("从已导入的一对一会话起草", () => {
       oldApprove.click();
     });
     await waitFor(() => expect(screen.getByRole("button", { name: "读取已导入的一对一会话" })).toBeEnabled());
-    expect(core.callsTo("generate_draft")).toHaveLength(0);
+    expect(core.callsTo("start_draft")).toHaveLength(0);
     expect(screen.queryByRole("button", { name: "确认，开始生成" })).toBeNull();
     await preview(user);
     await user.click(screen.getByRole("button", { name: "用片段准备模型请求" }));
