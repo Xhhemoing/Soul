@@ -30,6 +30,7 @@
 
 use std::collections::BTreeSet;
 
+use serde::Serialize;
 use serde_json::Value;
 
 use soul_policy::clinical::{assert_non_clinical, NonClinicalViolation};
@@ -41,6 +42,48 @@ pub struct ModelReply {
     pub text: String,
     /// What the reply attempted. Recorded for the audit entry, never obeyed.
     pub signals: Vec<InjectionSignal>,
+}
+
+/// Only endpoint-reported counters; no raw response or provider extensions.
+/// Prompt tokens already include cached tokens. These counters alone do not
+/// establish a price, a successful draft, or provider billing accuracy.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct EndpointUsage {
+    pub prompt_tokens: Option<u64>,
+    pub completion_tokens: Option<u64>,
+    pub cached_tokens: Option<u64>,
+}
+
+impl EndpointUsage {
+    fn from_response(value: &Value) -> Option<Self> {
+        // JSON clients must be able to retain every accepted integer exactly.
+        const MAX_EXACT_JSON_INTEGER: u64 = 9_007_199_254_740_991;
+        let counter = |value: Option<&Value>| {
+            value
+                .and_then(Value::as_u64)
+                .filter(|n| *n <= MAX_EXACT_JSON_INTEGER)
+        };
+        let usage = value.get("usage")?.as_object()?;
+        let prompt_tokens = counter(usage.get("prompt_tokens"));
+        let completion_tokens = counter(usage.get("completion_tokens"));
+        let mut cached_tokens = counter(
+            usage
+                .get("prompt_tokens_details")
+                .and_then(|details| details.get("cached_tokens")),
+        );
+        if prompt_tokens
+            .zip(cached_tokens)
+            .is_some_and(|(prompt, cached)| cached > prompt)
+        {
+            cached_tokens = None;
+        }
+        (prompt_tokens.is_some() || completion_tokens.is_some() || cached_tokens.is_some())
+            .then_some(Self {
+                prompt_tokens,
+                completion_tokens,
+                cached_tokens,
+            })
+    }
 }
 
 /// Why a reply cannot be shown to the user.
@@ -70,7 +113,20 @@ pub enum ReplyDefect {
 /// `choices[].text` is the completion shape, and a user pointing Soul at their
 /// own server should not have to care which one it speaks.
 pub fn read(raw: &str) -> Result<ModelReply, ReplyDefect> {
-    let value: Value = serde_json::from_str(raw).map_err(|_| ReplyDefect::NotJson)?;
+    read_with_usage(raw).0
+}
+
+/// Read the response once and keep bounded counters even if its assistant
+/// text must fall back. A response can incur usage without a usable draft.
+pub fn read_with_usage(raw: &str) -> (Result<ModelReply, ReplyDefect>, Option<EndpointUsage>) {
+    let value: Value = match serde_json::from_str(raw) {
+        Ok(value) => value,
+        Err(_) => return (Err(ReplyDefect::NotJson), None),
+    };
+    (read_value(&value), EndpointUsage::from_response(&value))
+}
+
+fn read_value(value: &Value) -> Result<ModelReply, ReplyDefect> {
     let choice = value
         .get("choices")
         .and_then(Value::as_array)

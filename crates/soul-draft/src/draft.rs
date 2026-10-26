@@ -224,6 +224,11 @@ impl DraftRequest {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Draft {
+    /// Transient endpoint counters carried by the existing result slot. The
+    /// established desktop/IPC Draft JSON stays unchanged; the trusted HTTP
+    /// lab exposes these counters in its separate result wrapper.
+    #[serde(skip)]
+    pub usage: Option<reply::EndpointUsage>,
     /// The text the user may copy. Everything else on this struct is about
     /// where it came from.
     pub text: String,
@@ -485,27 +490,30 @@ impl Drafter {
         facts: BodyFacts,
         raw: &str,
     ) -> DraftResult<Draft> {
-        match reply::read(raw) {
-            Ok(answer) => Ok(self.finish(
+        let (answer, usage) = reply::read_with_usage(raw);
+        let mut draft = match answer {
+            Ok(answer) => self.finish(
                 request,
                 answer.text,
                 DraftSource::UserEndpoint,
                 None,
                 facts,
                 answer.signals,
-            )),
+            ),
             Err(defect) => {
                 let text = template::render(&request.brief, request.context())?;
-                Ok(self.finish(
+                self.finish(
                     request,
                     text,
                     DraftSource::ToneTemplate,
                     Some(Degradation::of(&defect)),
                     facts,
                     Vec::new(),
-                ))
+                )
             }
-        }
+        };
+        draft.usage = usage;
+        Ok(draft)
     }
 
     fn finish(
@@ -529,6 +537,7 @@ impl Drafter {
         };
 
         Draft {
+            usage: None,
             text,
             source,
             delivery: NeverSent,

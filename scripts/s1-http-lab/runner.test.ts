@@ -41,7 +41,7 @@ import { createServer } from "node:http";
 import { randomUUID } from "node:crypto";
 import { runSuite, reportMarkdown } from "./runner.ts";
 
-async function fakeLab(mode: "fake" | "real" = "fake", faults: { startFails?: boolean; terminalFails?: boolean; existingSources?: boolean } = {}) {
+async function fakeLab(mode: "fake" | "real" = "fake", faults: { startFails?: boolean; terminalFails?: boolean; existingSources?: boolean; usages?: unknown[]; rawCost?: unknown; fallback?: boolean } = {}) {
   const requests: { path: string; body: any }[] = [];
   let current: any[] = [];
   let namespace = "";
@@ -49,6 +49,7 @@ async function fakeLab(mode: "fake" | "real" = "fake", faults: { startFails?: bo
   let imports = 0;
   let importOperation: any;
   let cancelPolls = 0;
+  let resultIndex = 0;
   const server = createServer(async (req, res) => {
     let raw = "";
     for await (const chunk of req) raw += chunk;
@@ -80,7 +81,7 @@ async function fakeLab(mode: "fake" | "real" = "fake", faults: { startFails?: bo
     else if (path === "/v1/lab/draft/conversation/prepare") value = { preparation_id: randomUUID(), plan_hash: "synthetic-plan", origin: "http://127.0.0.1:9999", model: "synthetic-fake", body_preview: "合成选材摘要", carries_exempted_original: body.include_original };
     else if (path === "/v1/lab/draft/start") { operation = { operation_id: body.operation_id, state: "running", physical_running: true, result_available: false }; if (faults.startFails) { res.writeHead(500); res.end(); return; } value = operation; }
     else if (path.endsWith("/cancel")) { operation.state = "cancelled"; value = operation; }
-    else if (path.endsWith("/result")) { assert.equal(operation.physical_running, false); assert.equal(operation.state, "completed"); value = { draft: { text: "合成端点草稿", source: "user_endpoint", degraded: null, delivery: false }, usage: null, cost: null }; }
+    else if (path.endsWith("/result")) { assert.equal(operation.physical_running, false); assert.equal(operation.state, "completed"); value = { draft: { text: "合成端点草稿", source: faults.fallback ? "tone_template" : "user_endpoint", degraded: faults.fallback ? "reply_empty" : null, delivery: false }, usage: faults.usages?.[resultIndex++] ?? null, cost: faults.rawCost ?? null }; }
     else if (path.includes("/draft/operations/")) {
       if (operation.state === "cancelled" && cancelPolls++ < 2) value = operation;
       else { operation.physical_running = false; if (operation.state === "running") { operation.state = faults.terminalFails ? "failed" : "completed"; operation.result_available = !faults.terminalFails; if (faults.terminalFails) operation.reason_code = "ENDPOINT_REQUEST_FAILED"; } value = operation; }
@@ -219,5 +220,36 @@ test("CLI对端点终态failed返回非零并保留仅一次start的报告", asy
     assert.equal(report.started_requests, 1);
     assert.ok(report.errors.length > 0);
     assert.equal(report.rows[0].operation.state, "failed");
+  } finally { await lab.close(); }
+});
+
+test("A组逐例与聚合展示reported usage，缺项保持unknown且不把用量当费用", async () => {
+  const lab = await fakeLab("fake", { usages: [
+    { prompt_tokens: 4500, completion_tokens: 20, cached_tokens: 4200 },
+    { prompt_tokens: 100, completion_tokens: null, cached_tokens: 0 }, null,
+  ], rawCost: 0.5, fallback: true });
+  try {
+    const report = await runSuite(lab.client, { ...fakeOptions, maxRequests: 3 });
+    assert.equal(report.A_group, "synthetic");
+    assert.equal(report.run_mode, "fake");
+    assert.deepEqual(report.rows[0].usage, { prompt_tokens: 4500, completion_tokens: 20, cached_tokens: 4200 });
+    assert.equal(report.rows[0].actual_source, "tone_template");
+    assert.equal(report.rows[0].fallback, "reply_empty");
+    assert.equal(report.rows[2].usage, null);
+    assert.ok(report.rows.every((row) => row.cost === null));
+    assert.equal(report.usage_summary.requests_considered, 3);
+    assert.deepEqual(report.usage_summary.prompt_tokens, { reported_sum: 4600, known_requests: 2, unknown_requests: 1, coverage: "partial" });
+    assert.deepEqual(report.usage_summary.total_tokens, { reported_sum: 4520, known_requests: 1, unknown_requests: 2, coverage: "partial" });
+    assert.match(report.gateway_prompt_notice, /作者提供的网关说明/);
+    assert.match(report.gateway_prompt_notice, /非本机完整可见请求/);
+    assert.match(report.gateway_prompt_notice, /不从reported usage扣4200/);
+    const markdown = reportMarkdown(report);
+    assert.match(markdown, /A组.*合成/);
+    assert.match(markdown, /prompt_tokens.*4500/);
+    assert.match(markdown, /completion_tokens.*20/);
+    assert.match(markdown, /cached_tokens.*4200/);
+    assert.match(markdown, /4520（仅已知部分和）/);
+    assert.match(markdown, /实际dispatch unknown/);
+    assert.match(markdown, /费用未知/);
   } finally { await lab.close(); }
 });

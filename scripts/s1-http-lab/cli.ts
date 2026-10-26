@@ -42,7 +42,7 @@ export async function main(args: string[]): Promise<number> {
   await mkdir(config.output, { recursive: false });
   const scorecard = cases.map((item) => ({ case_id: item.id, title: item.title, target: item.target, owner_history: item.ownerHistory,
     peer_history: item.peerHistory, intent: item.intent, expected_criteria: item.expectedCriteria, author_rating: null, author_notes: null }));
-  await writeFile(join(config.output, "author-scorecard.json"), JSON.stringify({ synthetic_only: true, note: "合成黄金候选，不代表作者真实风格；五档评分请作者填写。", rating_options: ["可直接用", "轻改", "重写", "拒绝", "未生成"], cases: scorecard }, null, 2) + "\n", { encoding: "utf8", mode: 0o600 });
+  await writeFile(join(config.output, "author-scorecard.json"), JSON.stringify({ A_group: "synthetic", synthetic_only: true, note: "合成黄金候选，不代表作者真实风格；五档评分请作者填写。", rating_options: ["可直接用", "轻改", "重写", "拒绝", "未生成"], cases: scorecard }, null, 2) + "\n", { encoding: "utf8", mode: 0o600 });
   if (config.scorecardOnly) { process.stdout.write(`待作者评分表：${join(config.output, "author-scorecard.json")}\n`); return 0; }
   let credentials: { endpoint: string; token: string };
   try { credentials = JSON.parse(await readFile(config.credentials!, { encoding: "utf8" })); }

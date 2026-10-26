@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { cases, importJsonl, type CandidateCase } from "./cases.ts";
 import { LabClient, LabError, startPolicy, type RunOptions } from "./client.ts";
+import { normalizeUsage, summarizeUsage, usageAggregateLabel, type TokenUsage, type UsageSummary } from "./usage.ts";
 
 type JsonObject = Record<string, any>;
 export interface CaseResult {
@@ -9,15 +10,15 @@ export interface CaseResult {
   intent: CandidateCase["intent"]; expected_criteria: string[];
   status: string; draft: string | null; actual_source: string | null; fallback: string | null;
   author_rating: "可直接用" | "轻改" | "重写" | "拒绝" | "未生成" | null; author_notes: string | null;
-  elapsed_ms: number; usage: unknown | null; cost: unknown | null; actual_dispatch: "unknown";
+  elapsed_ms: number; usage: TokenUsage | null; cost: unknown | null; actual_dispatch: "unknown";
   selected_material: JsonObject | null; approved_preview: JsonObject | null; endpoint_result: JsonObject | null;
   operation: JsonObject | null; error: string | null;
 }
 export interface LabReport {
-  run_mode: string; synthetic_only: true; scenario: string; generated_at: string;
+  A_group: "synthetic"; run_mode: string; synthetic_only: true; scenario: string; generated_at: string;
   endpoint: { origin: string | null; model: string | null }; started_requests: number;
   max_requests: number; budget_usd: number | null; budget_enforced: false;
-  cost_notice: string; voice_settings: { field: string; option: string }[]; voice_notice: string; prepare_only_reason: string | null; rows: CaseResult[]; errors: string[];
+  usage_summary: UsageSummary; usage_notice: string; gateway_prompt_notice: string; cost_notice: string; voice_settings: { field: string; option: string }[]; voice_notice: string; prepare_only_reason: string | null; rows: CaseResult[]; errors: string[];
 }
 const api = "/v1/lab";
 function requireValue(condition: unknown, code: string): asserts condition { if (!condition) throw new LabError(code); }
@@ -83,10 +84,12 @@ export async function runSuite(client: LabClient, options: RunOptions, checkpoin
   const voiceSettings = [{ field: "register", option: "plain" }, { field: "directness", option: "balanced" },
     { field: "warmth", option: "even" }, { field: "emoji_use", option: "never" }];
   for (const setting of voiceSettings) await client.request(`${api}/profile/voice`, setting);
-  const report: LabReport = { run_mode: info.mode, synthetic_only: true, scenario: options.scenario ?? "golden", generated_at: new Date().toISOString(),
+  const report: LabReport = { A_group: "synthetic", run_mode: info.mode, synthetic_only: true, scenario: options.scenario ?? "golden", generated_at: new Date().toISOString(),
     endpoint: { origin: safeOrigin(typeof info.endpoint === "string" ? info.endpoint : info.endpoint?.origin), model: typeof info.endpoint?.model === "string" ? info.endpoint.model : null },
     started_requests: 0, max_requests: options.maxRequests, budget_usd: options.budgetUsd, budget_enforced: false,
-    voice_settings: voiceSettings, voice_notice: "合成中立语气设置，不代表作者真实风格。", cost_notice: "费用未知；usage/cost未提供。美元预算不能技术强制，仅start请求数有硬上限。", prepare_only_reason: policy.reason, rows: [], errors: [] };
+    usage_summary: summarizeUsage([]), usage_notice: "用量仅为端点reported字段，不证明账单准确或完整dispatch；prompt_tokens已含cache，total_tokens只加prompt与completion。缺失为unknown/null，部分和不代表全量。",
+    gateway_prompt_notice: "网关存在约4.2k token隐藏前置提示（作者提供的网关说明，非本机完整可见请求；不从reported usage扣4200，不视为每次实测）。",
+    voice_settings: voiceSettings, voice_notice: "合成中立语气设置，不代表作者真实风格。", cost_notice: "费用未知；当前没有明确计价source，usage已知也不能自动换算费用。美元预算不能技术强制，仅start请求数有硬上限。", prepare_only_reason: policy.reason, rows: [], errors: [] };
   const selected = options.scenario === "cancel" ? cases.slice(0, 1) : cases;
   for (const item of selected) {
     const began = Date.now();
@@ -131,8 +134,8 @@ export async function runSuite(client: LabClient, options: RunOptions, checkpoin
           requireValue(typeof result.draft?.text === "string" && result.draft.delivery === false, "DRAFT_RESULT_MALFORMED");
           row.status = "generated"; row.draft = result.draft.text; row.actual_source = result.draft.source;
           row.fallback = result.draft.degraded ?? (result.draft.source === "tone_template" ? "local_template" : null);
-          row.usage = result.usage ?? null; row.cost = result.cost ?? null;
-          row.endpoint_result = { source: result.draft.source, degraded: result.draft.degraded ?? null, delivery: false,
+          row.usage = normalizeUsage(result.usage); row.cost = null;
+          row.endpoint_result = { host_mode: info.mode, source: result.draft.source, degraded: result.draft.degraded ?? null, delivery: false,
             notice: info.mode === "fake" ? "fake端点工程结果，不是模型质量证据" : "端点返回与实际dispatch可观测性分开记录" };
         } else { throw new LabError("DRAFT_TERMINAL_WITHOUT_RESULT"); }
       }
@@ -144,24 +147,33 @@ export async function runSuite(client: LabClient, options: RunOptions, checkpoin
         catch { report.errors.push("PHYSICAL_STATE_UNKNOWN_STOPPED_NO_FURTHER_START"); }
       }
       // Stop on any failure rather than running later cases on an uncertain host.
-      row.elapsed_ms = Date.now() - began; await checkpoint?.(report); break;
+      row.elapsed_ms = Date.now() - began; report.usage_summary = summarizeUsage(report.rows); await checkpoint?.(report); break;
     }
-    row.elapsed_ms = Date.now() - began; await checkpoint?.(report);
+    row.elapsed_ms = Date.now() - began; report.usage_summary = summarizeUsage(report.rows); await checkpoint?.(report);
   }
   return report;
 }
 
 function cell(value: unknown): string { return String(value ?? "待作者评分").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll("|", "&#124;").replaceAll("\n", "<br>"); }
 export function reportMarkdown(report: LabReport): string {
-  return [`# S1 HTTP合成演练：${report.run_mode}`, "", "20条合成黄金候选待作者评分；不代表作者真实风格。fake链路结果不构成真实T3或模型质量验收。",
+  const summary = report.usage_summary;
+  return [`# A组：20条合成样本HTTP演练（host模式：${report.run_mode}）`, "", "A_group=synthetic；20条合成黄金候选待作者评分，不代表作者真实风格。",
+    report.run_mode === "fake" ? "本次使用fake host；其结果不构成真实模型或真实T3质量证据。" : "本次使用real模式host；素材仍为A组合成样本，实际请求与结果状态逐条记录，质量待作者评分。",
     `模式：${report.run_mode}；场景：${report.scenario}；start：${report.started_requests}/${report.max_requests}。`, report.cost_notice, report.voice_notice,
-    `端点origin：${cell(report.endpoint.origin)}；模型：${cell(report.endpoint.model)}；声明预算USD：${report.budget_usd ?? "未知"}。`,
+    `端点origin：${cell(report.endpoint.origin ?? "unknown")}；模型：${cell(report.endpoint.model ?? "unknown")}；声明预算USD：${report.budget_usd ?? "未知"}。`,
+    report.gateway_prompt_notice, report.usage_notice, "",
+    `用量聚合（${summary.requests_considered}次已尝试start；包含失败/取消的未知用量，不计仅prepare）：`,
+    `prompt_tokens：${usageAggregateLabel(summary.prompt_tokens)}`, `completion_tokens：${usageAggregateLabel(summary.completion_tokens)}`,
+    `cached_tokens（prompt子集，不重复相加）：${usageAggregateLabel(summary.cached_tokens)}`,
+    `total_tokens（仅prompt+completion）：${usageAggregateLabel(summary.total_tokens)}`, "",
     "人工评分五档：可直接用 / 轻改 / 重写 / 拒绝 / 未生成；初始均为null，需作者亲自评分。", "",
     "| ID / 场景 | 目标原文 | 实际草稿 | 实际来源 / fallback | 状态 / 耗时ms | 人工评分 |", "|---|---|---|---|---|---|",
     ...report.rows.map((row) => `| ${cell(row.case_id)} ${cell(row.title)} | ${cell(row.target)} | ${cell(row.draft ?? "未生成")} | ${cell(row.actual_source ?? "未知")} / ${cell(row.fallback ?? "无或未知")} | ${cell(row.status)} / ${row.elapsed_ms} | ${cell(row.author_rating)} |`), "",
     ...report.rows.flatMap((row) => [`## ${row.case_id} ${row.title}`, `作者前文：${cell(row.owner_history.join("；"))}`, `对方前文：${cell(row.peer_history.join("；"))}`,
       `作者意图：${cell(row.intent.kind)} — ${cell(row.intent.note)}`, `判据（未发给模型）：${cell(row.expected_criteria.join("；"))}`,
-      `批准前预览：${cell(row.approved_preview?.summary ?? "未到达")}；字符数：${row.approved_preview?.characters ?? "未知"}。`,
-      "选材不等于实际请求；实际dispatch unknown，端点结果另见JSON。usage/cost缺失记null。", `错误：${cell(row.error ?? "无")}。`, ""]),
+      `批准前可见body_preview：${cell(row.approved_preview?.summary ?? "未到达")}；字符数：${row.approved_preview?.characters ?? "未知"}。`,
+      "选材不等于实际请求；实际dispatch unknown，端点结果另见JSON。网关作者说明也不证明本机可见完整请求。",
+      `端点reported用量：prompt_tokens ${row.usage?.prompt_tokens ?? "unknown"}；completion_tokens ${row.usage?.completion_tokens ?? "unknown"}；cached_tokens ${row.usage?.cached_tokens ?? "unknown"}（已含在prompt中）。`,
+      "费用：unknown（无明确计价source）；缺失用量不填零。", `错误：${cell(row.error ?? "无")}。`, ""]),
     report.errors.length ? `执行错误：${report.errors.map(cell).join("；")}` : "执行错误：无。", ""].join("\n");
 }
