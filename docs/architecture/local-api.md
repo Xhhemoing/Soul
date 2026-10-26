@@ -140,3 +140,21 @@ UI 仅当事件的桌面主体等于当前 WebView 且关联 ID 属于本地调�
 首片必须实际运行真实 loopback HTTP + 合成 Session，验证鉴权拒绝、状态不可用、精确查询、边界输入、同库占用和关闭释放。第二片验证 UI/API 交叉的提案替换、断连结算、旧读投递以及“导入→偏好→编辑停用→遗忘→退出重启”。两片均独立评审后才按运行结果记录。
 
 剪贴板、原生文件选择器、托盘和安装由作者手动验收，API 测试不能替代；当前既有未完成项保留。远程/多用户、生产真实数据、外部模型及被暂停的研究不随架构重构开启。
+
+## 专用新库起草实验台（2026-10-26）
+
+`local-validation` feature下新增 `ApiServer::start_draft_lab_new` 与 `draft_http_lab` example，供可信本机TS场景使用。它创建全新绝对root，已有root拒绝；不打开日常库。端点/model/key仅可信启动器设置，HTTP不能修改；普通Synthetic和S1Validation scope不能访问`/v1/lab/*`。它不是通用agent的正文或自批准授权。
+
+| 场景能力 | DraftLab HTTP |
+| --- | --- |
+| 模式、端点元信息、语气 | `GET /v1/lab/info`、`GET /v1/lab/profile`、`POST /v1/lab/profile/voice` |
+| 合成导入 | `POST /v1/lab/imports/prepare`，确认/状态沿用受限 `/v1/imports/{id}` 生产投影 |
+| 本地查证 | `GET /v1/lab/library/sources`、`POST /v1/lab/library/items`、`library/item`、`library/search` |
+| 会话选材 | `POST /v1/lab/conversations`、`conversations/timeline`、`draft/selection` |
+| 准备与本地模板 | `POST /v1/lab/draft/prepare`、`draft/conversation/prepare`、对应 `local` |
+| 执行与取消 | `POST /v1/lab/draft/start`，`GET /v1/lab/draft/operations/{id}`、`/{id}/result`，`POST /{id}/cancel`、`draft/discard` |
+| 既有Memory显式选材 | `GET/POST /v1/lab/memories`、`POST /v1/lab/memory/context`、`draft/memory/prepare`、`draft/memory/local` |
+
+路径表的短尾均相对`/v1/lab/`。写入DTO拒绝未知字段，caller由transport固定构造；结果/批准沿用同一Runtime与Session，不另建正文缓存。取消后继续查询`physical_running`，不得把HTTP返回或断连当成物理停止。source、原TTL、配置/语气改变仍使旧结果失效。
+
+使用说明与固定20条合成黄金候选见[scripts/s1-http-lab](../../scripts/s1-http-lab/README.md)。输出人工五档评分初始null，usage/cost未知为null，整例耗时不等于纯模型延迟，预览摘要与实际dispatch观测分开。当前运行证据只在[重整计划](../plans/2026-10-25-project-reset-plan.md#14-p1-优先与端点依据2026-10-26)维护，fake结果不证明真实T3质量。
