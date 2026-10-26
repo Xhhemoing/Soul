@@ -218,3 +218,29 @@ test('unclassified task counts retain rejected tasks and agree across mode and s
   }
   assert.deepEqual(s.strata.T3.endpoint.acceptability, { numerator: 1, denominator: 3, rate: 1 / 3 });
 });
+
+test('unredacted unknown identifiers retain preview cancellation and endpoint privacy counts separately', () => {
+  const s = summarize(batch([
+    { actual_source: 'none', outcome: 'abandoned', content_acceptable: 'unassessed',
+      severe_error: 'privacy', failure_layer: '辅助', failure_type: '未知标识漏脱敏', severity: 3 },
+    { outcome: 'rejected', content_acceptable: 'no', severe_error: 'privacy',
+      failure_layer: '辅助', failure_type: '未知标识漏脱敏', severity: 3 },
+    { outcome: 'rejected', content_acceptable: 'no', severe_error: 'privacy',
+      failure_layer: '辅助', failure_type: '隐私问题', severity: 3 },
+    {},
+  ]));
+  assert.equal(s.total.failures.types['未知标识漏脱敏'], 2);
+  assert.equal(s.total.failures.types['隐私问题'], 1);
+  assert.equal(s.strata.T3.none.outcomes.abandoned, 1);
+  assert.equal(s.strata.T3.none.failures.types['未知标识漏脱敏'], 1);
+  assert.equal(s.strata.T3.none.non_endpoint_severe_events.privacy, 1);
+  assert.equal(s.strata.T3.none.severe_errors.denominator, 0);
+  assert.equal(s.strata.T3.none.severe_errors.numerator, 0);
+  assert.equal(s.strata.T3.endpoint.failures.types['未知标识漏脱敏'], 1);
+  assert.equal(s.strata.T3.endpoint.failures.types['隐私问题'], 1);
+  assert.deepEqual(s.strata.T3.endpoint.severe_errors, {
+    numerator: 2, denominator: 3, rate: 2 / 3,
+    types: { fact_error: 0, commitment_or_boundary_reversal: 0, relationship_error: 0, privacy: 2 },
+  });
+  assert.equal(s.strata.T3.endpoint.non_endpoint_severe_events.privacy, 0);
+});

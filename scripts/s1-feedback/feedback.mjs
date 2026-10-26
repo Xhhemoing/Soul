@@ -10,7 +10,7 @@ export const ENUMS = Object.freeze({
   correction_status: ['none', 'd109_covered_new', 'd109_covered_repeated', 'unmemorable'],
   correction_opportunity: ['yes', 'no', 'unassessed'],
   failure_layer: ['感知', '理解', '召回', '辅助', '校正', '平台'],
-  failure_type: ['缺信息', '理解错', '语气不像', '召回漏', '召回错', '事实错误', '承诺或边界反转', '关系误判', '隐私问题', '卡顿', '崩溃', '操作负担过重', '其他'],
+  failure_type: ['缺信息', '理解错', '语气不像', '召回漏', '召回错', '事实错误', '承诺或边界反转', '关系误判', '隐私问题', '未知标识漏脱敏', '卡顿', '崩溃', '操作负担过重', '其他'],
 });
 const fail = () => { throw new Error('INVALID_RECORD'); };
 const uuid = value => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);

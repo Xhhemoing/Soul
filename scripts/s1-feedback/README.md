@@ -89,10 +89,12 @@ if ($LASTEXITCODE -ne 0) { throw 'Template failed' }
 | correction_status | `none`、`d109_covered_new`、`d109_covered_repeated`、`unmemorable` |
 | correction_opportunity | `yes`、`no`、`unassessed`；D109 已设偏好后的再次适用机会，无复发也填 yes |
 | failure_layer | `感知`、`理解`、`召回`、`辅助`、`校正`、`平台`，或 `null` |
-| failure_type | `缺信息`、`理解错`、`语气不像`、`召回漏`、`召回错`、`事实错误`、`承诺或边界反转`、`关系误判`、`隐私问题`、`卡顿`、`崩溃`、`操作负担过重`、`其他`，或 `null` |
+| failure_type | `缺信息`、`理解错`、`语气不像`、`召回漏`、`召回错`、`事实错误`、`承诺或边界反转`、`关系误判`、`隐私问题`、`未知标识漏脱敏`、`卡顿`、`崩溃`、`操作负担过重`、`其他`，或 `null` |
 | severity | 1 轻微、2 需重写、3 发出会造成实际问题，或 `null` |
 
 失败层/类型/严重度必须同时填写或同时为空。T1 不能使用 endpoint；实际 endpoint 的 fallback_reason 必须为“无”，scope_used 必须 false。T3 回退 template 须写具体回退分类。`none` 只配 `not_generated` 或 `abandoned`，没有草稿不得填写编辑比例。`d109_covered_repeated` 必须对应机会 yes。
+
+`未知标识漏脱敏` 是固定分类选项，表示作者在外发预览或生成草稿中发现未被遮盖的未知标识；只记录分类，不保存该标识、正文、人物/来源 ID 或自由文本。旧的 `隐私问题` 分类继续接受。发现漏脱敏不等于内容已经外发或已经发生泄漏；在预览中发现后取消，可记 `actual_source=none`、`outcome=abandoned`、`severe_error=privacy`，计入非端点隐私事件，不进入端点首稿严重错误率分母。已生成的 endpoint 草稿若评为隐私问题，仍用 `severe_error=privacy`，按原分母计一次；固定 failure_type 分类不会额外增加严重错误次数。
 
 `batch_start` 只有 record_type/batch_id/recorded_at；`batch_end` 加上 `recording_seconds`（本批填写评测的独立实测总时间或 null）。业务时间与记录时间分开；缺测不记零。空批次合法，未结束批次拒绝汇总，补真实结束行后再运行。
 
