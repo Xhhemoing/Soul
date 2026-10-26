@@ -1,0 +1,8 @@
+{"type":"header","format":"soul-import-v1","version":1,"exported_at":"2025-10-25T12:00:00Z"}
+{"type":"message","id":"7001","occurred_at":"2025-10-24T10:00:00Z","sender_scope":"self","conversation_id":"qq:c2c:u_synthetic_alice","sender_id":"qq:uid:u_synthetic_self","text":"明天下午三点见 🙂"}
+{"type":"message","id":"7002","occurred_at":"2025-10-24T10:01:00Z","sender_scope":"third_party","conversation_id":"qq:c2c:u_synthetic_alice","sender_id":"qq:uid:u_synthetic_alice","text":"好的！不见不散 👍"}
+{"type":"message","id":"7006","occurred_at":"2025-10-24T10:05:00Z","sender_scope":"self","conversation_id":"qq:c2c:u_synthetic_alice","sender_id":"qq:uid:u_synthetic_self","text":"第一行\n第二行 \"引号\" \\ 反斜杠"}
+{"type":"message","id":"8001","occurred_at":"2025-10-24T11:00:00Z","sender_scope":"third_party","conversation_id":"qq:group:900001","sender_id":"qq:uid:u_synthetic_bob","text":"大家晚上好 🌙"}
+{"type":"message","id":"8002","occurred_at":"2025-10-24T11:01:00Z","sender_scope":"self","conversation_id":"qq:group:900001","sender_id":"qq:uid:u_synthetic_self","text":"周末一起去爬山吗？"}
+{"type":"message","id":"8003","occurred_at":"2025-10-24T11:02:00Z","sender_scope":"third_party","conversation_id":"qq:group:900001","sender_id":"qq:uid:u_synthetic_carol","text":"我也去 ⛰️ 算我一个"}
+{"type":"message","id":"8005","occurred_at":"2025-10-24T11:03:00Z","sender_scope":"third_party","conversation_id":"qq:group:900001","sender_id":"qq:uid:u_synthetic_carol","text":"看这张照片"}

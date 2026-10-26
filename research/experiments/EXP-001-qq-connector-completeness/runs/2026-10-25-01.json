@@ -1,0 +1,12 @@
+{
+  "exp": "EXP-001",
+  "date": "2026-10-25",
+  "sha": "7f5aca3ca45f2c272d5eecc12cec9b3e28211b1a+dirty",
+  "dataset": "DS-001",
+  "config": { "source_rows": 12, "emitted_rows": 7, "excluded_rows": 5, "mode": "two complete exports, not incremental", "commands": ["python -I fixtures/synthetic-qq/make_fixture.py <new synthetic.db>", "python -B scripts/qq-readonly/export_jsonl.py --db <synthetic.db> --self-uin 10001 --exported-at 1761393600 --out <new output>", "python -B -m unittest discover -s scripts/qq-readonly -p test_export_jsonl.py -v"], "exit_codes": [0, 0, 0] },
+  "status": "partial",
+  "metrics": { "first_run_seconds": 0.6158921 },
+  "missing": ["DS-003 real-source coverage and conflicts not measured", "incremental_seconds: no incremental export was run", "coverage_ratio and missing_rows: v1 exclusions and external completeness are different denominators"],
+  "raw": "E:/SoulSyntheticLab/project-reset-20261025/",
+  "notes": "Repeated full export 0.5647782 seconds; output identical. Python 14 tests pass. cargo test -p soul-import --test synthetic_qq_jsonl --locked: exit 0, 2 passed (qq-rust-import.txt). Earlier red/failed expectation logs retained. Conditional group support, unknown fields and ownership classified; no real QQ source accessed. Independent read-only review found no remaining concrete QQ blocker after scope-conflict fix. Real-source experiment remains partial."
+}

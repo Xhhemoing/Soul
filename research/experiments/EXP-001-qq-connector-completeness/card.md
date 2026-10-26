@@ -2,8 +2,8 @@
 id: EXP-001
 title: QQ 读取链能否完整、可重复地导出本人会话
 stage: connector
-status: planned
-dataset: DS-003
+status: running
+dataset: DS-001, DS-003
 metrics: coverage_ratio, missing_rows, conflict_rows, first_run_seconds, incremental_seconds
 decision: 待定
 created: 2026-10-25
@@ -30,4 +30,8 @@ D117 把 QQ 定为正式接入来源，首版用 sidecar 输出 `soul-import-v1`
 
 ## 结论
 
-未运行。
+2026-10-25 已运行 DS-001 合成部分：12 行源记录输出 7 条消息，排除 5 行（坏时间 2、无正文 1、系统灰条 1、仅媒体 1）。两次完整导出一致；首次 CLI 约 0.616 秒、重复完整导出约 0.565 秒，仅此微型合成集，不是增量或真实 QQ 性能。
+
+转换回归 14 项通过，独立只读评审发现并修复群聊误归、未知归属、未知字段漏报、双文件发布失败恢复及跨记录身份冲突。v1 无显式群聊字段，因此仅当最终输出含至少两名不同他人时保留群片段，否则整群按 `group_shape_unrepresentable` 排除；不宣称通用群接入完成。引用和媒体不冒充原文，部分投影分别计数，外部历史缺失仍未知。
+
+运行记录见 `runs/2026-10-25-01.json`；Rust `synthetic_qq_jsonl` 两项通过，验证生产解析、群/本人归属及重复导入去重。真实 DS-003、7 天增量、真实文字覆盖率和真实冲突数未测，保留待定，不能由合成结果决定是否改写 Rust 接入器。

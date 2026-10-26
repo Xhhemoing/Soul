@@ -1,0 +1,25 @@
+{
+  "kind": "qq_soul_import_v1_export",
+  "format": "soul-import-v1",
+  "source_rows": 12,
+  "emitted": 7,
+  "conversations": 2,
+  "excluded_by_reason": {
+    "missing_conversation": 0,
+    "missing_id": 0,
+    "missing_sender": 0,
+    "bad_time": 2,
+    "null_body": 1,
+    "body_over_limit": 0,
+    "undecoded_body": 0,
+    "gray_tip_or_recalled": 1,
+    "media_only": 1,
+    "non_text_other": 0,
+    "group_shape_unrepresentable": 0
+  },
+  "emitted_partial": {
+    "dropped_non_text_elements": 1,
+    "dropped_quote_reference": 1,
+    "dropped_unknown_fields": 1
+  }
+}
