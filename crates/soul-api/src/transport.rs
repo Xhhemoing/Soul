@@ -25,12 +25,29 @@ pub(crate) enum HostScope {
     Synthetic,
     #[cfg(feature = "local-validation")]
     S1Validation,
+    #[cfg(feature = "local-validation")]
+    DraftLab(crate::DraftLabMode),
 }
 
 impl HostScope {
     fn permits(self, _method: &Method, _path: &str) -> bool {
         match self {
-            Self::Synthetic => true,
+            Self::Synthetic => !_path.starts_with("/v1/lab/"),
+            #[cfg(feature = "local-validation")]
+            Self::DraftLab(_) => {
+                crate::draft_lab::permits(_method, _path)
+                    || (_method == Method::GET && matches!(_path, "/v1/status" | "/v1/people"))
+                    || (_method == Method::GET
+                        && _path
+                            .strip_prefix("/v1/imports/")
+                            .is_some_and(crate::writes::exact_id))
+                    || (_method == Method::POST
+                        && (_path == "/v1/imports/prepare"
+                            || _path
+                                .strip_prefix("/v1/imports/")
+                                .and_then(|p| p.strip_suffix("/confirm"))
+                                .is_some_and(crate::writes::exact_id)))
+            }
             #[cfg(feature = "local-validation")]
             Self::S1Validation => {
                 if _method == Method::GET {
@@ -179,7 +196,22 @@ async fn handle(State(context): State<Context>, request: Request) -> Response {
         return reject(StatusCode::NOT_FOUND);
     }
     let is_write = request.method() != Method::GET;
-    let operation = if is_write {
+    let operation = if request.uri().path().starts_with("/v1/lab/") {
+        #[cfg(feature = "local-validation")]
+        {
+            match crate::draft_lab::parse(request).await {
+                Ok(operation) => match context.scope {
+                    HostScope::DraftLab(mode) => Operation::Lab(operation, mode),
+                    _ => return reject(StatusCode::NOT_FOUND),
+                },
+                Err(response) => return response,
+            }
+        }
+        #[cfg(not(feature = "local-validation"))]
+        {
+            return reject(StatusCode::NOT_FOUND);
+        }
+    } else if is_write {
         match crate::writes::parse(request).await {
             Ok(operation) => Operation::Write(operation),
             Err(response) => return response,
@@ -267,6 +299,8 @@ async fn handle(State(context): State<Context>, request: Request) -> Response {
                 }
             }
             Operation::Write(operation) => crate::writes::execute(&runtime, operation),
+            #[cfg(feature = "local-validation")]
+            Operation::Lab(operation, mode) => crate::draft_lab::execute(&runtime, operation, mode),
         }
     })
     .await
@@ -286,6 +320,8 @@ enum Operation {
     MemoryState(String),
     ScopedStatus(ScopedStatusRequest),
     Write(crate::writes::WriteOperation),
+    #[cfg(feature = "local-validation")]
+    Lab(crate::draft_lab::Operation, crate::DraftLabMode),
 }
 
 pub(crate) fn json(status: StatusCode, value: &impl Serialize) -> Response {

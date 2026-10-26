@@ -102,6 +102,21 @@ impl DraftControl {
 }
 
 impl Runtime {
+    /// Trusted-host shutdown waits for actual worker completion, including a
+    /// cancelled operation whose request is still physically in flight.
+    pub fn wait_for_draft_settlement(&self) {
+        loop {
+            let running = lock(&self.drafts)
+                .operation
+                .as_ref()
+                .is_some_and(|operation| operation.physical_running);
+            if !running {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
     pub(super) fn check_workbench_draft(
         &self,
         session: &mut Session,

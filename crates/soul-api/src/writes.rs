@@ -96,10 +96,15 @@ fn decode<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, Response> {
 }
 
 pub(crate) async fn parse(request: Request) -> Result<WriteOperation, Response> {
+    let route = resolve(request.method(), request.uri().path())?;
+    let bytes = read_json_body(request).await?;
+    decode_operation(route, &bytes)
+}
+
+pub(crate) async fn read_json_body(request: Request) -> Result<Vec<u8>, Response> {
     if request.uri().query().is_some() {
         return Err(refuse(StatusCode::BAD_REQUEST));
     }
-    let route = resolve(request.method(), request.uri().path())?;
     let content_type = unique_header(request.headers(), "content-type")
         .ok_or_else(|| refuse(StatusCode::UNSUPPORTED_MEDIA_TYPE))?;
     if !matches!(
@@ -129,27 +134,31 @@ pub(crate) async fn parse(request: Request) -> Result<WriteOperation, Response> 
         Ok(Err(_)) => return Err(refuse(StatusCode::BAD_REQUEST)),
         Ok(Ok(bytes)) => bytes,
     };
+    Ok(bytes.to_vec())
+}
+
+fn decode_operation(route: Route, bytes: &[u8]) -> Result<WriteOperation, Response> {
     Ok(match route {
-        Route::ImportPrepare => WriteOperation::ImportPrepare(decode(&bytes)?),
-        Route::ImportConfirm(id) => WriteOperation::ImportConfirm(id, decode(&bytes)?),
+        Route::ImportPrepare => WriteOperation::ImportPrepare(decode(bytes)?),
+        Route::ImportConfirm(id) => WriteOperation::ImportConfirm(id, decode(bytes)?),
         Route::ImportDiscard(id) => {
-            let _: EmptyRequest = decode(&bytes)?;
+            let _: EmptyRequest = decode(bytes)?;
             WriteOperation::ImportDiscard(id)
         }
-        Route::ScopedDraft => WriteOperation::ScopedDraft(decode(&bytes)?),
-        Route::ScopedPropose => WriteOperation::ScopedPropose(decode(&bytes)?),
-        Route::ScopedConfirm => WriteOperation::ScopedConfirm(decode(&bytes)?),
+        Route::ScopedDraft => WriteOperation::ScopedDraft(decode(bytes)?),
+        Route::ScopedPropose => WriteOperation::ScopedPropose(decode(bytes)?),
+        Route::ScopedConfirm => WriteOperation::ScopedConfirm(decode(bytes)?),
         Route::ScopedDiscard(id) => {
-            let _: EmptyRequest = decode(&bytes)?;
+            let _: EmptyRequest = decode(bytes)?;
             WriteOperation::ScopedDiscard(id)
         }
-        Route::MemoryEdit(id) => WriteOperation::MemoryEdit(id, decode(&bytes)?),
+        Route::MemoryEdit(id) => WriteOperation::MemoryEdit(id, decode(bytes)?),
         Route::ForgetPreview(id) => {
-            let _: EmptyRequest = decode(&bytes)?;
+            let _: EmptyRequest = decode(bytes)?;
             WriteOperation::ForgetPreview(id)
         }
         Route::ForgetConfirm(id) => {
-            let confirmation: RuntimeForgetConfirmation = decode(&bytes)?;
+            let confirmation: RuntimeForgetConfirmation = decode(bytes)?;
             if confirmation.memory_id != id {
                 return Err(refuse(StatusCode::BAD_REQUEST));
             }

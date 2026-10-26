@@ -322,9 +322,8 @@ fn template(session: &mut Session, pasted: &str) -> Checked<()> {
     let drafted = session.draft_pasted(pasted).map_err(|_| "CORE_DRAFT")?;
     require(
         !drafted.text.trim().is_empty()
-            && serde_json::to_value(&drafted.delivery).map_err(|_| "DRAFT_DELIVERY")? == false
-            && serde_json::to_value(&drafted.source).map_err(|_| "DRAFT_SOURCE")?
-                == "tone_template",
+            && serde_json::to_value(drafted.delivery).map_err(|_| "DRAFT_DELIVERY")? == false
+            && serde_json::to_value(drafted.source).map_err(|_| "DRAFT_SOURCE")? == "tone_template",
         "NOT_LOCAL_TEMPLATE",
     )
 }
@@ -370,9 +369,8 @@ fn core_material(runtime: &Runtime, input: &Input, report: &mut Report) -> Check
             .selected
             .iter()
             .any(|entry| entry.citation.memory_id == id)
-            && serde_json::to_value(&drafted.draft.delivery).map_err(|_| "DRAFT_DELIVERY")?
-                == false
-            && serde_json::to_value(&drafted.draft.source).map_err(|_| "DRAFT_SOURCE")?
+            && serde_json::to_value(drafted.draft.delivery).map_err(|_| "DRAFT_DELIVERY")? == false
+            && serde_json::to_value(drafted.draft.source).map_err(|_| "DRAFT_SOURCE")?
                 == "tone_template",
         "MEMORY_SOURCE_NOT_SELECTED",
     )?;

@@ -5,6 +5,8 @@
 
 mod credentials;
 mod deadline_io;
+#[cfg(feature = "local-validation")]
+mod draft_lab;
 pub mod openapi;
 mod openapi_writes;
 mod read_activity;
@@ -30,6 +32,14 @@ pub const WRITE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(2)
 pub const MAX_HEADER_BYTES: usize = 8192;
 pub const MAX_REQUEST_BYTES: usize = 64 * 1024;
 pub const BODY_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// Selected by the trusted host, never by HTTP input.
+#[cfg(feature = "local-validation")]
+#[derive(Clone, Copy)]
+pub enum DraftLabMode {
+    Fake,
+    Real,
+}
 
 pub(crate) struct Secret(pub Zeroizing<String>);
 
@@ -64,6 +74,7 @@ pub struct CredentialDocument<'a> {
 /// Owns the listening thread and all its in-flight operation tasks.
 /// `shutdown` waits for dispatched work without holding a Session guard.
 pub struct ApiServer {
+    runtime: Runtime,
     address: SocketAddr,
     secret: Arc<Secret>,
     stop: watch::Sender<bool>,
@@ -80,6 +91,54 @@ impl std::fmt::Debug for ApiServer {
 }
 
 impl ApiServer {
+    /// Dedicated trusted synthetic lab. The host creates a new absolute root;
+    /// HTTP cannot choose a directory, endpoint, model or credential.
+    #[cfg(feature = "local-validation")]
+    pub fn start_draft_lab_new(
+        directory: &std::path::Path,
+        configuration: soulcore::commands::session::EndpointConfiguration,
+        mode: DraftLabMode,
+    ) -> io::Result<Self> {
+        use std::path::Component;
+        if !directory.is_absolute()
+            || directory
+                .components()
+                .any(|c| matches!(c, Component::ParentDir | Component::CurDir))
+        {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "new absolute lab root required",
+            ));
+        }
+        if matches!(mode, DraftLabMode::Fake)
+            && configuration
+                .url
+                .strip_prefix("http://127.0.0.1:")
+                .and_then(|port| port.parse::<u16>().ok())
+                .unwrap_or(0)
+                == 0
+        {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "fake lab requires loopback endpoint",
+            ));
+        }
+        std::fs::create_dir(directory)?;
+        let mut session = soulcore::commands::session::Session::open(directory);
+        if !session.status().store_opened {
+            return Err(io::Error::new(
+                io::ErrorKind::Other,
+                "lab store unavailable",
+            ));
+        }
+        session
+            .configure_user_endpoint(configuration)
+            .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "lab endpoint refused"))?;
+        // Deliberately not new_synthetic: the default synthetic server's
+        // external-model denial must not be relaxed for this trusted host.
+        Self::start_with_scope(Runtime::new(session), transport::HostScope::DraftLab(mode))
+    }
+
     /// Explicit finite S1 validation host; unavailable in default builds.
     #[cfg(feature = "local-validation")]
     pub fn start_s1_validation(runtime: Runtime) -> io::Result<Self> {
@@ -124,13 +183,14 @@ impl ApiServer {
         let worker_secret = Arc::clone(&secret);
         let reads = Arc::new(read_activity::ReadActivity::default());
         let worker_reads = Arc::clone(&reads);
+        let worker_runtime = runtime.clone();
         let thread = thread::Builder::new()
             .name("soul-local-api".into())
             .spawn(move || {
                 executor.block_on(transport::serve(
                     listener,
                     address,
-                    runtime,
+                    worker_runtime,
                     worker_secret,
                     receiver,
                     Arc::clone(&worker_reads),
@@ -142,6 +202,7 @@ impl ApiServer {
                 worker_reads.wait_empty();
             })?;
         Ok(Self {
+            runtime,
             address,
             secret,
             stop,
@@ -205,6 +266,7 @@ impl ApiServer {
         {
             let _ = worker.join();
         }
+        self.runtime.wait_for_draft_settlement();
     }
 }
 
