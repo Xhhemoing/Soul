@@ -367,14 +367,7 @@ fn author_review_purpose_is_narrow_and_requires_both_per_item_confirmations() {
             409
         );
     }
-    for extra in [
-        "caller",
-        "source_path",
-        "origin",
-        "key",
-        "intent",
-        "include_original",
-    ] {
+    for extra in ["caller", "source_path", "origin", "key", "include_original"] {
         let mut request = json!({"pasted":"synthetic","third_party_original_confirmed":true,"identifiers_reviewed":true});
         request[extra] = json!("forged");
         assert_eq!(
@@ -465,6 +458,121 @@ fn author_review_hidden_identifiers_replace_the_preparation_and_are_not_persiste
             && plan.body_preview.contains("小王")
             && plan.body_preview.contains("privatealias")
     );
+}
+
+#[test]
+fn author_review_intent_is_redacted_in_the_approved_material_and_replacement_revokes_old_approval()
+{
+    let temp = tempfile::tempdir().unwrap();
+    let review = ApiServer::start_author_review_new(
+        &temp.path().join("review"),
+        config("http://127.0.0.1:1".into()),
+        DraftLabMode::Fake,
+    )
+    .unwrap();
+    let input = |intent: Value| {
+        json!({"pasted":"合成邀约：周五一起吗？",
+        "names_to_hide":["李雷"],"accounts_to_hide":["privatealias"],
+        "intent":intent,"third_party_original_confirmed":true,"identifiers_reviewed":true})
+    };
+    let (status, declined) = call(
+        &review,
+        "POST",
+        "/v1/review/draft/prepare",
+        input(json!({"kind":"decline","note":"李雷说周五去，我已有安排，联系privatealias"})),
+    );
+    assert_eq!(status, 200, "{declined}");
+    let preview = declined["body_preview"].as_str().unwrap();
+    assert!(preview.contains("kind: decline") && preview.contains("我已有安排"));
+    assert!(!preview.contains("李雷") && !preview.contains("privatealias"));
+    let (status, accepted) = call(
+        &review,
+        "POST",
+        "/v1/review/draft/prepare",
+        input(json!({"kind":"accept","note":"周五可以"})),
+    );
+    assert_eq!(status, 200, "{accepted}");
+    assert!(accepted["body_preview"]
+        .as_str()
+        .unwrap()
+        .contains("kind: accept"));
+    assert_ne!(accepted["preparation_id"], declined["preparation_id"]);
+    assert_eq!(
+        call(
+            &review,
+            "POST",
+            "/v1/review/draft/start",
+            json!({
+        "operation_id":"019a2000-0000-7000-8000-000000000012",
+        "approval":{"preparation_id":declined["preparation_id"],"plan_hash":declined["plan_hash"]}})
+        )
+        .0,
+        409
+    );
+    for kind in ["defer", "custom"] {
+        let (status, plan) = call(
+            &review,
+            "POST",
+            "/v1/review/draft/prepare",
+            input(json!({"kind":kind,"note":"只讨论周五安排"})),
+        );
+        assert_eq!(status, 200, "{plan}");
+        assert!(plan["body_preview"]
+            .as_str()
+            .unwrap()
+            .contains(&format!("kind: {kind}")));
+    }
+    let mut omitted = input(Value::Null);
+    omitted.as_object_mut().unwrap().remove("intent");
+    let (status, default) = call(&review, "POST", "/v1/review/draft/prepare", omitted);
+    assert_eq!(status, 200, "{default}");
+    assert!(default["body_preview"]
+        .as_str()
+        .unwrap()
+        .contains("kind: answer_only"));
+    review.shutdown();
+}
+
+#[test]
+fn author_review_reuses_existing_strict_intent_validation_before_session_mutation() {
+    let temp = tempfile::tempdir().unwrap();
+    let review = ApiServer::start_author_review_new(
+        &temp.path().join("review"),
+        config("http://127.0.0.1:1".into()),
+        DraftLabMode::Fake,
+    )
+    .unwrap();
+    for intent in [
+        json!({"kind":"invented","note":""}),
+        json!({"kind":"custom","note":"  "}),
+        json!({"kind":"decline","note":"好".repeat(61)}),
+        json!({"kind":"answer_only","note":4}),
+        json!({"kind":"decline","note":"保留原边界","caller":"forged"}),
+        json!("decline"),
+    ] {
+        assert_eq!(
+            call(
+                &review,
+                "POST",
+                "/v1/review/draft/prepare",
+                json!({"pasted":"synthetic",
+            "intent":intent,"third_party_original_confirmed":true,"identifiers_reviewed":true})
+            )
+            .0,
+            400
+        );
+    }
+    // The existing constructor counts trimmed Unicode scalar values, not bytes.
+    let (status, plan) = call(
+        &review,
+        "POST",
+        "/v1/review/draft/prepare",
+        json!({"pasted":"synthetic",
+        "intent":{"kind":"custom","note":format!(" {} ","好".repeat(60))},
+        "third_party_original_confirmed":true,"identifiers_reviewed":true}),
+    );
+    assert_eq!(status, 200, "{plan}");
+    review.shutdown();
 }
 
 #[test]

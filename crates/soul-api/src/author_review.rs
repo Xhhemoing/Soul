@@ -17,6 +17,7 @@ pub(crate) struct Prepare {
     names_to_hide: Vec<String>,
     #[serde(default)]
     accounts_to_hide: Vec<String>,
+    intent: Option<soulcore::commands::draft::ReplyIntent>,
     third_party_original_confirmed: bool,
     identifiers_reviewed: bool,
 }
@@ -133,6 +134,7 @@ pub(crate) fn execute(
                     &request.pasted,
                     &request.names_to_hide,
                     &request.accounts_to_hide,
+                    request.intent,
                 )
             }))
         }

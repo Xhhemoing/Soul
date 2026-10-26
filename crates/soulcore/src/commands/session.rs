@@ -1340,6 +1340,7 @@ impl Session {
         pasted: &str,
         names: &[String],
         accounts: &[String],
+        intent: Option<draft::ReplyIntent>,
     ) -> Result<E1DraftPlan, SessionRefusal> {
         if names.len().saturating_add(accounts.len()) > 64
             || names
@@ -1355,7 +1356,7 @@ impl Session {
         self.prepare_draft_with_review_identifiers(
             pasted,
             Some(true),
-            Some(draft::ReplyIntent::default()),
+            Some(intent.unwrap_or_default()),
             Some((names, accounts)),
         )
     }
