@@ -99,18 +99,22 @@ B自动载入20条历史待回样本，不再要求作者先挑数据。左侧�
 
 来源仅为当前任务授权的独立测试库；不读取日常库或QQ在线库。Rust `b_group_candidates` 的标准输出只能直接进入Node viewer内存，禁止重定向真实正文文件或贴入聊天。Windows只读入口要求既有DB/WAL/SHM与无活跃写者，保护句柄禁止写入和删除；不迁移、恢复、checkpoint或创建密钥，其他平台明确拒绝。已知标识使用生产redactor；未知自由文标识可能残留，作者可在实际外发预览前添加隐藏词。
 
-先以合成数据验证展示与接口：
+正式入口负责先启动并核对专用AuthorReview host，再读候选并连接现有聊天页；host不可达或配置不符时不发布回复评阅URL。先以合成数据运行完整接线：
 
 ```powershell
 $ErrorActionPreference = 'Stop'
-cargo run -p soulcore --example b_group_candidates --locked -- --synthetic | node --experimental-strip-types scripts/s1-http-lab/b-group-review.ts --metadata 'E:\Lab\new-b-control.json' --receipt 'E:\Lab\new-b-ratings.json'
+$reviewRun = Join-Path $env:LOCALAPPDATA ('SoulReview-' + [Guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $reviewRun | Out-Null
+node --experimental-strip-types scripts/s1-http-lab/b-review-start.ts --fake --synthetic --host-executable 'E:\Lab\bin\draft_http_lab.exe' --host-root (Join-Path $reviewRun 'host') --source-executable 'E:\Lab\bin\b_group_candidates.exe' --metadata (Join-Path $reviewRun 'control.json') --receipt (Join-Path $reviewRun 'ratings.json')
 if ($LASTEXITCODE -ne 0) { throw 'B review failed' }
 ```
 
-真实来源将`--synthetic`换为`--source-root`，仅传明确授权的独立root。viewer同时传`--source-executable`与`--source-root`，在准备、批准、交付及缓存回看时重新读取只读来源并核对投影。此链明确是独立离线快照的本机复核，不冒充日常Session的原库CK原子派发绑定。
+启动器要求明确选择`--fake`、`--real`或`--browse-only`。host-root、metadata及receipt都须为新的绝对路径，父目录先存在；生命周期共用20分钟，关闭viewer同时关闭自有host并等待在途工作。真实来源将`--synthetic`换为`--source-root`，仅传明确授权的独立root。启动器自动向viewer注入host凭据与来源fresh-check，在准备、批准、交付及缓存回看时重新读取只读来源并核对投影。此链明确是独立离线快照的本机复核，不冒充日常Session的原库CK原子派发绑定。
 
-生成使用全新的专用host root，增加`--author-review`启动参数；真实模式仍由可信启动器提供`--real`、origin、model与专用key-env。普通生产API和A合成lab均不开放该评阅路由。viewer通过`--generation-credentials 'E:\Lab\fresh-review-host\credentials.json'`读取本机host凭据；浏览器只持本机viewer临时capability，不接收模型密钥或host bearer。没有可用配置时显示“尚未生成”，不拿mock代替真实B效果。
+生成使用全新的专用host root，增加`--author-review`启动参数；真实模式仍由可信启动器提供`--real`、origin、model与专用key-env。普通生产API和A合成lab均不开放该评阅路由。viewer通过`--generation-credentials 'E:\Lab\fresh-review-host\credentials.json'`读取本机host凭据；浏览器只持本机viewer临时capability，不接收模型密钥或host bearer。real模式还需明确origin、model、key-env与可选timeout-secs；启动不探测外部鉴权或自动生成。缺少生成服务时，普通回复CLI拒绝启动；只有显式`--browse-only`才打开标明“资料回看”的无生成页面。
+
+本次回复意图复用生产ReplyIntent，支持接受、拒绝、暂缓、只回答、自定义，补充事实最多60个Unicode字符；自定义须非空。意图/事实与材料、隐藏词一起进入生产预览，改变任一项撤销旧批准。默认仍为只回答；历史实际回复不能代替本次意图。缓存回看恢复该稿原条件，补充事实只在内存，不入评分回执。
 
 每条操作为“预览本条外发内容”→核对完整生产body_preview、origin/model及网关说明→“批准本条并生成”。单次批准沿用核心prepare TTL、operation owner与物理取消；切换样本、修改材料或来源改变撤销旧批准，导航不自动start。未知派发状态不重试。整组所有历史实际回复从全部模型上下文中排除；不包含未来消息、reference或事件ID。
 
-控制文件放当前用户私有目录，URL含本机临时capability，不贴聊天或日志。viewer只在内存保留正文与已交付草稿供切换查看，最长20分钟；到期/关闭清理，不声称JS字符串可物理擦除。关闭时独占新建评分回执，仅含ID、评分、时间、actual_source、fallback、host_mode、operation、usage和质量资格，不含正文或自由文本。尚未生成只能标“未生成”；fake/template不计真实B质量。Memory扩展仍以B组真实生成后的作者五档评分为前置。
+控制文件放当前用户私有目录，URL含本机临时capability，不贴聊天或日志。viewer只在内存保留正文与已交付草稿供切换查看，最长20分钟；到期/关闭清理，不声称JS字符串可物理擦除。关闭时独占新建评分回执，仅含ID、评分、时间、actual_source、fallback、host_mode、operation、usage和质量资格，不含正文或自由文本。尚未生成只能标“未生成”。端点空内容/拒绝/解析失败产生的T1模板明确显示“未得到模型回复”，phase为generation_incomplete；回看缓存也不升级为成功，前四档质量评分在UI和API均拒绝。回执保留actual_source/fallback/usage，但模板generated=false；fake/template不计真实B质量。Memory扩展仍以B组真实生成后的作者五档评分为前置。
