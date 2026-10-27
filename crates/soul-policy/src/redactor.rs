@@ -428,20 +428,40 @@ impl Redactor {
     /// is created once here and survives all budget composition.
     pub fn attach_current_owner(
         &self,
-        mut history: RedactedBody,
+        history: RedactedBody,
         brief: &str,
         intent: &crate::reply_intent::ReplyIntent,
+    ) -> Result<RedactedBody, RedactedBodyCombinationError> {
+        let note = self.scrub_identifiers(intent.note());
+        self.attach_owner_material(history, brief, &intent.material(&note))
+    }
+
+    /// V3's omitted intent is not an explicit answer-only intent. This method
+    /// only supplies a constant marker; quoted history still cannot authorize
+    /// commitments or side effects.
+    pub fn attach_current_owner_inferred(
+        &self,
+        history: RedactedBody,
+        brief: &str,
+    ) -> Result<RedactedBody, RedactedBodyCombinationError> {
+        self.attach_owner_material(
+            history,
+            brief,
+            "【本次回复意图】\nkind: 未指定\n从上下文推断最少必要回应，不新增事实或承诺。",
+        )
+    }
+
+    fn attach_owner_material(
+        &self,
+        mut history: RedactedBody,
+        brief: &str,
+        intent_material: &str,
     ) -> Result<RedactedBody, RedactedBodyCombinationError> {
         if history.draft_sections.is_some() {
             return Err(RedactedBodyCombinationError::MultipleCurrentOwners);
         }
-        let note = self.scrub_identifiers(intent.note());
         let sections = DraftSections {
-            current_owner: format!(
-                "{}\n{}",
-                self.scrub_identifiers(brief),
-                intent.material(&note)
-            ),
+            current_owner: format!("{}\n{}", self.scrub_identifiers(brief), intent_material),
             quoted_history: history.text.clone(),
             nonce: Uuid::now_v7().simple().to_string(),
         };

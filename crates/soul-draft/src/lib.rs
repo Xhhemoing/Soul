@@ -37,6 +37,7 @@ pub mod brief;
 pub mod draft;
 pub mod error;
 pub mod memory_context;
+pub mod owner_voice;
 pub mod projection;
 pub mod reply;
 pub mod template;
