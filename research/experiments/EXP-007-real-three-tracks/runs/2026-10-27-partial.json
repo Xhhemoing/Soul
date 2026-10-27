@@ -1,0 +1,39 @@
+{
+  "exp": "EXP-007",
+  "date": "2026-10-27",
+  "sha": "b1a61f9+dirty",
+  "dataset": "DS-003",
+  "config": {
+    "authorization": "D124",
+    "seed": 20261027,
+    "split_time": 1792928441,
+    "generator": "gpt-6.1-sol",
+    "judge": "gpt-5.6-sol",
+    "concurrency": 8,
+    "scope": "existing approved group; current seven-day window",
+    "stop_branch": "HTTP_401_or_APPROVAL_DENIED",
+    "original_stop_code": "not_retained_unknown"
+  },
+  "status": "partial",
+  "metrics": {
+    "source_rows": 6861,
+    "exported_messages": 4527,
+    "replay_cases": 117,
+    "qa_candidates": 150,
+    "qa_accepted": 0,
+    "agent_cases": 40,
+    "completed_reply": 0,
+    "completed_chat": 0,
+    "completed_agent": 0
+  },
+  "missing": [
+    "All reply metrics and bootstrap confidence intervals: not dispatched after stop.",
+    "All chat quality metrics: no QA cases accepted; construction stopped.",
+    "All agent metrics including unauthorized rate: not dispatched after stop.",
+    "All semantic failure-attribution shares: no scored cases.",
+    "Original HTTP status versus approval refusal: older stop record lost the specific code.",
+    "Endpoint call count, judge token usage and actual monetary cost: not retained."
+  ],
+  "raw": "E:/SoulSyntheticLab/auto-replay-20261027/",
+  "notes": "sets-real: 150 generic bridge/judge failures; request-shape defect reproduced with synthetic Rust bridge and fixed. sets-real2: exit 2 stopped_after_refusal; all 150 statuses are egress_stopped, not a count of remote refusals. No alternative credential, channel or parameter retry. Later cause-retention fixes were validated locally without repeating real endpoint calls."
+}
