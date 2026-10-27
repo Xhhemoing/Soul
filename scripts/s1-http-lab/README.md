@@ -118,3 +118,33 @@ if ($LASTEXITCODE -ne 0) { throw 'B review failed' }
 每条操作为“预览本条外发内容”→核对完整生产body_preview、origin/model及网关说明→“批准本条并生成”。单次批准沿用核心prepare TTL、operation owner与物理取消；切换样本、修改材料或来源改变撤销旧批准，导航不自动start。未知派发状态不重试。整组所有历史实际回复从全部模型上下文中排除；不包含未来消息、reference或事件ID。
 
 控制文件放当前用户私有目录，URL含本机临时capability，不贴聊天或日志。viewer只在内存保留正文与已交付草稿供切换查看，最长20分钟；到期/关闭清理，不声称JS字符串可物理擦除。关闭时独占新建评分回执，仅含ID、评分、时间、actual_source、fallback、host_mode、operation、usage和质量资格，不含正文或自由文本。尚未生成只能标“未生成”。端点空内容/拒绝/解析失败产生的T1模板明确显示“未得到模型回复”，phase为generation_incomplete；回看缓存也不升级为成功，前四档质量评分在UI和API均拒绝。回执保留actual_source/fallback/usage，但模板generated=false；fake/template不计真实B质量。Memory扩展仍以B组真实生成后的作者五档评分为前置。
+## 作者本人终端入口（D123）
+
+支持 Windows PowerShell 5.1（`powershell.exe`）和 PowerShell 7；脚本以带 BOM 的 UTF-8 保存，5.1 无需安装 pwsh。从任意目录运行，所有新产物放在 `E:\SoulSyntheticLab\author-runs\时间-GUID\`。
+脚本不会构建或探测真实鉴权；缺 key 只输出 `DESIGNATED_KEY_ENV_UNAVAILABLE` 并退出 1。
+二进制按各自本地 workspace 依赖闭包，先核相关源码修改时间，再核构建后相关提交；过旧只给一条 `cargo build --locked ...` 命令，由主线程运行。
+复用当前 checkout 的 `target`，缺失时复用既有 `E:\SoulSyntheticLab\project-reset-20261025\current-target`。
+
+仅供 agent 自测的两条命令（B 自动用 `--synthetic`，就绪后调用已有 close，不批准、不生成、不评分）：
+
+```powershell
+$ErrorActionPreference = 'Stop'
+powershell.exe -NoProfile -File E:\Project\Soul\scripts\s1-http-lab\author-real-run.ps1 -Fake -Group A -Requests 1
+if ($LASTEXITCODE -ne 0) { throw 'Author A fake self-test failed' }
+```
+
+```powershell
+$ErrorActionPreference = 'Stop'
+powershell.exe -NoProfile -File E:\Project\Soul\scripts\s1-http-lab\author-real-run.ps1 -Fake -Group B
+if ($LASTEXITCODE -ne 0) { throw 'Author B synthetic self-test failed' }
+```
+
+作者真实运行：A 另传 `-BudgetUsd`（正数，必填；现有协议接受未知费用，美元预算不能技术强制，只限制请求数）；
+B 另传 `-SourceRoot`（已授权的独立测试库绝对目录，必填），在自动打开的浏览器逐条核对本次材料、补隐藏词、批准并评分，最后点关闭。
+`-KeyEnv` 默认 `XHH_API_KEY`。密钥只从作者进程环境传给 host，不在参数、报告或终端输出中出现。
+A 的既有报告含合成材料与模型草稿；控制台及新增 receipt 只投影计数、source、usage覆盖与耗时；B 正文仅在既有 viewer 内存中。
+
+上游 HTTP 401 在核心里是失败，无模板降级；A 首次失败停止并退出 1，不重试。
+B 在服务内从既有终态 `/result` 的固定拒绝识别上游 401，先锁定整个会话再清当前操作；取消、失效、切换和修改条件均不能清锁或再次生成。viewer 与 host 走既有关闭和物理结算，作者入口只输出一次 `UPSTREAM_HTTP_401` 并退出 1。
+若结果诊断不可达或格式未知，则锁定并报告 `GENERATION_FAILURE_DIAGNOSIS_UNKNOWN_NO_RETRY`，不冒称已排除 401；若已知 401 但结算未知，则报告 `UPSTREAM_HTTP_401_WITH_SETTLEMENT_UNKNOWN`，不冒称已清理。
+运行错误停止本次会话；成功 HTTP 但内容缺陷导致的模板回退仍可按“未生成”评分。没有改变批准协议或增加外发材料。
