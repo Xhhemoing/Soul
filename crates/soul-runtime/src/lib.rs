@@ -21,6 +21,8 @@ mod ownership;
 mod projection;
 mod workbench;
 pub use ownership::{Caller, RuntimeContext};
+/// Trusted transports use the same snapshot capabilities as the replay client.
+pub use soulcore::capabilities;
 
 #[derive(Debug, Clone)]
 pub struct Runtime {
