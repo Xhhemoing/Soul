@@ -1,0 +1,70 @@
+{
+ "gen_model": "gpt-6.1-sol",
+ "judge_model": "gpt-5.6-sol",
+ "summary": {
+  "V0_soul_now": {
+   "fool_rate(judge picked AI as real; ideal 50%)": 0.1,
+   "stance_match": 0.3,
+   "style_1to5": 1.9,
+   "fabricated": 0.067,
+   "assistant_tone": 0.417,
+   "median_len_ratio(gen/real)": 1.29,
+   "char_bigram_cos_to_real": 0.022,
+   "n": 60
+  },
+  "V1_soul+style": {
+   "fool_rate(judge picked AI as real; ideal 50%)": 0.183,
+   "stance_match": 0.367,
+   "style_1to5": 2.33,
+   "fabricated": 0.067,
+   "assistant_tone": 0.183,
+   "median_len_ratio(gen/real)": 0.94,
+   "char_bigram_cos_to_real": 0.03,
+   "n": 60
+  },
+  "V2_soul+retrieval": {
+   "fool_rate(judge picked AI as real; ideal 50%)": 0.2,
+   "stance_match": 0.417,
+   "style_1to5": 2.23,
+   "fabricated": 0.067,
+   "assistant_tone": 0.233,
+   "median_len_ratio(gen/real)": 1.08,
+   "char_bigram_cos_to_real": 0.026,
+   "n": 60
+  },
+  "V3_persona+style+retrieval": {
+   "fool_rate(judge picked AI as real; ideal 50%)": 0.467,
+   "stance_match": 0.467,
+   "style_1to5": 3.02,
+   "fabricated": 0.15,
+   "assistant_tone": 0.0,
+   "median_len_ratio(gen/real)": 0.78,
+   "char_bigram_cos_to_real": 0.034,
+   "n": 60
+  }
+ },
+ "fool_by_owner": {
+  "吕子乔": {
+   "V0_soul_now": 0.05,
+   "V1_soul+style": 0.15,
+   "V2_soul+retrieval": 0.15,
+   "V3_persona+style+retrieval": 0.45
+  },
+  "胡一菲": {
+   "V0_soul_now": 0.1,
+   "V1_soul+style": 0.25,
+   "V2_soul+retrieval": 0.25,
+   "V3_persona+style+retrieval": 0.45
+  },
+  "童文洁": {
+   "V0_soul_now": 0.15,
+   "V1_soul+style": 0.15,
+   "V2_soul+retrieval": 0.2,
+   "V3_persona+style+retrieval": 0.5
+  }
+ },
+ "usage": {
+  "prompt_tokens": 512806,
+  "completion_tokens": 26172
+ }
+}
