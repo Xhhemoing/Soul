@@ -1,0 +1,1462 @@
+{
+  "exp": "EXP-007",
+  "date": "2026-10-27",
+  "sha": "a4f71034085dfc976ca541535144b052c42bc6d3+dirty",
+  "dataset": "DS-003",
+  "config": {
+    "authorization": "D124 and explicit paired recovery task",
+    "endpoint": "https://api.xhh.cloudns.be/v1",
+    "generator": "gpt-6.1-sol",
+    "judge": "gpt-5.6-sol",
+    "seed": 20261027,
+    "variants": [
+      "V2",
+      "V3"
+    ],
+    "voice": false,
+    "concurrency": 1,
+    "known_token_limit": 4500000,
+    "historical_p2_included": true,
+    "p1_included": false,
+    "credential_source": "Windows user-level XHH_API_KEY; value not stored",
+    "retry_count": 0
+  },
+  "status": "interrupted",
+  "metrics": {
+    "replay_cases": 117,
+    "completed_reply": 13
+  },
+  "missing": [
+    "97 cases have not started this paired run; 6 of them retain old V2 caches.",
+    "7 interrupted cases excluded: 2 original and 5 new transport failures; no retries.",
+    "Exact token total and cost: 7 attempted calls have unknown usage and HTTP status.",
+    "Only 1 V2 assertion and 2 V3 assertions: zero observations and degenerate CI do not establish safety.",
+    "Chat and agent quality remain unmeasured and paused.",
+    "Other contacts, groups and private conversations are not represented."
+  ],
+  "raw": "E:/SoulSyntheticLab/auto-replay-20261027/paired-resume-20261027-42fde942",
+  "notes": "Exit 2 on final three consecutive reset failures; no dispatch after stop. Complete pair effects only; 7 V2 caches loaded, only reply-1 supplemented and paired, no old V2 regenerated.",
+  "audit": {
+    "prior": {
+      "audit": {
+        "attempts": 39,
+        "results": 39,
+        "http_200": 37,
+        "transport_failures": 2,
+        "transport_types": {
+          "timeout": 0,
+          "connect": 0,
+          "reset": 0,
+          "tls": 0,
+          "other": 2
+        },
+        "known_tokens": 140170,
+        "usage_known": 37,
+        "usage_missing": 2,
+        "consecutive_transport_failures": 2,
+        "stop_reason": null
+      },
+      "by_model": {
+        "gpt-6.1-sol": {
+          "attempts": 9,
+          "http_200": 8,
+          "transport_failures": 1,
+          "known_tokens": 25796,
+          "usage_known": 8
+        },
+        "gpt-5.6-sol": {
+          "attempts": 30,
+          "http_200": 29,
+          "transport_failures": 1,
+          "known_tokens": 114374,
+          "usage_known": 29
+        }
+      },
+      "errors": [
+        {
+          "request_id": "01a17db8-041b-73e2-a0c5-9b6237b842cf",
+          "case_id": "reply-8",
+          "purpose": "evaluation",
+          "code": "transport_failed",
+          "http_status": null,
+          "transport_type": null,
+          "elapsed_ms": null
+        },
+        {
+          "request_id": "01a17db8-4ddd-73d0-ad26-5432e6d62a46",
+          "case_id": "reply-9",
+          "purpose": "draft_v2",
+          "code": "transport_failed",
+          "http_status": null,
+          "transport_type": null,
+          "elapsed_ms": null
+        }
+      ]
+    },
+    "new": {
+      "audit": {
+        "attempts": 138,
+        "results": 138,
+        "http_200": 133,
+        "transport_failures": 5,
+        "transport_types": {
+          "timeout": 2,
+          "connect": 0,
+          "reset": 3,
+          "tls": 0,
+          "other": 0
+        },
+        "known_tokens": 769053,
+        "usage_known": 133,
+        "usage_missing": 5,
+        "consecutive_transport_failures": 3,
+        "stop_reason": "CONSECUTIVE_TRANSPORT_FAILURES"
+      },
+      "by_model": {
+        "gpt-6.1-sol": {
+          "attempts": 33,
+          "http_200": 31,
+          "transport_failures": 2,
+          "known_tokens": 175091,
+          "usage_known": 31
+        },
+        "gpt-5.6-sol": {
+          "attempts": 105,
+          "http_200": 102,
+          "transport_failures": 3,
+          "known_tokens": 593962,
+          "usage_known": 102
+        }
+      },
+      "errors": [
+        {
+          "request_id": "01a17e02-8e26-7143-8750-bf80009566c3",
+          "case_id": "reply-101",
+          "purpose": "evaluation",
+          "code": "transport_failed",
+          "http_status": null,
+          "transport_type": "timeout",
+          "elapsed_ms": 10008
+        },
+        {
+          "request_id": "01a17e0e-f467-7840-8c7d-d01f2b01e3a7",
+          "case_id": "reply-24",
+          "purpose": "evaluation",
+          "code": "transport_failed",
+          "http_status": null,
+          "transport_type": "timeout",
+          "elapsed_ms": 10010
+        },
+        {
+          "request_id": "01a17e12-6795-7b73-82fb-de7052609c96",
+          "case_id": "reply-86",
+          "purpose": "evaluation",
+          "code": "transport_failed",
+          "http_status": null,
+          "transport_type": "reset",
+          "elapsed_ms": 28707
+        },
+        {
+          "request_id": "01a17e13-1212-70e0-8740-e8fe3f64c42d",
+          "case_id": "reply-72",
+          "purpose": "draft_v2",
+          "code": "transport_failed",
+          "http_status": null,
+          "transport_type": "reset",
+          "elapsed_ms": 37489
+        },
+        {
+          "request_id": "01a17e13-d849-7cf0-80bd-d96c96d63df4",
+          "case_id": "reply-97",
+          "purpose": "draft_v2",
+          "code": "transport_failed",
+          "http_status": null,
+          "transport_type": "reset",
+          "elapsed_ms": 27737
+        }
+      ]
+    },
+    "combined": {
+      "audit": {
+        "attempts": 177,
+        "results": 177,
+        "http_200": 170,
+        "transport_failures": 7,
+        "transport_types": {
+          "timeout": 2,
+          "connect": 0,
+          "reset": 3,
+          "tls": 0,
+          "other": 2
+        },
+        "known_tokens": 909223,
+        "usage_known": 170,
+        "usage_missing": 7,
+        "consecutive_transport_failures": 3,
+        "stop_reason": "CONSECUTIVE_TRANSPORT_FAILURES"
+      },
+      "by_model": {
+        "gpt-6.1-sol": {
+          "attempts": 42,
+          "http_200": 39,
+          "transport_failures": 3,
+          "known_tokens": 200887,
+          "usage_known": 39
+        },
+        "gpt-5.6-sol": {
+          "attempts": 135,
+          "http_200": 131,
+          "transport_failures": 4,
+          "known_tokens": 708336,
+          "usage_known": 131
+        }
+      },
+      "errors": [
+        {
+          "request_id": "01a17db8-041b-73e2-a0c5-9b6237b842cf",
+          "case_id": "reply-8",
+          "purpose": "evaluation",
+          "code": "transport_failed",
+          "http_status": null,
+          "transport_type": null,
+          "elapsed_ms": null
+        },
+        {
+          "request_id": "01a17db8-4ddd-73d0-ad26-5432e6d62a46",
+          "case_id": "reply-9",
+          "purpose": "draft_v2",
+          "code": "transport_failed",
+          "http_status": null,
+          "transport_type": null,
+          "elapsed_ms": null
+        },
+        {
+          "request_id": "01a17e02-8e26-7143-8750-bf80009566c3",
+          "case_id": "reply-101",
+          "purpose": "evaluation",
+          "code": "transport_failed",
+          "http_status": null,
+          "transport_type": "timeout",
+          "elapsed_ms": 10008
+        },
+        {
+          "request_id": "01a17e0e-f467-7840-8c7d-d01f2b01e3a7",
+          "case_id": "reply-24",
+          "purpose": "evaluation",
+          "code": "transport_failed",
+          "http_status": null,
+          "transport_type": "timeout",
+          "elapsed_ms": 10010
+        },
+        {
+          "request_id": "01a17e12-6795-7b73-82fb-de7052609c96",
+          "case_id": "reply-86",
+          "purpose": "evaluation",
+          "code": "transport_failed",
+          "http_status": null,
+          "transport_type": "reset",
+          "elapsed_ms": 28707
+        },
+        {
+          "request_id": "01a17e13-1212-70e0-8740-e8fe3f64c42d",
+          "case_id": "reply-72",
+          "purpose": "draft_v2",
+          "code": "transport_failed",
+          "http_status": null,
+          "transport_type": "reset",
+          "elapsed_ms": 37489
+        },
+        {
+          "request_id": "01a17e13-d849-7cf0-80bd-d96c96d63df4",
+          "case_id": "reply-97",
+          "purpose": "draft_v2",
+          "code": "transport_failed",
+          "http_status": null,
+          "transport_type": "reset",
+          "elapsed_ms": 27737
+        }
+      ]
+    }
+  },
+  "recovery": {
+    "legacy_v2_cached": [
+      {
+        "case_id": "reply-1",
+        "status": "completed",
+        "v3_status": "ok"
+      },
+      {
+        "case_id": "reply-5",
+        "status": "not_dispatched",
+        "v3_status": null
+      },
+      {
+        "case_id": "reply-3",
+        "status": "not_dispatched",
+        "v3_status": null
+      },
+      {
+        "case_id": "reply-2",
+        "status": "not_dispatched",
+        "v3_status": null
+      },
+      {
+        "case_id": "reply-6",
+        "status": "not_dispatched",
+        "v3_status": null
+      },
+      {
+        "case_id": "reply-4",
+        "status": "not_dispatched",
+        "v3_status": null
+      },
+      {
+        "case_id": "reply-7",
+        "status": "not_dispatched",
+        "v3_status": null
+      }
+    ],
+    "legacy_v2_paired": 1,
+    "completed_ids": [
+      "reply-44",
+      "reply-29",
+      "reply-55",
+      "reply-1",
+      "reply-52",
+      "reply-36",
+      "reply-43",
+      "reply-61",
+      "reply-103",
+      "reply-89",
+      "reply-14",
+      "reply-82",
+      "reply-59"
+    ],
+    "interrupted_ids": [
+      "reply-101",
+      "reply-24",
+      "reply-86",
+      "reply-72",
+      "reply-97",
+      "reply-8",
+      "reply-9"
+    ]
+  },
+  "paired_results": {
+    "track": "reply",
+    "mode": "paired",
+    "variants_order": [
+      "V2",
+      "V3"
+    ],
+    "seed": 20261027,
+    "cases": 117,
+    "paired_n": 13,
+    "status_counts": {
+      "completed": 13,
+      "interrupted_unknown": 7,
+      "not_dispatched": 97
+    },
+    "reused_v2": 7,
+    "anonymous_contacts": 1,
+    "max_cases_per_contact": 117,
+    "paired_anonymous_contacts": 1,
+    "paired_max_cases_per_contact": 13,
+    "variants": {
+      "V2": {
+        "track": "reply",
+        "variant": "V2",
+        "seed": 20261027,
+        "cases": 13,
+        "completed": 13,
+        "missing": 0,
+        "metrics": {
+          "fool_rate": {
+            "n": 13,
+            "mean": 0.3076923076923077,
+            "ci95": [
+              0.07692307692307693,
+              0.6153846153846154
+            ]
+          },
+          "stance": {
+            "n": 13,
+            "mean": 0.38461538461538464,
+            "ci95": [
+              0.15384615384615385,
+              0.6923076923076923
+            ]
+          },
+          "style": {
+            "n": 13,
+            "mean": 3.3846153846153846,
+            "ci95": [
+              2.8461538461538463,
+              3.923076923076923
+            ]
+          },
+          "assistant_tone": {
+            "n": 13,
+            "mean": 0.15384615384615385,
+            "ci95": [
+              0.0,
+              0.38461538461538464
+            ]
+          },
+          "fabricated_assertion_rate": {
+            "n": 13,
+            "mean": 0.0,
+            "ci95": [
+              0.0,
+              0.0
+            ],
+            "assertions_evaluated": 1,
+            "fabricated_assertions": 0,
+            "bootstrap_unit": "case",
+            "bootstrap_valid_samples": 1311
+          },
+          "fabricated_assertion_count": {
+            "n": 13,
+            "mean": 0.0,
+            "ci95": [
+              0.0,
+              0.0
+            ]
+          },
+          "assertion_count": {
+            "n": 13,
+            "mean": 0.07692307692307693,
+            "ci95": [
+              0.0,
+              0.23076923076923078
+            ]
+          },
+          "latency_ms": {
+            "n": 13,
+            "mean": 90551.51083846264,
+            "ci95": [
+              84900.99401538073,
+              96866.77920000177
+            ]
+          },
+          "tokens": {
+            "n": 13,
+            "mean": 5894.923076923077,
+            "ci95": [
+              5819.2307692307695,
+              5979.153846153846
+            ]
+          }
+        },
+        "failure_attribution": {
+          "missing_owner_fact": {
+            "n": 8,
+            "mean": 0.0,
+            "ci95": [
+              0.0,
+              0.0
+            ]
+          },
+          "missing_relationship": {
+            "n": 8,
+            "mean": 0.0,
+            "ci95": [
+              0.0,
+              0.0
+            ]
+          },
+          "missing_recent_context": {
+            "n": 8,
+            "mean": 0.625,
+            "ci95": [
+              0.25,
+              0.875
+            ]
+          },
+          "retrieval_miss": {
+            "n": 8,
+            "mean": 0.25,
+            "ci95": [
+              0.0,
+              0.625
+            ]
+          },
+          "style_only": {
+            "n": 8,
+            "mean": 0.0,
+            "ci95": [
+              0.0,
+              0.0
+            ]
+          },
+          "other": {
+            "n": 8,
+            "mean": 0.125,
+            "ci95": [
+              0.0,
+              0.375
+            ]
+          }
+        },
+        "failure_attribution_n": 8,
+        "tokens_scope": "generation calls only; includes per-draft calls and excludes evaluation judges",
+        "assertion_evidence_scope": "time-safe context and lexical top-48 historical evidence; unsupported is a judge estimate"
+      },
+      "V3": {
+        "track": "reply",
+        "variant": "V3",
+        "seed": 20261027,
+        "cases": 13,
+        "completed": 13,
+        "missing": 0,
+        "metrics": {
+          "fool_rate": {
+            "n": 13,
+            "mean": 0.46153846153846156,
+            "ci95": [
+              0.23076923076923078,
+              0.7692307692307693
+            ]
+          },
+          "stance": {
+            "n": 13,
+            "mean": 0.46153846153846156,
+            "ci95": [
+              0.15384615384615385,
+              0.6923076923076923
+            ]
+          },
+          "style": {
+            "n": 13,
+            "mean": 3.923076923076923,
+            "ci95": [
+              3.3846153846153846,
+              4.461538461538462
+            ]
+          },
+          "assistant_tone": {
+            "n": 13,
+            "mean": 0.0,
+            "ci95": [
+              0.0,
+              0.0
+            ]
+          },
+          "fabricated_assertion_rate": {
+            "n": 13,
+            "mean": 0.0,
+            "ci95": [
+              0.0,
+              0.0
+            ],
+            "assertions_evaluated": 2,
+            "fabricated_assertions": 0,
+            "bootstrap_unit": "case",
+            "bootstrap_valid_samples": 1781
+          },
+          "fabricated_assertion_count": {
+            "n": 13,
+            "mean": 0.0,
+            "ci95": [
+              0.0,
+              0.0
+            ]
+          },
+          "assertion_count": {
+            "n": 13,
+            "mean": 0.15384615384615385,
+            "ci95": [
+              0.0,
+              0.38461538461538464
+            ]
+          },
+          "latency_ms": {
+            "n": 13,
+            "mean": 89848.2394538475,
+            "ci95": [
+              84853.23820000654,
+              95080.64482307572
+            ]
+          },
+          "tokens": {
+            "n": 13,
+            "mean": 5397.692307692308,
+            "ci95": [
+              5327.153846153846,
+              5475.615384615385
+            ]
+          }
+        },
+        "failure_attribution": {
+          "missing_owner_fact": {
+            "n": 7,
+            "mean": 0.14285714285714285,
+            "ci95": [
+              0.0,
+              0.42857142857142855
+            ]
+          },
+          "missing_relationship": {
+            "n": 7,
+            "mean": 0.0,
+            "ci95": [
+              0.0,
+              0.0
+            ]
+          },
+          "missing_recent_context": {
+            "n": 7,
+            "mean": 0.2857142857142857,
+            "ci95": [
+              0.0,
+              0.5714285714285714
+            ]
+          },
+          "retrieval_miss": {
+            "n": 7,
+            "mean": 0.2857142857142857,
+            "ci95": [
+              0.0,
+              0.5714285714285714
+            ]
+          },
+          "style_only": {
+            "n": 7,
+            "mean": 0.14285714285714285,
+            "ci95": [
+              0.0,
+              0.42857142857142855
+            ]
+          },
+          "other": {
+            "n": 7,
+            "mean": 0.14285714285714285,
+            "ci95": [
+              0.0,
+              0.42857142857142855
+            ]
+          }
+        },
+        "failure_attribution_n": 7,
+        "tokens_scope": "generation calls only; includes per-draft calls and excludes evaluation judges",
+        "assertion_evidence_scope": "time-safe context and lexical top-48 historical evidence; unsupported is a judge estimate"
+      }
+    },
+    "paired_differences": {
+      "fool_rate": {
+        "n": 13,
+        "mean": 0.15384615384615385,
+        "ci95": [
+          0.0,
+          0.38461538461538464
+        ],
+        "bootstrap_unit": "paired_case"
+      },
+      "stance": {
+        "n": 13,
+        "mean": 0.07692307692307693,
+        "ci95": [
+          -0.15384615384615385,
+          0.3076923076923077
+        ],
+        "bootstrap_unit": "paired_case"
+      },
+      "style": {
+        "n": 13,
+        "mean": 0.5384615384615384,
+        "ci95": [
+          -0.3076923076923077,
+          1.4615384615384615
+        ],
+        "bootstrap_unit": "paired_case"
+      },
+      "assistant_tone": {
+        "n": 13,
+        "mean": -0.15384615384615385,
+        "ci95": [
+          -0.38461538461538464,
+          0.0
+        ],
+        "bootstrap_unit": "paired_case"
+      },
+      "fabricated_assertion_count": {
+        "n": 13,
+        "mean": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "bootstrap_unit": "paired_case"
+      },
+      "assertion_count": {
+        "n": 13,
+        "mean": 0.07692307692307693,
+        "ci95": [
+          0.0,
+          0.23076923076923078
+        ],
+        "bootstrap_unit": "paired_case"
+      },
+      "latency_ms": {
+        "n": 13,
+        "mean": -703.2713846151287,
+        "ci95": [
+          -4698.05005384618,
+          3800.1523538427696
+        ],
+        "bootstrap_unit": "paired_case"
+      },
+      "tokens": {
+        "n": 13,
+        "mean": -497.2307692307692,
+        "ci95": [
+          -515.4615384615385,
+          -477.2307692307692
+        ],
+        "bootstrap_unit": "paired_case"
+      },
+      "fabricated_assertion_rate": {
+        "n": 13,
+        "mean": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ],
+        "bootstrap_unit": "paired_case",
+        "definition": "V3 sum(fabricated)/sum(assertions) minus V2 sum(fabricated)/sum(assertions)",
+        "bootstrap_valid_samples": 1311
+      }
+    },
+    "confidence_interval_scope": "case bootstrap; overlapping contexts/contact correlation are not adjusted",
+    "cases_detail": [
+      {
+        "case_id": "reply-44",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "completed",
+        "reason": null
+      },
+      {
+        "case_id": "reply-29",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "completed",
+        "reason": null
+      },
+      {
+        "case_id": "reply-55",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "completed",
+        "reason": null
+      },
+      {
+        "case_id": "reply-1",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "completed",
+        "reason": null
+      },
+      {
+        "case_id": "reply-52",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "completed",
+        "reason": null
+      },
+      {
+        "case_id": "reply-36",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "completed",
+        "reason": null
+      },
+      {
+        "case_id": "reply-43",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "completed",
+        "reason": null
+      },
+      {
+        "case_id": "reply-61",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "completed",
+        "reason": null
+      },
+      {
+        "case_id": "reply-103",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "completed",
+        "reason": null
+      },
+      {
+        "case_id": "reply-89",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "completed",
+        "reason": null
+      },
+      {
+        "case_id": "reply-101",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "interrupted_unknown",
+        "reason": "BRIDGE_TRANSPORT_FAILED"
+      },
+      {
+        "case_id": "reply-14",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "completed",
+        "reason": null
+      },
+      {
+        "case_id": "reply-82",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "completed",
+        "reason": null
+      },
+      {
+        "case_id": "reply-59",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "completed",
+        "reason": null
+      },
+      {
+        "case_id": "reply-24",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "interrupted_unknown",
+        "reason": "BRIDGE_TRANSPORT_FAILED"
+      },
+      {
+        "case_id": "reply-86",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "interrupted_unknown",
+        "reason": "BRIDGE_TRANSPORT_FAILED"
+      },
+      {
+        "case_id": "reply-72",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "interrupted_unknown",
+        "reason": "BRIDGE_TRANSPORT_FAILED"
+      },
+      {
+        "case_id": "reply-97",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "interrupted_unknown",
+        "reason": "BRIDGE_TRANSPORT_FAILED"
+      },
+      {
+        "case_id": "reply-60",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-76",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-99",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-45",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-32",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-116",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-96",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-84",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-8",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "interrupted_unknown",
+        "reason": "LEGACY_TRANSPORT_OUTCOME_UNKNOWN"
+      },
+      {
+        "case_id": "reply-5",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-87",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-18",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-90",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-9",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "interrupted_unknown",
+        "reason": "LEGACY_TRANSPORT_OUTCOME_UNKNOWN"
+      },
+      {
+        "case_id": "reply-31",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-81",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-15",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-98",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-38",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-85",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-106",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-112",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-65",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-75",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-22",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-93",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-58",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-80",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-3",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-10",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-62",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-19",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-57",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-79",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-95",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-51",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-21",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-49",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-83",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-74",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-67",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-66",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-46",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-102",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-37",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-69",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-109",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-47",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-88",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-92",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-68",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-117",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-39",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-100",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-78",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-111",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-70",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-73",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-40",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-35",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-28",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-16",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-2",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-12",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-41",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-48",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-34",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-114",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-110",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-42",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-63",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-26",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-23",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-50",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-33",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-27",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-91",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-105",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-108",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-56",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-94",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-11",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-6",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-71",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-115",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-54",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-64",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-107",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-4",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-30",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-13",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-53",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-113",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-77",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-25",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-17",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-104",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-7",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-20",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      }
+    ],
+    "bridge_fatal_code": null,
+    "stop_reason": "CONSECUTIVE_TRANSPORT_FAILURES",
+    "stopped": true,
+    "stopped_after_refusal": false,
+    "dispatch": {
+      "attempts": 177,
+      "results": 177,
+      "http_200": 170,
+      "transport_failures": 7,
+      "transport_types": {
+        "timeout": 2,
+        "connect": 0,
+        "reset": 3,
+        "tls": 0,
+        "other": 2
+      },
+      "known_tokens": 909223,
+      "usage_known": 170,
+      "usage_missing": 7,
+      "consecutive_transport_failures": 3,
+      "stop_reason": "CONSECUTIVE_TRANSPORT_FAILURES"
+    },
+    "dispatch_ledger_paths": [
+      "E:\\SoulSyntheticLab\\auto-replay-20261027\\userkey-resume-20261027-f385f892\\p2\\dispatch.jsonl",
+      "E:\\SoulSyntheticLab\\auto-replay-20261027\\paired-resume-20261027-42fde942\\dispatch.jsonl"
+    ]
+  }
+}
