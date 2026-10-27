@@ -348,6 +348,60 @@ class PairedReplyTests(unittest.TestCase):
                     self.paired.resume_ledger_paths(source)
                 self.assertEqual(str(error.exception), 'INVALID_RESUME_DISPATCH_METADATA')
 
+    def test_explicit_same_directory_resume_appends_and_skips_completed_and_unknown(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            out = Path(temporary) / 'run'
+            first = SyntheticBridge(fail_case='reply-1')
+            self.paired.run_paired(cases(), synthetic_messages(), first, out, SEED, source_revision='synthetic-git')
+            checkpoint = out / 'reply-paired.private.jsonl'
+            original = checkpoint.read_bytes()
+            second = SyntheticBridge()
+            report = self.paired.run_paired(list(reversed(cases())), synthetic_messages(), second, out, SEED,
+                                            resume=True, source_revision='synthetic-git')
+            self.assertEqual(second.calls, [])
+            self.assertTrue(checkpoint.read_bytes().startswith(original))
+            self.assertEqual(report['paired_n'], 2)
+            self.assertTrue((out / 'reply-paired.report-0002.json').exists())
+
+    def test_same_directory_resume_preserves_original_source_revision_after_head_changes(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            out = Path(temporary) / 'run'
+            self.paired.run_paired(cases(1), synthetic_messages(), SyntheticBridge(), out, SEED, source_revision='git-one')
+            bridge = SyntheticBridge()
+            report = self.paired.run_paired(cases(1), synthetic_messages(), bridge, out, SEED,
+                                           resume=True, source_revision='git-two')
+            self.assertEqual(bridge.calls, [])
+            self.assertEqual(report['source_revision'], 'git-one')
+
+    def test_same_directory_resume_does_not_recreate_a_missing_dispatch_ledger(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            out = Path(temporary) / 'run'
+            self.paired.run_paired(cases(1), synthetic_messages(), SyntheticBridge(), out, SEED)
+            ledger = out / 'dispatch.jsonl'
+            if ledger.exists():
+                ledger.unlink()
+            bridge = SyntheticBridge()
+            with self.assertRaises(EvalError) as error:
+                self.paired.run_paired(cases(1), synthetic_messages(), bridge, out, SEED, resume=True)
+            self.assertEqual(str(error.exception), 'MISSING_DISPATCH_LEDGER')
+            self.assertFalse(ledger.exists())
+            self.assertEqual(bridge.calls, [])
+
+    def test_pre_dispatch_infrastructure_error_without_an_intent_is_not_dispatched(self):
+        class NoDispatchPolicy:
+            paths = []
+            def snapshot(self):
+                return {'attempts': 0, 'stop_reason': None}
+        class FailedBridge(SyntheticBridge):
+            dispatch_policy = NoDispatchPolicy()
+            def call(self, *args, **kwargs):
+                self.fatal_code = 'BRIDGE_AUDIT_UNAVAILABLE'
+                raise EvalError(self.fatal_code)
+        with tempfile.TemporaryDirectory() as temporary:
+            report = self.paired.run_paired(cases(1), synthetic_messages(), FailedBridge(), Path(temporary) / 'run')
+            self.assertEqual(report['status_counts']['not_dispatched'], 1)
+            self.assertEqual(report['cases_detail'][0]['reason'], 'BRIDGE_AUDIT_UNAVAILABLE')
+
 
 if __name__ == '__main__':
     unittest.main()

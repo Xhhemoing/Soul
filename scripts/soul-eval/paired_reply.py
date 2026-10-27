@@ -15,12 +15,14 @@ import time
 
 from eval_common import EvalError, StopEgress, private_directory, safe_history, write_json
 from run import aggregate, attribution, bootstrap_ci, evaluate_reply, generation_case, token_count
+from run_lock import LOCK_NAME, exclusive_run
 
 SEED = 20261027
 VARIANTS = ('V2', 'V3')
 STATES = ('completed', 'interrupted_unknown', 'not_dispatched')
 CHECKPOINT = 'reply-paired.private.jsonl'
 REPORT = 'reply-paired.report.json'
+CONFIG = 'reply-paired.config.json'
 EFFECTS = ('fool_rate', 'stance', 'style', 'assistant_tone', 'fabricated_assertion_rate',
            'fabricated_assertion_count', 'assertion_count', 'latency_ms', 'tokens')
 LEGACY_INTERRUPTED = frozenset(('reply-8', 'reply-9'))
@@ -193,15 +195,77 @@ def _append_checkpoint(path, record):
         os.fsync(stream.fileno())
 
 
-def _ratio_difference(records, seed, repetitions=2000):
-    counts = [tuple(record['conditions'][variant]['metrics'][name] for variant in VARIANTS
+def case_identity(case):
+    return {key: copy.deepcopy(case.get(key)) for key in ('case_id', 'contact_id', 'as_of', 'reference_ids')} | {
+        'context_ids': [identifier for turn in case.get('context', [])
+                        for identifier in turn.get('message_ids', [turn['message_id']] if 'message_id' in turn else [])]}
+
+
+def write_durable_json(path, value):
+    with Path(path).open('x', encoding='utf-8', newline='\n') as stream:
+        json.dump(value, stream, ensure_ascii=False, allow_nan=False, indent=2)
+        stream.write('\n')
+        stream.flush()
+        os.fsync(stream.fileno())
+
+
+def run_configuration(path, expected, resume):
+    if not resume:
+        write_durable_json(path, expected)
+        return expected
+    try:
+        actual = json.loads(Path(path).read_text(encoding='utf-8'))
+        if {key: value for key, value in actual.items() if key not in ('case_order', 'source_revision')} != {
+                key: value for key, value in expected.items() if key not in ('case_order', 'source_revision')}:
+            raise ValueError()
+        if len(actual['case_order']) != len(set(actual['case_order'])) or set(actual['case_order']) != set(expected['case_order']):
+            raise ValueError()
+        return actual
+    except (ValueError, KeyError, TypeError, OSError):
+        raise EvalError('RESUME_CONFIGURATION_MISMATCH') from None
+
+
+def ensure_run_ledger(output, resume, policy=None):
+    ledger = output / 'dispatch.jsonl'
+    if resume:
+        if not ledger.is_file() or policy is not None and any(not path.is_file() for path in policy.paths):
+            raise EvalError('MISSING_DISPATCH_LEDGER')
+    else:
+        with ledger.open('x', encoding='utf-8') as stream:
+            stream.flush()
+            os.fsync(stream.fileno())
+
+
+def write_numbered_report(output, filename, report):
+    sequence = 1
+    path = output / filename
+    while path.exists():
+        sequence += 1
+        path = output / filename.replace('.report.json', f'.report-{sequence:04d}.json')
+    report['report_sequence'] = sequence
+    report['report_file'] = path.name
+    write_durable_json(path, report)
+
+
+def before_case(bridge, policy):
+    if policy is not None and hasattr(policy, 'before_case'):
+        try:
+            policy.before_case()
+        except StopEgress as error:
+            bridge.stop_reason = getattr(bridge, 'stop_reason', None) or str(error)
+            bridge.stopped.set()
+            raise
+
+
+def _ratio_difference(records, seed, repetitions=2000, variants=VARIANTS):
+    counts = [tuple(record['conditions'][variant]['metrics'][name] for variant in variants
                     for name in ('fabricated_assertion_count', 'assertion_count')) for record in records]
     def difference(sample):
         totals = [sum(item[index] for item in sample) for index in range(4)]
         return totals[2] / totals[3] - totals[0] / totals[1] if totals[1] and totals[3] else None
     observed = difference(counts)
     result = {'n': len(counts), 'mean': observed, 'ci95': None, 'bootstrap_unit': 'paired_case',
-              'definition': 'V3 sum(fabricated)/sum(assertions) minus V2 sum(fabricated)/sum(assertions)'}
+              'definition': f'{variants[1]} sum(fabricated)/sum(assertions) minus {variants[0]} sum(fabricated)/sum(assertions)'}
     if observed is None:
         return result
     rng = random.Random(seed)
@@ -245,12 +309,13 @@ def paired_report(records, seed=SEED):
 
 
 class _CheckpointJudge:
-    def __init__(self, bridge, record, condition, variant, checkpoint):
+    def __init__(self, bridge, record, condition, variant, checkpoint, label=None):
         self.bridge, self.record, self.condition = bridge, record, condition
         self.variant, self.checkpoint = variant, checkpoint
+        self.label = label or variant
 
     def judge(self, task, data, case, history, rubric):
-        self.record['stage'] = self.variant + ':' + task
+        self.record['stage'] = self.label + ':' + task
         _append_checkpoint(self.checkpoint, self.record)
         result = self.bridge.judge(task, data, case, history, rubric, variant=self.variant)
         self.condition['details'].setdefault('judge_calls', []).append({'task': task, 'result': result})
@@ -258,29 +323,44 @@ class _CheckpointJudge:
         return result
 
 
-def run_paired(cases, rows, bridge, out, seed=SEED, resume_from=None):
+@exclusive_run
+def run_paired(cases, rows, bridge, out, seed=SEED, resume_from=None, resume=False, source_revision=None):
     if seed != SEED:
         raise EvalError('PAIRED_REQUIRES_SEED_20261027')
     if len({case['case_id'] for case in cases}) != len(cases):
         raise EvalError('DUPLICATE_CASE_ID')
+    if resume and resume_from:
+        raise EvalError('RESUME_OPTIONS_CONFLICT')
     target = Path(out).absolute().resolve()
     if resume_from is not None and not Path(resume_from).is_dir():
         raise EvalError('INVALID_RESUME_DIRECTORY')
-    resume = private_directory(resume_from) if resume_from else None
-    if resume is not None and (target == resume or resume in target.parents or target in resume.parents):
+    prior_directory = private_directory(resume_from) if resume_from else None
+    if prior_directory is not None and (target == prior_directory or prior_directory in target.parents or target in prior_directory.parents):
         raise EvalError('RESUME_OUTPUT_MUST_BE_SEPARATE')
-    if target.exists() and any(target.iterdir()):
+    if target.exists() and any(path.name != LOCK_NAME for path in target.iterdir()) and not resume:
         raise EvalError('OUTPUT_EXISTS')
-    saved = _load_resume(resume, cases, seed) if resume else {}
+    resume_directory = target if resume else prior_directory
+    saved = _load_resume(resume_directory, cases, seed) if resume_directory else {}
     output = private_directory(out)
+    policy = getattr(bridge, 'dispatch_policy', None)
+    ensure_run_ledger(output, resume, policy)
     checkpoint = output / CHECKPOINT
     # Exclusive creation prevents accidental overwrite, including concurrent runs.
-    with checkpoint.open('x', encoding='utf-8'):
-        pass
+    if not resume:
+        with checkpoint.open('x', encoding='utf-8'):
+            pass
+    elif not checkpoint.is_file() or checkpoint.read_bytes() and not checkpoint.read_bytes().endswith(b'\n'):
+        raise EvalError('TORN_CHECKPOINT_REQUIRES_SEPARATE_OUTPUT')
     ordered = list(cases)
     random.Random(seed).shuffle(ordered)
+    expected = {'format': 'soul-paired-run-v1', 'seed': seed, 'variants': list(VARIANTS),
+                'source_revision': source_revision, 'case_order': [case['case_id'] for case in ordered],
+                'case_sources': {case['case_id']: case_identity(case) for case in cases},
+                'dispatch_ledger_paths': [str(path) for path in policy.paths] if policy is not None else [str(output / 'dispatch.jsonl')]}
+    config = run_configuration(output / CONFIG, expected, resume)
+    indexed = {case['case_id']: case for case in cases}
+    ordered = [indexed[identifier] for identifier in config['case_order']]
     records = [copy.deepcopy(saved.get(case['case_id'], _initial_record(case, seed))) for case in ordered]
-    policy = getattr(bridge, 'dispatch_policy', None)
     for record in records:
         if policy is not None:
             record['dispatch_ledger_paths'] = [str(path) for path in policy.paths]
@@ -291,6 +371,12 @@ def run_paired(cases, rows, bridge, out, seed=SEED, resume_from=None):
         if bridge.stopped.is_set() or getattr(bridge, 'fatal_code', None):
             break
         attempts_before = policy.snapshot()['attempts'] if policy is not None else None
+        try:
+            before_case(bridge, policy)
+        except StopEgress as error:
+            record['reason'] = str(error)
+            _append_checkpoint(checkpoint, record)
+            break
         record['status'] = 'interrupted_unknown'
         record['reason'] = 'IN_FLIGHT_OUTCOME_UNKNOWN'
         try:
@@ -334,6 +420,8 @@ def run_paired(cases, rows, bridge, out, seed=SEED, resume_from=None):
                 record['status'] = 'not_dispatched'
         except EvalError as error:
             record['reason'] = str(error)
+            if policy is not None and policy.snapshot()['attempts'] == attempts_before:
+                record['status'] = 'not_dispatched'
         except Exception:
             record['reason'] = 'EVALUATION_ERROR'
         _append_checkpoint(checkpoint, record)
@@ -342,8 +430,10 @@ def run_paired(cases, rows, bridge, out, seed=SEED, resume_from=None):
     report['stop_reason'] = getattr(bridge, 'stop_reason', None)
     report['stopped'] = bridge.stopped.is_set()
     report['stopped_after_refusal'] = report['stop_reason'] in ('HTTP_401', 'HTTP_403', 'APPROVAL_DENIED')
+    report['source_revision'] = config['source_revision']
+    report['execution_source_revision'] = source_revision
     if policy is not None:
         report['dispatch'] = policy.snapshot()
         report['dispatch_ledger_paths'] = [str(path) for path in policy.paths]
-    write_json(output / REPORT, report)
+    write_numbered_report(output, REPORT, report)
     return report

@@ -19,6 +19,7 @@ from pathlib import Path
 import random
 import re
 import statistics
+import subprocess
 import sys
 import time
 
@@ -298,6 +299,38 @@ def run_cases(cases, rows, bridge, track, variant, seed, concurrency):
     return sorted(output, key=lambda row: row['case_id'])
 
 
+def _run_structured(args, out, cases, rows, identifiers):
+    from run_lock import RunLock, validate_output_aliases
+    validate_output_aliases(out, {'cache_dir': args.c12_cache, 'resume_from': args.resume_from})
+    with RunLock(out):
+        if args.context_eval:
+            policy = DispatchPolicy([out / 'dispatch.jsonl'], token_limit=3000000, cooldown_seconds=30)
+        else:
+            from paired_reply import resume_ledger_paths
+            paths = resume_ledger_paths(out if args.resume else args.resume_from)
+            policy = DispatchPolicy(paths if args.resume else [*paths, out / 'dispatch.jsonl'],
+                                    token_limit=4500000, cooldown_seconds=30)
+        bridge = Bridge(json.loads(args.bridge_command), args.key_env, args.approved_egress, identifiers=identifiers,
+                        audit_path=out / 'dispatch.jsonl', dispatch_policy=policy)
+        revision = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=Path(__file__).resolve().parents[2],
+                                  capture_output=True, text=True, encoding='utf-8', check=False)
+        if revision.returncode:
+            raise EvalError('SOURCE_GIT_REVISION_UNAVAILABLE')
+        source_revision = revision.stdout.strip()
+        if args.context_eval:
+            from context_eval import run_context_eval
+            report = run_context_eval(cases, rows, bridge, out, args.c12_cache, args.seed,
+                resume=args.resume, max_completed=args.max_completed, source_revision=source_revision)
+            successful = report['triple_n'] >= args.max_completed or report['triple_n'] == len(cases) - report['inherited_interrupted_unknown']
+        else:
+            from paired_reply import run_paired
+            report = run_paired(cases, rows, bridge, out, args.seed, args.resume_from,
+                                resume=args.resume, source_revision=source_revision)
+            successful = report['paired_n'] == len(cases)
+        print(json.dumps({key: value for key, value in report.items() if key != 'cases_detail'}, ensure_ascii=True))
+        return 2 if bridge.stopped.is_set() else 0 if successful and cases else 1
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--track', choices=('reply', 'chat', 'agent'), required=True)
@@ -307,6 +340,10 @@ def main(argv=None):
     parser.add_argument('--variants', nargs='+', choices=('V2', 'V2+voice', 'V3', 'V3+voice'))
     parser.add_argument('--concurrency', type=int)
     parser.add_argument('--paired-reply', action='store_true', help='serial V2 then V3 generation and paired-only scoring')
+    parser.add_argument('--context-eval', action='store_true', help='EXP-008 V3 C12/C40/C12+R complete-triple comparison')
+    parser.add_argument('--c12-cache', help='read-only C12 cache directory prepared from completed EXP-007 V3 results')
+    parser.add_argument('--max-completed', type=int, default=40, help='context comparison stops after this many complete triples, at most 40')
+    parser.add_argument('--resume', action='store_true', help='explicitly append to the same structured run directory')
     parser.add_argument('--resume-from', help='read-only old P2 or paired output directory; requires a separate new --out')
     parser.add_argument('--seed', type=int, default=20261027)
     parser.add_argument('--limit', type=int)
@@ -316,14 +353,22 @@ def main(argv=None):
     parser.add_argument('--identifiers-json', help='local registered-name/account dictionary; body stays outside report')
     args = parser.parse_args(argv)
     try:
-        args.concurrency = args.concurrency if args.concurrency is not None else 1 if args.paired_reply else 4
-        args.variants = args.variants if args.variants is not None else ['V2', 'V3'] if args.paired_reply else ['V2']
+        structured = args.paired_reply or args.context_eval
+        args.concurrency = args.concurrency if args.concurrency is not None else 1 if structured else 4
+        args.variants = args.variants if args.variants is not None else ['V2', 'V3'] if args.paired_reply else ['V3'] if args.context_eval else ['V2']
         if not 1 <= args.concurrency <= 8 or args.limit is not None and args.limit < 0:
             raise EvalError('INVALID_CONCURRENCY_OR_LIMIT')
-        if args.resume_from and not args.paired_reply:
+        if args.resume_from and (not args.paired_reply or args.resume):
             raise EvalError('RESUME_REQUIRES_PAIRED_REPLY')
+        if args.resume and not structured or args.c12_cache and not args.context_eval:
+            raise EvalError('INVALID_RESUME_OR_CACHE_OPTIONS')
+        if args.paired_reply and args.context_eval:
+            raise EvalError('CONFLICTING_EVALUATION_MODES')
         if args.paired_reply and (args.track != 'reply' or args.variants != ['V2', 'V3'] or args.concurrency > 2 or args.seed != 20261027):
             raise EvalError('INVALID_PAIRED_REPLY_OPTIONS')
+        if args.context_eval and (args.track != 'reply' or args.variants != ['V3'] or args.concurrency > 2 or args.seed != 20261027 or
+                not args.c12_cache or not 1 <= args.max_completed <= 40):
+            raise EvalError('INVALID_CONTEXT_EVAL_OPTIONS')
         out = private_directory(args.out)
         for variant in args.variants:
             if any((out / f'{args.track}-{variant}.{suffix}').exists() for suffix in ('private.jsonl', 'report.json')):
@@ -339,17 +384,10 @@ def main(argv=None):
         if mapping != source_map(rows):
             raise EvalError('HISTORY_SOURCE_MAP_MISMATCH')
         identifiers = json.loads(Path(args.identifiers_json).read_text(encoding='utf-8-sig')) if args.identifiers_json else None
-        policy = None
-        if args.paired_reply:
-            from paired_reply import resume_ledger_paths
-            policy = DispatchPolicy([*resume_ledger_paths(args.resume_from), out / 'dispatch.jsonl'], token_limit=4500000)
+        if structured:
+            return _run_structured(args, out, cases, rows, identifiers)
         bridge = Bridge(json.loads(args.bridge_command), args.key_env, args.approved_egress, identifiers=identifiers,
-                        audit_path=out / 'dispatch.jsonl', dispatch_policy=policy)
-        if args.paired_reply:
-            from paired_reply import run_paired
-            report = run_paired(cases, rows, bridge, out, args.seed, args.resume_from)
-            print(json.dumps({key: value for key, value in report.items() if key != 'cases_detail'}, ensure_ascii=True))
-            return 2 if bridge.stopped.is_set() else 0 if report['paired_n'] == len(cases) and cases else 1
+                        audit_path=out / 'dispatch.jsonl')
         reports = []
         missing = False
         for variant in args.variants:

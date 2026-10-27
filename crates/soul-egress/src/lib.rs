@@ -86,11 +86,29 @@ impl EgressError {
         let Self::Transport(message) = self else {
             return "other";
         };
-        match message.rsplit_once(' ').map(|(_, suffix)| suffix) {
-            Some("out") if message.ends_with(" timed out") => "timeout",
-            Some("connect") if message.ends_with(" could not connect") => "connect",
-            Some("reset") if message.ends_with(" connection reset") => "reset",
-            _ => "other",
+        let description = message
+            .split_once("; phase=")
+            .map_or(message.as_str(), |(text, _)| text);
+        if description.ends_with(" timed out") {
+            "timeout"
+        } else if description.ends_with(" could not connect") {
+            "connect"
+        } else if description.ends_with(" connection reset") {
+            "reset"
+        } else {
+            "other"
+        }
+    }
+
+    /// Typed connection evidence or the known response-body reader; no timing inference.
+    pub fn transport_phase(&self) -> &'static str {
+        let Self::Transport(message) = self else {
+            return "unknown";
+        };
+        match message.rsplit_once("; phase=").map(|(_, phase)| phase) {
+            Some("connect") => "connect",
+            Some("response") => "response",
+            _ => "unknown",
         }
     }
 
@@ -250,12 +268,12 @@ fn classify(error: reqwest::Error, permitted: &Origin) -> EgressError {
             permitted: permitted.to_string(),
         };
     }
-    EgressError::Transport(redact_error(&error, permitted))
+    EgressError::Transport(redact_error(&error, permitted, false))
 }
 
 fn classify_io(error: std::io::Error, permitted: &Origin) -> EgressError {
     if let Some(kind) = io_transport_type(&error) {
-        return EgressError::Transport(transport_description(permitted, kind));
+        return EgressError::Transport(transport_description(permitted, kind, "response"));
     }
     // reqwest's blocking Read can wrap its typed error in an Other io::Error.
     // get_ref retains that wrapper even when source() skips directly past it.
@@ -263,9 +281,9 @@ fn classify_io(error: std::io::Error, permitted: &Origin) -> EgressError {
         .get_ref()
         .and_then(|inner| inner.downcast_ref::<reqwest::Error>())
     {
-        return EgressError::Transport(redact_error(inner, permitted));
+        return EgressError::Transport(redact_error(inner, permitted, true));
     }
-    EgressError::Transport(transport_description(permitted, "other"))
+    EgressError::Transport(transport_description(permitted, "other", "response"))
 }
 
 fn io_transport_type(error: &std::io::Error) -> Option<&'static str> {
@@ -293,9 +311,21 @@ fn chain_contains_cross_origin(error: &reqwest::Error) -> bool {
 /// A hostile endpoint controls the error message it produces, and error
 /// strings end up in logs. Only the permitted origin and the error's own
 /// classification survive.
-fn redact_error(error: &reqwest::Error, permitted: &Origin) -> String {
+fn redact_error(error: &reqwest::Error, permitted: &Origin, response_known: bool) -> String {
+    let phase = if error.is_connect() {
+        "connect"
+    } else if response_known || error.is_body() || error.is_decode() {
+        "response"
+    } else {
+        "unknown"
+    };
     if error.is_timeout() {
-        return transport_description(permitted, "timeout");
+        let kind = if error.is_connect() {
+            "connect"
+        } else {
+            "timeout"
+        };
+        return transport_description(permitted, kind, phase);
     }
     let mut source = std::error::Error::source(error);
     while let Some(current) = source {
@@ -303,23 +333,23 @@ fn redact_error(error: &reqwest::Error, permitted: &Origin) -> String {
             .downcast_ref::<std::io::Error>()
             .and_then(io_transport_type)
         {
-            return transport_description(permitted, kind);
+            return transport_description(permitted, kind, phase);
         }
         source = current.source();
     }
     // is_connect() also covers TLS handshake failures. Without a recognised
     // typed source, retain "other" rather than inventing a narrower cause.
-    transport_description(permitted, "other")
+    transport_description(permitted, "other", phase)
 }
 
-fn transport_description(permitted: &Origin, kind: &str) -> String {
+fn transport_description(permitted: &Origin, kind: &str, phase: &str) -> String {
     let description = match kind {
         "timeout" => "timed out",
         "connect" => "could not connect",
         "reset" => "connection reset",
         _ => "failed",
     };
-    format!("request to {permitted} {description}")
+    format!("request to {permitted} {description}; phase={phase}")
 }
 
 #[cfg(test)]
@@ -427,7 +457,10 @@ mod typed_transport_tests {
                 );
             }
         }
-        assert_eq!(message, &format!("request to {origin} {kind}"));
+        assert_eq!(
+            message.split_once("; phase=").unwrap().0,
+            format!("request to {origin} {kind}")
+        );
     }
 
     fn assert_display_has_no_transport_category(display: &str) {
@@ -445,11 +478,9 @@ mod typed_transport_tests {
             .expect_err("headers must miss the deadline");
         assert!(error.is_timeout(), "fixture must produce a typed timeout");
         assert_display_has_no_transport_category(&error.to_string());
-        assert_private_transport(
-            classify(error, &endpoint.origin),
-            &endpoint.origin,
-            "timed out",
-        );
+        let error = classify(error, &endpoint.origin);
+        assert_eq!(error.transport_phase(), "unknown");
+        assert_private_transport(error, &endpoint.origin, "timed out");
     }
 
     #[test]
@@ -499,6 +530,7 @@ mod typed_transport_tests {
             .request()
             .expect("receive headers before the deadline");
         let error = read_capped(response, &endpoint.origin).expect_err("body must stall");
+        assert_eq!(error.transport_phase(), "response");
         assert_private_transport(error, &endpoint.origin, "timed out");
     }
 
@@ -528,5 +560,45 @@ mod typed_transport_tests {
             assert_eq!(error.transport_type(), expected);
             assert!(!error.to_string().contains(PRIVATE_BODY));
         }
+    }
+
+    #[test]
+    fn tls_connector_timeout_is_connect_phase_not_response_timeout() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("https://{}", listener.local_addr().unwrap());
+        let origin = Origin::parse(&base).unwrap();
+        let (release, receiver) = mpsc::channel();
+        let worker = thread::spawn(move || {
+            let (mut socket, _) = listener.accept().unwrap();
+            socket
+                .set_read_timeout(Some(Duration::from_secs(3)))
+                .unwrap();
+            let mut handshake = [0u8; 1];
+            assert!(socket.read(&mut handshake).unwrap() > 0);
+            let _ = receiver.recv_timeout(Duration::from_secs(3));
+        });
+        let raw = reqwest::blocking::Client::builder()
+            .no_proxy()
+            .connect_timeout(TEST_TIMEOUT)
+            .timeout(Duration::from_secs(2))
+            .build()
+            .unwrap()
+            .get(format!("{base}/{PRIVATE_PATH}?q={PRIVATE_QUERY}"))
+            .send()
+            .expect_err("synthetic TLS peer never completes its handshake");
+        let _ = release.send(());
+        worker.join().unwrap();
+        assert!(
+            raw.is_connect(),
+            "fixture must retain connector phase evidence"
+        );
+        assert!(
+            raw.is_timeout(),
+            "fixture must retain typed timeout evidence"
+        );
+        let error = classify(raw, &origin);
+        assert_eq!(error.transport_type(), "connect");
+        assert_eq!(error.transport_phase(), "connect");
+        assert!(!error.to_string().contains(PRIVATE_PATH));
     }
 }

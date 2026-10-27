@@ -149,6 +149,42 @@ print(json.dumps({'id':r['id'],'ok':True,'text':'synthetic','usage':{'total_toke
                             bridge.call('draft', {'case_id':'synthetic'}, [])
                 self.assertEqual(counter.read_text(encoding='utf-8'), 'x')
 
+    def test_transport_cooldown_waits_remaining_time_before_next_case(self):
+        class Clock:
+            now = 100.0
+            waits = []
+            def sleep(self, seconds):
+                self.waits.append(seconds)
+                self.now += seconds
+        clock = Clock()
+        self.assertTrue(hasattr(self.common.DispatchPolicy, 'before_case'), 'case cooldown missing')
+        self.append('transport_failed', None, None, 'connect')
+        lines=[json.loads(line) for line in self.path.read_text(encoding='utf-8').splitlines()]
+        lines[-1]['timestamp_ms']=95000
+        self.path.write_text(''.join(json.dumps(row)+'\n' for row in lines), encoding='utf-8')
+        policy=self.common.DispatchPolicy([self.path],cooldown_seconds=30,clock=lambda:clock.now,sleep=clock.sleep)
+        policy.before_case()
+        self.assertEqual(clock.waits, [25.0])
+        policy.before_dispatch()
+        self.assertEqual(clock.waits, [25.0])
+
+    def test_resume_cooldown_uses_ledger_but_auth_or_three_failures_stop_without_sleep(self):
+        self.assertTrue(hasattr(self.common.DispatchPolicy, 'before_case'), 'case cooldown missing')
+        for _ in range(3):self.append('transport_failed',None,None,'reset')
+        waits=[]
+        policy=self.common.DispatchPolicy([self.path],cooldown_seconds=30,clock=lambda:100,sleep=waits.append)
+        with self.assertRaisesRegex(self.common.StopEgress,'CONSECUTIVE_TRANSPORT_FAILURES'):
+            policy.before_case()
+        self.assertEqual(waits,[])
+
+    def test_cooldown_rechecks_auth_after_wait_before_admitting(self):
+        self.assertTrue(hasattr(self.common.DispatchPolicy, 'before_case'), 'case cooldown missing')
+        self.append('transport_failed',None,None,'reset')
+        def wait(_):self.append('http_status',403,None)
+        policy=self.common.DispatchPolicy([self.path],cooldown_seconds=30,clock=lambda:100,sleep=wait)
+        with self.assertRaisesRegex(self.common.StopEgress,'HTTP_403'):
+            policy.before_case()
+
 
 if __name__ == '__main__':
     unittest.main()

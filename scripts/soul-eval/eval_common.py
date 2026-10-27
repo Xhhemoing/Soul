@@ -205,24 +205,41 @@ class Bridge:
             request['payload'] = payload
         # Serialize process creation with latching. Already in-flight requests may
         # finish after 401; no further subprocess/request is started afterwards.
-        with self._start_lock:
-            if self.stopped.is_set():
-                raise StopEgress('EGRESS_STOPPED')
-            if self.fatal_code:
-                raise EvalError(self.fatal_code)
+        while True:
+            with self._start_lock:
+                if self.stopped.is_set():
+                    raise StopEgress('EGRESS_STOPPED')
+                if self.fatal_code:
+                    raise EvalError(self.fatal_code)
             if self.dispatch_policy:
                 try:
                     self.dispatch_policy.before_dispatch()
                 except StopEgress as error:
-                    self.stop_reason = str(error)
-                    self.stopped.set()
+                    with self._start_lock:
+                        self.stop_reason = str(error)
+                        self.stopped.set()
                     raise
-            try:
-                process = subprocess.Popen(self.command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                           stderr=subprocess.PIPE, text=True, encoding='utf-8')
-            except OSError:
-                self.fatal_code = 'BRIDGE_START_FAILED'
-                raise EvalError(self.fatal_code) from None
+            with self._start_lock:
+                if self.stopped.is_set():
+                    raise StopEgress('EGRESS_STOPPED')
+                if self.fatal_code:
+                    raise EvalError(self.fatal_code)
+                if self.dispatch_policy:
+                    try:
+                        stats = self.dispatch_policy.before_dispatch(wait=False)
+                    except StopEgress as error:
+                        self.stop_reason = str(error)
+                        self.stopped.set()
+                        raise
+                    if stats['cooldown_remaining_seconds']:
+                        continue
+                try:
+                    process = subprocess.Popen(self.command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                               stderr=subprocess.PIPE, text=True, encoding='utf-8')
+                except OSError:
+                    self.fatal_code = 'BRIDGE_START_FAILED'
+                    raise EvalError(self.fatal_code) from None
+                break
         try:
             stdout, _ = process.communicate(json.dumps(request, ensure_ascii=False) + '\n', timeout=self.timeout)
         except subprocess.TimeoutExpired:
@@ -268,3 +285,12 @@ class Bridge:
     def judge(self, task, data, case, history, rubric, variant='V2'):
         response = self.call('judge', case, history, variant=variant, payload={'task': task, 'data': data, 'rubric': rubric}, model=JUDGE)
         return parse_json_text(response.get('text', ''))
+
+    def select_context(self, case, history, condition='C12+R'):
+        if condition != 'C12+R':
+            raise EvalError('INVALID_CONTEXT_CONDITION')
+        response = self.call('context_select', case, history, variant='V3', payload={'condition': condition})
+        result = response.get('result')
+        if not isinstance(result, dict) or not isinstance(result.get('context'), list) or not isinstance(result.get('retrieved_ids'), list):
+            self._fail_closed('BRIDGE_INVALID_CONTEXT_SELECTION')
+        return result

@@ -14,6 +14,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::{self, BufRead, Write};
 #[path = "soul_eval_bridge/audit.rs"]
 mod audit;
+#[path = "soul_eval_bridge/context_selection.rs"]
+mod context_selection;
 
 #[derive(Deserialize, Default)]
 struct Approval {
@@ -155,6 +157,7 @@ fn error(id: &Value, code: &str, status: Option<u16>) -> Value {
 fn transport_error(id: &Value, failure: &soul_egress::EgressError) -> Value {
     let mut response = error(id, "transport_failed", None);
     response["error"]["transport_type"] = json!(failure.transport_type());
+    response["error"]["transport_phase"] = json!(failure.transport_phase());
     response
 }
 fn citations(
@@ -180,6 +183,9 @@ fn citations(
 }
 
 fn process(request: Request) -> Value {
+    if request.operation == "context_select" {
+        return context_selection::select(&request);
+    }
     if request.operation == "tool" && request.tool != "draft_reply" {
         return process_inner(request, None);
     }
