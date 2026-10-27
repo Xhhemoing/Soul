@@ -434,3 +434,7 @@
 - 分线保存与 5.1 修复（2026-10-26）：P1 `697a85e`、probe `4e4d407`、预览 `87611cc`、EXP-005 `4afac8b`，文档另提交，均不 push。原 powershell.exe 自测因 UTF-8 无 BOM 解析失败 exit 1；改为 BOM、Framework 可用数值/路径检查、原生参数转义/精简环境、单次本机 HTTP 诊断与自有进程树清理，独立复核关闭 taskkill 非零被父进程退出掩盖的反例。
 - 提交前仅重跑 §19 已有定向检查：端点配置 10+2、runtime 11、probe/replay 16+4、EXP-005 scorer 7、HTTP lab 53、Draft 16 全通过，soulcore all-targets 严格 Clippy 和前端 typecheck/lint 均 exit 0；EXP-005 未重跑正式比较。首次暂存检查发现合成 README 末尾多空行，删除后原检查 exit 0。
 - 提交前 powershell.exe 两条自测 exit 0：A `E:/SoulSyntheticLab/author-runs/20261026-210006-a0fe1b3fc7134545aab199af430c1cff`，B `E:/SoulSyntheticLab/author-runs/20261026-210059-705afc8d680a4dabbc7a7d2670512100`。仅验证合成入口；真实端点、真实库、作者评分均未运行。提交后二进制新鲜度及最终自测退出码在本次会话交付。
+
+- A 真实运行（2026-10-26，作者会话授权）：试跑 1/1、主跑 19/20 来自真实端点，1 条 `s1-case-17` 为 `reply_clinical` 模板回退，未补跑；此前一次尝试返回 401。
+- 试跑目录 `E:/SoulSyntheticLab/author-runs/20261026-220752-9f3b96c214f140df8b73e40c099a5df7`，主跑目录 `E:/SoulSyntheticLab/author-runs/20261026-220948-96e96f81f6f24b18b5adc5cc3a63a389`；total tokens 已知覆盖 1/1、20/20，缓存 token 与实际费用未知，美元预算仅作声明。
+- 上文“真实生成为 0、仅 fake、不执行真实端点”描述此前工程阶段；本次 A 为作者会话授权例外，B 组本机页面已开启，由作者逐条预览、批准和评分；作者评分结果尚未收集。
