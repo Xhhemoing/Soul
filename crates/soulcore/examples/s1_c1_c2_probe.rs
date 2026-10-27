@@ -1,12 +1,15 @@
 //! Opt-in fixed synthetic C1/C2 observation through the production Session.
 //! C2 changes both context and preset intent; this is not a context ablation.
 #[path = "s1_replay/cases.rs"]
+#[cfg(test)]
 mod cases;
+#[path = "s1_replay/inputs.rs"]
+mod inputs;
 #[path = "s1_c1_c2_probe/tests.rs"]
 #[cfg(test)]
 mod tests;
 
-use cases::GenerationInput;
+use inputs::GenerationInput;
 use serde::Serialize;
 use serde_json::{json, Value};
 use soul_draft::draft::Draft;
@@ -72,12 +75,11 @@ struct Attempt {
     scratch_removed: bool,
 }
 fn manifest(model: &str, endpoint_origin: &str) -> Value {
-    let slots: Vec<_> = cases::fixed_cases()
+    let slots: Vec<_> = inputs::fixed_inputs()
         .iter()
-        .flat_map(|case| {
-            CONDITIONS.map(
-                |condition| json!({"case_id":case.input.id,"condition":condition,"model":model}),
-            )
+        .flat_map(|input| {
+            CONDITIONS
+                .map(|condition| json!({"case_id":input.id,"condition":condition,"model":model}))
         })
         .collect();
     json!({"type":"manifest","format_version":1,"synthetic_only":true,
@@ -175,7 +177,7 @@ fn generate(
     }
     let work = session
         .begin_import_prepare(
-            cases::import_prefix(input),
+            inputs::import_prefix(input),
             ImportSourceKind::SoulImportV1,
             None,
             LegacyImportChoice::Reject,
@@ -347,7 +349,7 @@ fn run_batch_using(
     let mut stop = None;
     let mut started = 0;
     let mut outcomes = [0usize; 4]; // generated, not_generated, unknown, not_started
-    for case in cases::fixed_cases() {
+    for input in inputs::fixed_inputs() {
         for condition in CONDITIONS {
             if stop.is_none() && start.elapsed() >= budget {
                 stop = Some("START_BUDGET_EXHAUSTED");
@@ -358,7 +360,7 @@ fn run_batch_using(
                     output,
                     annotate(
                         json!({"type":"result","outcome":"not_started","actual_source":"none","reason_code":reason}),
-                        case.input.id,
+                        input.id,
                         condition,
                         model,
                         &run_id,
@@ -372,7 +374,7 @@ fn run_batch_using(
                 output,
                 annotate(
                     json!({"type":"started","outcome":"started"}),
-                    case.input.id,
+                    input.id,
                     condition,
                     model,
                     &run_id,
@@ -382,12 +384,12 @@ fn run_batch_using(
             started += 1;
             let began = Instant::now();
             let mut preview_suppressed = false;
-            let attempt = invoke(&case.input, condition, &mut |plan, _selected| {
+            let attempt = invoke(&input, condition, &mut |plan, _selected| {
                 let safe = safe_emit(
                     output,
                     annotate(
-                        json!({"type":"prepared","body_preview":plan.body_preview,"intent":if condition == Condition::C1 {"answer_only"} else {intent_name(case.input.kind)}}),
-                        case.input.id,
+                        json!({"type":"prepared","body_preview":plan.body_preview,"intent":if condition == Condition::C1 {"answer_only"} else {intent_name(input.kind)}}),
+                        input.id,
                         condition,
                         model,
                         &run_id,
@@ -414,7 +416,7 @@ fn run_batch_using(
             event["elapsed_ms"] = json!(began.elapsed().as_millis());
             let safe = safe_emit(
                 output,
-                annotate(event, case.input.id, condition, model, &run_id),
+                annotate(event, input.id, condition, model, &run_id),
                 credential,
             )?;
             if !safe || preview_suppressed {
@@ -424,7 +426,7 @@ fn run_batch_using(
                 output,
                 annotate(
                     json!({"type":"cleanup","endpoint_cleared":attempt.endpoint_cleared,"scratch_removed":attempt.scratch_removed}),
-                    case.input.id,
+                    input.id,
                     condition,
                     model,
                     &run_id,

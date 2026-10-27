@@ -3,10 +3,13 @@
 
 #[path = "s1_replay/cases.rs"]
 mod cases;
+#[path = "s1_replay/inputs.rs"]
+mod inputs;
 #[path = "s1_replay/metrics.rs"]
 mod metrics;
 
-use cases::{Case, GenerationInput};
+use cases::Case;
+use inputs::GenerationInput;
 use serde::Serialize;
 use serde_json::{json, Value};
 use soul_draft::draft::{Degradation, Draft};
@@ -84,7 +87,7 @@ fn generate(
     }
     let work = session
         .begin_import_prepare(
-            cases::import_prefix(input),
+            inputs::import_prefix(input),
             ImportSourceKind::SoulImportV1,
             None,
             LegacyImportChoice::Reject,
