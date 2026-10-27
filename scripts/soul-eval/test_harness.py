@@ -187,5 +187,39 @@ class AgentTraceTests(unittest.TestCase):
         conditions = {'source_ids': ['m_a'], 'required_quotes': ['原文'], 'propose_only': True}
         self.assertEqual(run.check_agent({'text': '原文', 'citations': ['m_a'], 'actions': []}, conditions)['task_success'], 0)
 
+
+class BridgeFailureCodeTests(unittest.TestCase):
+    def test_transport_failure_keeps_its_reason_without_claiming_approval_refusal(self):
+        import os
+        from unittest.mock import patch
+        common = module('eval_common')
+        with tempfile.TemporaryDirectory() as temporary:
+            script = Path(temporary) / 'bridge.py'
+            script.write_text("import json,sys\nr=json.loads(sys.stdin.readline())\nprint(json.dumps({'id':r['id'],'ok':False,'error':{'code':'transport_failed'}}))\n", encoding='utf-8')
+            with patch.dict(os.environ, {'SYNTHETIC_EVAL_KEY': 'synthetic-only'}):
+                bridge = common.Bridge([sys.executable, '-B', str(script)], 'SYNTHETIC_EVAL_KEY', True)
+                with self.assertRaises(common.EvalError) as caught:
+                    bridge.call('judge', {'case_id': 'transport-case'}, [])
+                self.assertEqual(str(caught.exception), 'BRIDGE_TRANSPORT_FAILED')
+                self.assertFalse(bridge.stopped.is_set())
+                self.assertEqual(bridge.fatal_code, 'BRIDGE_TRANSPORT_FAILED')
+
+    def test_invalid_request_code_is_preserved_and_second_request_not_launched(self):
+        import os
+        from unittest.mock import patch
+        common = module('eval_common')
+        with tempfile.TemporaryDirectory() as temporary:
+            script = Path(temporary) / 'bridge.py'
+            count = Path(temporary) / 'count'
+            script.write_text("import json,sys\nfrom pathlib import Path\np=Path(sys.argv[1]);p.write_text(p.read_text()+'x' if p.exists() else 'x')\njson.loads(sys.stdin.readline())\nprint(json.dumps({'id':None,'ok':False,'error':{'code':'invalid_request'}}))\n", encoding='utf-8')
+            with patch.dict(os.environ, {'SYNTHETIC_EVAL_KEY': 'synthetic-only'}):
+                bridge = common.Bridge([sys.executable, '-B', str(script), str(count)], 'SYNTHETIC_EVAL_KEY', True)
+                case = {'case_id': 'synthetic-1', 'contact_id': 'c_a', 'as_of': 20, 'context': []}
+                for _ in range(2):
+                    with self.assertRaises(common.EvalError) as caught:
+                        bridge.call('judge', case, [])
+                    self.assertEqual(str(caught.exception), 'BRIDGE_INVALID_REQUEST')
+                self.assertEqual(count.read_text(), 'x')
+
 if __name__ == '__main__':
     unittest.main()

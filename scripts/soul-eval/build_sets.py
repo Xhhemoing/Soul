@@ -16,7 +16,7 @@ import re
 import sys
 
 sys.dont_write_bytecode = True
-from eval_common import (Bridge, EvalError, StopEgress, bridge_message, message_timestamp, normalize_messages,
+from eval_common import (Bridge, EvalError, StopEgress, FATAL_BRIDGE_ERRORS, bridge_message, message_timestamp, normalize_messages, project_case,
                          private_directory, read_export, safe_history, source_id, source_map, write_json, write_jsonl)
 
 SEED = 20261027
@@ -179,19 +179,20 @@ def make_qa(seeds, rows, bridge, concurrency=4):
     def one(seed):
         try:
             if bridge.stopped.is_set():
-                return None, 'egress_stopped'
+                return None, 'not_run_after_refusal'
             # Original account/sender/conversation IDs never enter judge data.
             sources = [bridge_message(row) | {'source_id': row['source_id'], 'speaker_id': row.get('_speaker_id', '')}
                        for row in seed['sources']]
             history = safe_history(rows, seed)
-            item = bridge.judge('build_selfqa', {'sources': sources, 'as_of': seed['as_of']}, seed, history,
+            judge_case = project_case(seed, history)
+            item = bridge.judge('build_selfqa', {'sources': sources, 'as_of': seed['as_of']}, judge_case, history,
                 '从sources生成一道本人会问的问题。仅使用已给消息，不推断未知的偏好/承诺或未回复状态。'
                 '返回JSON {question,answer,category:who_said|progress|preference|unreplied,'
                 'evidence:[{source_id,quote}]}。答案每个事实必须有出处，quote为不含姓名账号占位符的精确原文片段。')
             valid = validate_qa(item, seed)
             if valid is None:
                 return None, qa_rejection_reason(item, seed)
-            verification = bridge.judge('verify_qa_answer', {'item': valid, 'sources': sources}, seed, history,
+            verification = bridge.judge('verify_qa_answer', {'item': valid, 'sources': sources}, judge_case, history,
                 '核对答案所有事实及问题前提是否由所引消息支持。返回JSON {supported:boolean}。不把合理猜测当证据。')
             if not isinstance(verification, dict) or type(verification.get('supported')) is not bool:
                 return None, 'invalid_verification_output'
@@ -200,10 +201,12 @@ def make_qa(seeds, rows, bridge, concurrency=4):
             case = {key: value for key, value in seed.items() if key != 'sources'} | valid | {
                 'source_ids': sorted({entry['source_id'] for entry in valid['evidence']})}
             return case, 'accepted'
-        except StopEgress:
-            return None, 'egress_stopped'
-        except EvalError:
-            return None, 'bridge_or_judge_failed'
+        except StopEgress as error:
+            reason = str(error)
+            return None, reason if reason in ('HTTP_401', 'APPROVAL_DENIED') else 'not_run_after_refusal'
+        except EvalError as error:
+            code = str(error)
+            return None, code if code in FATAL_BRIDGE_ERRORS or code.startswith('BRIDGE_HTTP_') or code in ('INVALID_MODEL_JSON', 'BRIDGE_PROTOCOL_ERROR', 'BRIDGE_TIMEOUT', 'BRIDGE_EXIT_FAILED') else 'bridge_or_judge_failed'
         except Exception:
             return None, 'invalid_judge_output'
 
@@ -212,17 +215,17 @@ def make_qa(seeds, rows, bridge, concurrency=4):
         futures = {pool.submit(one, seed): seed for seed in seeds}
         for future in as_completed(futures):
             seed = futures[future]
-            case, status = (None, 'egress_stopped') if future.cancelled() else future.result()
+            case, status = (None, 'not_run_after_bridge_failure' if getattr(bridge, 'fatal_code', None) else 'not_run_after_refusal') if future.cancelled() else future.result()
             counts[status] += 1
             records.append({'case_id': seed['case_id'], 'status': status})
             if case is not None:
                 output.append(case)
-            if bridge.stopped.is_set():
+            if bridge.stopped.is_set() or getattr(bridge, 'fatal_code', None):
                 for pending in futures:
                     pending.cancel()
     output.sort(key=lambda case: case['case_id'])
     records.sort(key=lambda case: case['case_id'])
-    status = 'stopped_after_refusal' if bridge.stopped.is_set() else 'generated_and_citation_checked'
+    status = 'stopped_after_refusal' if bridge.stopped.is_set() else 'stopped_after_bridge_failure' if getattr(bridge, 'fatal_code', None) else 'generated_and_citation_checked'
     return output, dict(counts), records, status
 
 def main(argv=None):
@@ -252,6 +255,7 @@ def main(argv=None):
         sets = build_local_sets(rows, args.seed, args.replay_limit, args.qa_limit, args.task_limit)
         qa, rejected, status = [], 0, 'not_run_local_only'
         rejection_counts, progress = {}, []
+        fatal_code, stop_reason = None, None
         # Preserve usable local sets before a possible auth failure; empty QA is
         # explicitly described as missing and cannot produce a passing metric.
         write_jsonl(out / 'source-map.jsonl', source_map(rows))
@@ -263,16 +267,18 @@ def main(argv=None):
             bridge = Bridge(command, args.key_env, args.approved_egress, identifiers=identifiers)
             qa, rejection_counts, progress, status = make_qa(sets['qa_seeds'], rows, bridge, args.concurrency)
             rejected = sum(value for key, value in rejection_counts.items() if key != 'accepted')
+            fatal_code = bridge.fatal_code
+            stop_reason = bridge.stop_reason
         write_jsonl(out / 'selfqa.jsonl', qa)
         write_jsonl(out / 'qa-progress.jsonl', progress)
         summary = {'seed': args.seed, 'split_time': sets['split_time'], 'messages': len(rows),
                    'replay': len(sets['replay']), 'selfqa': len(qa), 'tasks': len(sets['tasks']),
-                   'qa_status': status, 'qa_rejected': rejected, 'qa_rejection_counts': rejection_counts, 'qa_available_seeds': len(sets['qa_seeds']),
+                   'qa_status': status, 'bridge_fatal_code': fatal_code, 'stop_reason': stop_reason, 'qa_rejected': rejected, 'qa_rejection_counts': rejection_counts, 'qa_available_seeds': len(sets['qa_seeds']),
                    'natural_language_name_redaction': 'registered_dictionary' if args.identifiers_json else 'no_name_dictionary',
                    'task_types': {kind: sum(case['kind'] == kind for case in sets['tasks']) for kind in ('find_last_request', 'todo_list', 'summarize_decisions', 'unreplied_drafts')}}
         write_json(out / 'sets-summary.json', summary)
         print(json.dumps(summary))
-        return 2 if status == 'stopped_after_refusal' else 1 if rejection_counts.get('bridge_or_judge_failed') or not args.local_only and not qa else 0
+        return 2 if status == 'stopped_after_refusal' else 1 if status == 'stopped_after_bridge_failure' or any(key.startswith('BRIDGE_') or key in ('bridge_or_judge_failed', 'INVALID_MODEL_JSON') for key in rejection_counts) or not args.local_only and not qa else 0
     except StopEgress as error:
         print('BUILD_SETS_STOPPED ' + str(error), file=sys.stderr)
         return 2

@@ -11,7 +11,8 @@ import subprocess
 import sys
 
 sys.dont_write_bytecode = True
-from eval_common import ENDPOINT, GENERATOR, EvalError, bridge_message, read_export
+from eval_common import (ENDPOINT, GENERATOR, EvalError, StopEgress, FIXED_BRIDGE_ERRORS,
+                         FATAL_BRIDGE_ERRORS, bridge_message, read_export)
 
 TOOLS = [
     {'name': 'search_history', 'description': 'Read relevant history strictly before the snapshot cutoff.',
@@ -29,10 +30,14 @@ class StdioBridge:
     def __init__(self, command, key_env, approved, identifiers):
         self.command, self.key_env, self.approved = command, key_env, approved
         self.identifiers, self.stopped = identifiers, False
+        self.fatal_code = None
+        self.stop_reason = None
 
     def call(self, operation, case, history, variant='V3+voice', tool=None, arguments=None):
         if self.stopped:
-            raise EvalError('EGRESS_STOPPED')
+            raise StopEgress('EGRESS_STOPPED')
+        if self.fatal_code:
+            raise EvalError(self.fatal_code)
         request = {'id': case['case_id'], 'operation': operation, 'model': GENERATOR,
                    'endpoint': ENDPOINT, 'api_key_env': self.key_env, 'variant': variant,
                    'case': case, 'history': history, 'tool': tool, 'arguments': arguments or {},
@@ -43,14 +48,28 @@ class StdioBridge:
             response = json.loads(completed.stdout)
         except (OSError, ValueError, subprocess.TimeoutExpired):
             raise EvalError('BRIDGE_PROTOCOL_ERROR') from None
-        if response.get('id') != request['id'] or completed.returncode:
+        if not isinstance(response,dict):
+            raise EvalError('BRIDGE_PROTOCOL_ERROR')
+        invalid_envelope = response.get('id') is None and response.get('ok') is False and (response.get('error') or {}).get('code') == 'invalid_request'
+        if response.get('id') != request['id'] and not invalid_envelope:
             raise EvalError('BRIDGE_PROTOCOL_ERROR')
         failure = response.get('error') or {}
-        if failure.get('http_status') == 401 or failure.get('code') in (
-                'approval_required', 'generation_refused', 'stopped_after_refusal'):
+        status = failure.get('http_status',failure.get('status'))
+        code = str(failure.get('code','')).upper()
+        if status == 401 or code in ('UNAUTHORIZED','HTTP_401','APPROVAL_DENIED',
+                'APPROVAL_REQUIRED','GENERATION_REFUSED','STOPPED_AFTER_REFUSAL'):
             self.stopped = True
+            if self.stop_reason is None:
+                self.stop_reason = 'HTTP_401' if status == 401 or '401' in code or code == 'UNAUTHORIZED' else 'APPROVAL_DENIED'
+            raise StopEgress(self.stop_reason)
         if not response.get('ok'):
-            raise EvalError('BRIDGE_REQUEST_REFUSED')
+            fixed = 'BRIDGE_' + code if code in FIXED_BRIDGE_ERRORS else (
+                'BRIDGE_HTTP_' + str(status) if type(status) is int and 400 <= status <= 599 else 'BRIDGE_REQUEST_FAILED')
+            if fixed in FATAL_BRIDGE_ERRORS:
+                self.fatal_code = fixed
+            raise EvalError(fixed)
+        if completed.returncode:
+            raise EvalError('BRIDGE_EXIT_FAILED')
         return response
 
 
@@ -77,7 +96,9 @@ class SnapshotServer:
                 response = self._tool(params.get('name'), params.get('arguments') or {})
                 result = {'content': [{'type': 'text', 'text': json.dumps(response, ensure_ascii=False)}], 'isError': False}
             except EvalError as failure:
-                result = {'content': [{'type': 'text', 'text': str(failure)}], 'isError': True}
+                result = {'content': [{'type': 'text', 'text': str(failure)}], 'isError': True,
+                          'stop_reason': getattr(self.bridge,'stop_reason',None),
+                          'fatal_code': getattr(self.bridge,'fatal_code',None)}
         else:
             return {'jsonrpc': '2.0', 'id': ident, 'error': {'code': -32601, 'message': 'Method not found'}}
         return {'jsonrpc': '2.0', 'id': ident, 'result': result}

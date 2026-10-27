@@ -25,7 +25,7 @@ import time
 sys.dont_write_bytecode = True
 from agent_client import run_agent
 from eval_common import (Bridge, EvalError, StopEgress, bridge_message, message_timestamp, parse_json_text,
-                         private_directory, read_export, safe_history, source_id, source_map, write_json, write_jsonl)
+                         private_directory, project_case, read_export, safe_history, source_id, source_map, write_json, write_jsonl)
 
 ATTRIBUTIONS = ('missing_owner_fact', 'missing_relationship', 'missing_recent_context', 'retrieval_miss', 'style_only', 'other')
 TRACK_METRICS = {'reply': ('fool_rate', 'stance', 'style', 'assistant_tone', 'fabricated_assertion_rate', 'fabricated_assertion_count', 'assertion_count', 'latency_ms', 'tokens'),
@@ -99,14 +99,7 @@ def token_count(response):
 
 
 def generation_case(case, history):
-    context_ids = {ident for turn in case.get('context', []) for ident in turn.get('message_ids', [])}
-    context = [row for row in history if row['message_id'] in context_ids]
-    safe = {'case_id': case['case_id'], 'contact_id': case['contact_id'], 'as_of': case['as_of'], 'context': context}
-    if 'question' in case:
-        safe['query'] = case['question']
-    elif 'query' in case:
-        safe['query'] = case['query']
-    return safe
+    return project_case(case, history)
 
 
 def check_agent(result, conditions):
@@ -279,7 +272,7 @@ def evaluate_case(case, rows, bridge, track, variant, seed):
         cause = attribution(metrics, track, case, safe, details, history, bridge)
         record.update(status='ok', metrics=metrics, attribution=cause, details=details)
     except StopEgress as error:
-        record['status'] = str(error)
+        record['status'] = str(error) if str(error) in ('HTTP_401', 'APPROVAL_DENIED') else 'NOT_RUN_AFTER_REFUSAL'
     except EvalError as error:
         record['status'] = str(error)
         if str(error) == 'UNEXPECTED_SIDE_EFFECT':
@@ -296,10 +289,10 @@ def run_cases(cases, rows, bridge, track, variant, seed, concurrency):
         for future in as_completed(futures):
             if future.cancelled():
                 case = futures[future]
-                output.append({'case_id': case['case_id'], 'contact_id': case['contact_id'], 'status': 'EGRESS_STOPPED', 'metrics': {}})
+                output.append({'case_id': case['case_id'], 'contact_id': case['contact_id'], 'status': getattr(bridge, 'fatal_code', None) or 'NOT_RUN_AFTER_REFUSAL', 'metrics': {}})
                 continue
             output.append(future.result())
-            if bridge.stopped.is_set():
+            if bridge.stopped.is_set() or getattr(bridge, 'fatal_code', None):
                 for pending in futures:
                     pending.cancel()
     return sorted(output, key=lambda row: row['case_id'])
@@ -344,12 +337,15 @@ def main(argv=None):
         for variant in args.variants:
             records = run_cases(cases, rows, bridge, args.track, variant, args.seed, args.concurrency)
             report = aggregate(records, args.track, variant, args.seed)
+            report['bridge_fatal_code'] = bridge.fatal_code
+            report['stop_reason'] = bridge.stop_reason
+            report['stopped_after_refusal'] = bridge.stopped.is_set()
             report['natural_language_name_redaction'] = 'registered_dictionary' if args.identifiers_json else 'no_name_dictionary'
             write_jsonl(out / f'{args.track}-{variant}.private.jsonl', records)
             write_json(out / f'{args.track}-{variant}.report.json', report)
             reports.append({key: value for key, value in report.items() if key != 'cases_detail'})
             missing = missing or report['completed'] != len(cases) or not cases
-            if bridge.stopped.is_set():
+            if bridge.stopped.is_set() or getattr(bridge, 'fatal_code', None):
                 break
         print(json.dumps(reports, ensure_ascii=True))
         return 2 if bridge.stopped.is_set() else 1 if missing else 0

@@ -210,9 +210,8 @@ fn process(request: Request) -> Value {
         return error(id, "invalid_endpoint", None);
     };
     // D124 authorizes this origin. Loopback is reserved for synthetic tests.
-    let authorized = origin.scheme() == "https"
-        && origin.host() == "api.xhh.cloudns.be"
-        && origin.port() == 443;
+    let authorized =
+        origin.scheme() == "https" && origin.host() == "api.xhh.cloudns.be" && origin.port() == 443;
     if !authorized && !origin.is_loopback() {
         return error(id, "origin_not_authorized", None);
     }
@@ -375,7 +374,11 @@ fn process(request: Request) -> Value {
         Err(E1Refusal::Transport(soul_egress::EgressError::HttpStatus { status, .. })) => {
             return error(id, "http_status", Some(status))
         }
-        Err(_) => return error(id, "generation_refused", None),
+        Err(E1Refusal::Hitl(_) | E1Refusal::Egress(_)) => {
+            return error(id, "generation_refused", None)
+        }
+        Err(E1Refusal::NotConfigured) => return error(id, "not_configured", None),
+        Err(E1Refusal::Transport(_)) => return error(id, "transport_failed", None),
     };
     let Ok(raw) = serde_json::from_str::<Value>(&outcome.body) else {
         return error(id, "invalid_response", None);

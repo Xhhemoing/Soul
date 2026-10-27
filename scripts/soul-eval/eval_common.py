@@ -15,6 +15,12 @@ ENDPOINT = 'https://api.xhh.cloudns.be/v1'
 GENERATOR = 'gpt-6.1-sol'
 JUDGE = 'gpt-5.6-sol'
 REPO = Path(__file__).resolve().parents[2]
+FIXED_BRIDGE_ERRORS = frozenset(('INVALID_REQUEST', 'UNKNOWN_OPERATION', 'UNKNOWN_TOOL', 'UNKNOWN_EVALUATION_TASK',
+    'INVALID_ENDPOINT', 'ORIGIN_NOT_AUTHORIZED', 'INVALID_VARIANT', 'INVALID_KEY_ENVIRONMENT_NAME',
+    'KEY_ENVIRONMENT_MISSING', 'INVALID_KEY', 'INVALID_RESPONSE', 'EMPTY_RESPONSE', 'INVALID_CITATION',
+    'UNRESOLVABLE_CITATION', 'CREDENTIAL_ECHO_REFUSED', 'NOT_CONFIGURED', 'TRANSPORT_FAILED'))
+FATAL_BRIDGE_ERRORS = frozenset('BRIDGE_' + code for code in FIXED_BRIDGE_ERRORS if code not in
+    ('INVALID_RESPONSE', 'EMPTY_RESPONSE', 'INVALID_CITATION', 'UNRESOLVABLE_CITATION'))
 
 
 class EvalError(Exception):
@@ -103,6 +109,20 @@ def safe_history(rows, case):
             if message_timestamp(row) < case['as_of'] and source_id(row) not in excluded]
 
 
+def project_case(case, history):
+    """Rust Case projection: only time-safe production messages, never gold."""
+    wanted = set()
+    for turn in case.get('context', []):
+        wanted.update(turn.get('message_ids', []))
+        if isinstance(turn.get('message_id'), str):
+            wanted.add(turn['message_id'])
+    projected = {'case_id': case['case_id'], 'contact_id': case['contact_id'], 'as_of': case['as_of'],
+                 'context': [message for message in history if message['message_id'] in wanted and message['timestamp'] < case['as_of']]}
+    query = case.get('question', case.get('query'))
+    if isinstance(query, str):
+        projected['query'] = query
+    return projected
+
 def private_directory(path):
     original = Path(path).absolute()
     if str(original).startswith('\\\\'):
@@ -159,6 +179,8 @@ class Bridge:
                 any(not isinstance(value, str) or not value for value in self.identifiers[key]) for key in ('names', 'accounts')):
             raise EvalError('INVALID_IDENTIFIER_DICTIONARY')
         self.stopped = threading.Event()
+        self.stop_reason = None
+        self.fatal_code = None
         self._start_lock = threading.Lock()
 
     def call(self, operation, case, history, variant='V2', payload=None, model=None, tool=None, arguments=None):
@@ -176,6 +198,8 @@ class Bridge:
         with self._start_lock:
             if self.stopped.is_set():
                 raise StopEgress('EGRESS_STOPPED')
+            if self.fatal_code:
+                raise EvalError(self.fatal_code)
             process = subprocess.Popen(self.command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                        stderr=subprocess.PIPE, text=True, encoding='utf-8')
         try:
@@ -187,7 +211,10 @@ class Bridge:
         try:
             responses = [json.loads(line) for line in stdout.splitlines() if line.strip()]
             response = responses[0] if len(responses) == 1 else None
-            if not isinstance(response, dict) or response.get('id') != request['id']:
+            if not isinstance(response, dict):
+                raise ValueError()
+            invalid_envelope = response.get('id') is None and response.get('ok') is False and (response.get('error') or {}).get('code') == 'invalid_request'
+            if response.get('id') != request['id'] and not invalid_envelope:
                 raise ValueError()
         except (ValueError, TypeError):
             raise EvalError('BRIDGE_PROTOCOL_ERROR') from None
@@ -195,11 +222,18 @@ class Bridge:
         status = error.get('http_status', error.get('status'))
         code = str(error.get('code', '')).upper()
         if status == 401 or code in ('UNAUTHORIZED', 'HTTP_401', 'APPROVAL_DENIED', 'APPROVAL_REQUIRED', 'GENERATION_REFUSED', 'STOPPED_AFTER_REFUSAL'):
+            reason = 'HTTP_401' if status == 401 or '401' in code or code == 'UNAUTHORIZED' else 'APPROVAL_DENIED'
             with self._start_lock:
+                if self.stop_reason is None:
+                    self.stop_reason = reason
                 self.stopped.set()
-            raise StopEgress('HTTP_401' if status == 401 or '401' in code or code == 'UNAUTHORIZED' else 'APPROVAL_DENIED')
+            raise StopEgress(reason)
         if not response.get('ok'):
-            raise EvalError('BRIDGE_REQUEST_FAILED')
+            fixed = 'BRIDGE_' + code if code in FIXED_BRIDGE_ERRORS else ('BRIDGE_HTTP_' + str(status) if type(status) is int and 400 <= status <= 599 else 'BRIDGE_REQUEST_FAILED')
+            if fixed in FATAL_BRIDGE_ERRORS:
+                with self._start_lock:
+                    self.fatal_code = fixed
+            raise EvalError(fixed)
         if process.returncode:
             raise EvalError('BRIDGE_EXIT_FAILED')
         return response

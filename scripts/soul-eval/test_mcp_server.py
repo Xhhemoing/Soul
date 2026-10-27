@@ -5,7 +5,9 @@ import os
 from pathlib import Path
 import subprocess
 import sys
-from mcp_server import SnapshotServer
+from unittest.mock import patch
+from mcp_server import SnapshotServer, StdioBridge
+from eval_common import EvalError, StopEgress
 
 class FakeBridge:
     def __init__(self): self.calls = []
@@ -58,5 +60,49 @@ class MCPTests(unittest.TestCase):
         payload = json.loads(responses[1]['result']['content'][0]['text'])
         self.assertTrue(payload['ok'])
         self.assertTrue(any('好的' in row['text'] for row in payload['result']))
+
+    def test_fixed_fatal_bridge_errors_preserve_cause_and_stop_new_processes(self):
+        case={'case_id':'fixed','as_of':10,'context':[]}
+        for code in ('not_configured','transport_failed','invalid_request'):
+            with self.subTest(code=code):
+                bridge=StdioBridge(['synthetic-bridge'],'SOUL_MCP_SYNTHETIC_NO_KEY',False,{'names':[],'accounts':[]})
+                envelope={'id':None if code == 'invalid_request' else 'fixed','ok':False,'error':{'code':code}}
+                completed=subprocess.CompletedProcess([],0,json.dumps(envelope),'')
+                with patch('mcp_server.subprocess.run',return_value=completed) as run:
+                    for _ in range(2):
+                        with self.assertRaisesRegex(EvalError,'^BRIDGE_'+code.upper()+'$'):
+                            bridge.call('tool',case,[],tool='search_history')
+                    self.assertEqual(run.call_count,1)
+                self.assertEqual(bridge.fatal_code,'BRIDGE_'+code.upper())
+
+    def test_401_cause_survives_later_calls_without_spawning(self):
+        bridge=StdioBridge(['synthetic-bridge'],'SOUL_MCP_SYNTHETIC_NO_KEY',False,{'names':[],'accounts':[]})
+        case={'case_id':'fixed','as_of':10,'context':[]}
+        completed=subprocess.CompletedProcess([],0,json.dumps({'id':'fixed','ok':False,
+            'error':{'code':'http_status','http_status':401}}),'')
+        with patch('mcp_server.subprocess.run',return_value=completed) as run:
+            with self.assertRaisesRegex(StopEgress,'^HTTP_401$'):
+                bridge.call('tool',case,[],tool='search_history')
+            with self.assertRaisesRegex(StopEgress,'^EGRESS_STOPPED$'):
+                bridge.call('tool',case,[],tool='search_history')
+            self.assertEqual(run.call_count,1)
+        self.assertTrue(bridge.stopped)
+        self.assertEqual(bridge.stop_reason,'HTTP_401')
+
+    def test_approval_refusal_response_keeps_first_cause_after_stop(self):
+        bridge=StdioBridge(['synthetic-bridge'],'SOUL_MCP_SYNTHETIC_NO_KEY',False,{'names':[],'accounts':[]})
+        server=SnapshotServer(bridge,[],10,False)
+        completed=subprocess.CompletedProcess([],0,json.dumps({'id':'mcp_1','ok':False,
+            'error':{'code':'generation_refused'}}),'')
+        message={'jsonrpc':'2.0','id':1,'method':'tools/call',
+            'params':{'name':'search_history','arguments':{'query':'合成查询'}}}
+        with patch('mcp_server.subprocess.run',return_value=completed) as run:
+            first=server.handle(message)['result']
+            second=server.handle(dict(message,id=2))['result']
+            self.assertEqual(run.call_count,1)
+        self.assertEqual(first['content'][0]['text'],'APPROVAL_DENIED')
+        self.assertEqual(second['content'][0]['text'],'EGRESS_STOPPED')
+        self.assertEqual(first['stop_reason'],'APPROVAL_DENIED')
+        self.assertEqual(second['stop_reason'],'APPROVAL_DENIED')
 
 if __name__ == '__main__': unittest.main()
