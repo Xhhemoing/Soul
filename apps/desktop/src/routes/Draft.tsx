@@ -540,8 +540,8 @@ function Confirm({
       </ul>
       <details><summary>本次准备的技术详情</summary><p data-testid="e1-plan-hash">计划哈希：<code>{plan.plan_hash}</code></p>
         <p data-testid="e1-preparation-id">这次准备的编号：<code>{plan.preparation_id}</code></p></details>
-      <h3>这次将提供给模型的脱敏材料</h3>
-      <p>请完整核对以下内容；如果仍有不想提供的信息，可以取消这次准备。</p>
+      <h3>本次已脱敏用户材料预览</h3>
+      <p>未登记的姓名、昵称、机构、街道地址可能残留。请完整核对；发现不想提供的信息，请先取消。</p>
       <pre className="reading" style={{ overflowWrap: "anywhere" }} data-testid="e1-body-preview">{plan.body_preview}</pre>
       <div className="switch-row">
         <button type="button" className="primary" onClick={() => onApprove(plan)}>

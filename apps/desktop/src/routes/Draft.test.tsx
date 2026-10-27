@@ -334,6 +334,8 @@ describe("起草页", () => {
     const { core, user } = await describe_(PASTED, { preparing: () => plan });
 
     const shown = await screen.findByTestId("e1-body-preview");
+    expect(screen.getByRole("heading", { name: "本次已脱敏用户材料预览" })).toBeVisible();
+    expect(screen.getByText("未登记的姓名、昵称、机构、街道地址可能残留。请完整核对；发现不想提供的信息，请先取消。")).toBeVisible();
     expect(shown.textContent).toBe(preview);
     expect(shown).toBeVisible();
     expect(shown.textContent).not.toContain(PASTED);
