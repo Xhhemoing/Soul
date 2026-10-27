@@ -1,0 +1,280 @@
+{
+  "exp": "EXP-007",
+  "date": "2026-10-27",
+  "sha": "8e889a78ea0d06112c7ce457dbf6dbd5a85f21a4+dirty",
+  "dataset": "DS-003",
+  "config": {
+    "authorization": "D124 and explicit user P1/P2 continuation",
+    "generator": "gpt-6.1-sol",
+    "judge": "gpt-5.6-sol",
+    "seed": 20261027,
+    "variants": [
+      "V2",
+      "V3"
+    ],
+    "voice": false,
+    "p1_concurrency": 1,
+    "p2_concurrency": 2,
+    "credential_source": "Windows user-level XHH_API_KEY; value not stored",
+    "stop_code": "BRIDGE_TRANSPORT_FAILED",
+    "retry_count": 0
+  },
+  "status": "partial",
+  "metrics": {
+    "replay_cases": 117,
+    "completed_reply": 7,
+    "fool_rate": 0,
+    "stance": 0.42857142857142855,
+    "style": 2.5714285714285716,
+    "assistant_tone": 0.2857142857142857,
+    "fabricated_assertion_rate": 0,
+    "latency_ms": 104833.54179999775
+  },
+  "missing": [
+    "V2 110/117 complete scores missing: 2 interrupted, 108 without generation dispatch intent.",
+    "V3 all 117 not run; no paired differences, confidence intervals or completed comparison examples.",
+    "Two P2 transport failures have unknown HTTP status, endpoint arrival and usage; complete token total and cost unknown.",
+    "Chat and agent remain paused; no measured quality, not zero quality.",
+    "Content increment priority remains undetermined with only 4 semantic failure attributions."
+  ],
+  "raw": "E:/SoulSyntheticLab/auto-replay-20261027/userkey-resume-20261027-f385f892",
+  "notes": "P1 exit 0: generator then judge HTTP200. P2 exit 1: transport-fatal latch stopped V2 and skipped V3. No retries or extra tracks. Token sums are known usage only; case-bootstrap degenerate zero intervals do not establish zero underlying rates.",
+  "audit": {
+    "p1": {
+      "phases": {
+        "P1": {
+          "dispatch_intents": 2,
+          "results": 2,
+          "http_responses": 2,
+          "intent_without_result": 0,
+          "usage_known": 2,
+          "usage_missing": 0,
+          "total_tokens_known_sum": 10141,
+          "by_model": {
+            "gpt-5.6-sol": {
+              "dispatch_intents": 1,
+              "results": 1,
+              "status_counts": {
+                "200": 1
+              },
+              "usage_known": 1,
+              "usage_missing": 0,
+              "prompt_tokens_known_sum": 4708,
+              "completion_tokens_known_sum": 55,
+              "total_tokens_known_sum": 4763
+            },
+            "gpt-6.1-sol": {
+              "dispatch_intents": 1,
+              "results": 1,
+              "status_counts": {
+                "200": 1
+              },
+              "usage_known": 1,
+              "usage_missing": 0,
+              "prompt_tokens_known_sum": 5317,
+              "completion_tokens_known_sum": 61,
+              "total_tokens_known_sum": 5378
+            }
+          }
+        }
+      },
+      "pre_dispatch_refusals": 0,
+      "max_outstanding_intents": 1,
+      "variant_boundary_timestamp_ms": null
+    },
+    "p2": {
+      "phases": {
+        "V2": {
+          "dispatch_intents": 39,
+          "results": 39,
+          "http_responses": 37,
+          "intent_without_result": 0,
+          "usage_known": 37,
+          "usage_missing": 2,
+          "total_tokens_known_sum": 140170,
+          "by_model": {
+            "gpt-5.6-sol": {
+              "dispatch_intents": 30,
+              "results": 30,
+              "status_counts": {
+                "200": 29,
+                "None": 1
+              },
+              "usage_known": 29,
+              "usage_missing": 1,
+              "prompt_tokens_known_sum": 111036,
+              "completion_tokens_known_sum": 3338,
+              "total_tokens_known_sum": 114374
+            },
+            "gpt-6.1-sol": {
+              "dispatch_intents": 9,
+              "results": 9,
+              "status_counts": {
+                "200": 8,
+                "None": 1
+              },
+              "usage_known": 8,
+              "usage_missing": 1,
+              "prompt_tokens_known_sum": 25343,
+              "completion_tokens_known_sum": 453,
+              "total_tokens_known_sum": 25796
+            }
+          }
+        }
+      },
+      "pre_dispatch_refusals": 0,
+      "max_outstanding_intents": 2,
+      "variant_boundary_timestamp_ms": null
+    }
+  },
+  "metrics_v2": {
+    "fool_rate": {
+      "n": 7,
+      "mean": 0.0,
+      "ci95": [
+        0.0,
+        0.0
+      ]
+    },
+    "stance": {
+      "n": 7,
+      "mean": 0.42857142857142855,
+      "ci95": [
+        0.0,
+        0.8571428571428571
+      ]
+    },
+    "style": {
+      "n": 7,
+      "mean": 2.5714285714285716,
+      "ci95": [
+        1.8571428571428572,
+        3.2857142857142856
+      ]
+    },
+    "assistant_tone": {
+      "n": 7,
+      "mean": 0.2857142857142857,
+      "ci95": [
+        0.0,
+        0.7142857142857143
+      ]
+    },
+    "fabricated_assertion_rate": {
+      "n": 7,
+      "mean": 0.0,
+      "ci95": [
+        0.0,
+        0.0
+      ],
+      "assertions_evaluated": 2,
+      "fabricated_assertions": 0,
+      "bootstrap_unit": "case",
+      "bootstrap_valid_samples": 1835
+    },
+    "fabricated_assertion_count": {
+      "n": 7,
+      "mean": 0.0,
+      "ci95": [
+        0.0,
+        0.0
+      ]
+    },
+    "assertion_count": {
+      "n": 7,
+      "mean": 0.2857142857142857,
+      "ci95": [
+        0.0,
+        0.5714285714285714
+      ]
+    },
+    "latency_ms": {
+      "n": 7,
+      "mean": 104833.54179999775,
+      "ci95": [
+        90518.66981428508,
+        120634.39201428056
+      ]
+    },
+    "tokens": {
+      "n": 7,
+      "mean": 2839.714285714286,
+      "ci95": [
+        1649.7142857142858,
+        4062.8571428571427
+      ]
+    }
+  },
+  "failure_attribution": {
+    "missing_owner_fact": {
+      "n": 4,
+      "mean": 0.0,
+      "ci95": [
+        0.0,
+        0.0
+      ]
+    },
+    "missing_relationship": {
+      "n": 4,
+      "mean": 0.0,
+      "ci95": [
+        0.0,
+        0.0
+      ]
+    },
+    "missing_recent_context": {
+      "n": 4,
+      "mean": 0.25,
+      "ci95": [
+        0.0,
+        0.75
+      ]
+    },
+    "retrieval_miss": {
+      "n": 4,
+      "mean": 0.25,
+      "ci95": [
+        0.0,
+        0.75
+      ]
+    },
+    "style_only": {
+      "n": 4,
+      "mean": 0.25,
+      "ci95": [
+        0.0,
+        0.75
+      ]
+    },
+    "other": {
+      "n": 4,
+      "mean": 0.25,
+      "ci95": [
+        0.0,
+        0.75
+      ]
+    }
+  },
+  "failure_attribution_n": 4,
+  "paired_n": 0,
+  "example_identifiers": [
+    {
+      "v2_case_id": "reply-1",
+      "v3_case_id": null,
+      "contact_hash": "d9494e21b365d43b",
+      "v3_status": "not_run"
+    },
+    {
+      "v2_case_id": "reply-4",
+      "v3_case_id": null,
+      "contact_hash": "d9494e21b365d43b",
+      "v3_status": "not_run"
+    },
+    {
+      "v2_case_id": "reply-7",
+      "v3_case_id": null,
+      "contact_hash": "d9494e21b365d43b",
+      "v3_status": "not_run"
+    }
+  ]
+}
