@@ -1,0 +1,36 @@
+{
+  "exp": "EXP-005",
+  "date": "2026-10-26",
+  "sha": "5b53f195801164abec08f8eebe43b37d0a354016+dirty",
+  "dataset": "DS-006",
+  "config": {
+    "methods": [
+      "existing",
+      "normalized",
+      "contextual"
+    ],
+    "cases": 52,
+    "evaluation": "single_target_strict_normalized_whole_output",
+    "tuning_after_metrics": false,
+    "production_integration": false
+  },
+  "status": "ok",
+  "metrics": {
+    "positive_cases": 36,
+    "negative_cases": 16,
+    "existing_exact_cases": 10,
+    "normalized_exact_cases": 15,
+    "contextual_exact_cases": 32,
+    "existing_false_positive_cases": 3,
+    "normalized_false_positive_cases": 3,
+    "contextual_false_positive_cases": 7
+  },
+  "missing": [
+    "real_world_identifier_recall",
+    "real_world_false_positives",
+    "author_processing_time",
+    "reply_quality"
+  ],
+  "raw": "E:/SoulSyntheticLab/research/EXP-005-20261026-192603-0f8e8bb009ac4c419095c163ff43bb1e/metrics.json",
+  "notes": "三方法同一合成集首次正式比较；目标通过增加伴随上下文歧义误报增加，未接生产、未使用NER/新模型/真实数据。scorer先3项RED后7项GREEN，独立只读评审无具体缺陷。"
+}

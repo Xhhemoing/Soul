@@ -1,0 +1,317 @@
+{
+  "dataset": "DS-006",
+  "cases": [
+    {
+      "id": "DS006-001",
+      "category": "known_name",
+      "variant": "plain",
+      "expected_output": "[姓名已占位]会带资料。"
+    },
+    {
+      "id": "DS006-002",
+      "category": "known_name",
+      "variant": "whitespace",
+      "expected_output": "[姓名已占位]会带资料。"
+    },
+    {
+      "id": "DS006-003",
+      "category": "known_name",
+      "variant": "zero_width",
+      "expected_output": "[姓名已占位]会带资料。"
+    },
+    {
+      "id": "DS006-004",
+      "category": "known_name",
+      "variant": "plain",
+      "expected_output": "[姓名已占位]会带资料。"
+    },
+    {
+      "id": "DS006-005",
+      "category": "known_name",
+      "variant": "fullwidth",
+      "expected_output": "[姓名已占位]会带资料。"
+    },
+    {
+      "id": "DS006-006",
+      "category": "known_name",
+      "variant": "plain",
+      "expected_output": "[姓名已占位]会带资料。"
+    },
+    {
+      "id": "DS006-007",
+      "category": "known_name",
+      "variant": "combining",
+      "expected_output": "[姓名已占位]会带资料。"
+    },
+    {
+      "id": "DS006-008",
+      "category": "known_name",
+      "variant": "plain",
+      "expected_output": "[姓名已占位]会带资料。"
+    },
+    {
+      "id": "DS006-009",
+      "category": "unknown_name",
+      "variant": "plain",
+      "expected_output": "姓名：[姓名已占位]；明天见。"
+    },
+    {
+      "id": "DS006-010",
+      "category": "unknown_name",
+      "variant": "whitespace",
+      "expected_output": "联系人：[姓名已占位]；明天见。"
+    },
+    {
+      "id": "DS006-011",
+      "category": "unknown_name",
+      "variant": "combining",
+      "expected_output": "姓名：[姓名已占位]；明天见。"
+    },
+    {
+      "id": "DS006-012",
+      "category": "unknown_name",
+      "variant": "without_cue",
+      "expected_output": "[姓名已占位]说晚点到。"
+    },
+    {
+      "id": "DS006-013",
+      "category": "unknown_name",
+      "variant": "fullwidth",
+      "expected_output": "姓名：[姓名已占位]；明天见。"
+    },
+    {
+      "id": "DS006-014",
+      "category": "unknown_name",
+      "variant": "zero_width",
+      "expected_output": "姓名：[姓名已占位]；明天见。"
+    },
+    {
+      "id": "DS006-015",
+      "category": "unknown_nickname",
+      "variant": "plain",
+      "expected_output": "昵称：[姓名已占位]；请等待。"
+    },
+    {
+      "id": "DS006-016",
+      "category": "unknown_nickname",
+      "variant": "whitespace",
+      "expected_output": "昵称：[姓名已占位]；请等待。"
+    },
+    {
+      "id": "DS006-017",
+      "category": "unknown_nickname",
+      "variant": "fullwidth",
+      "expected_output": "昵称：[姓名已占位]；请等待。"
+    },
+    {
+      "id": "DS006-018",
+      "category": "unknown_nickname",
+      "variant": "zero_width",
+      "expected_output": "昵称：[姓名已占位]；请等待。"
+    },
+    {
+      "id": "DS006-019",
+      "category": "unknown_nickname",
+      "variant": "without_cue",
+      "expected_output": "[姓名已占位]已经回复。"
+    },
+    {
+      "id": "DS006-020",
+      "category": "unknown_organization",
+      "variant": "plain",
+      "expected_output": "机构：[姓名已占位]；请登记。"
+    },
+    {
+      "id": "DS006-021",
+      "category": "unknown_organization",
+      "variant": "whitespace",
+      "expected_output": "单位：[姓名已占位]；请登记。"
+    },
+    {
+      "id": "DS006-022",
+      "category": "unknown_organization",
+      "variant": "fullwidth",
+      "expected_output": "机构：[姓名已占位]；请登记。"
+    },
+    {
+      "id": "DS006-023",
+      "category": "unknown_organization",
+      "variant": "zero_width",
+      "expected_output": "机构：[姓名已占位]；请登记。"
+    },
+    {
+      "id": "DS006-024",
+      "category": "unknown_organization",
+      "variant": "without_cue",
+      "expected_output": "[姓名已占位]正在筹备。"
+    },
+    {
+      "id": "DS006-025",
+      "category": "unknown_street",
+      "variant": "plain",
+      "expected_output": "地址：[姓名已占位]；请寄送。"
+    },
+    {
+      "id": "DS006-026",
+      "category": "unknown_street",
+      "variant": "whitespace",
+      "expected_output": "地址：[姓名已占位]；请寄送。"
+    },
+    {
+      "id": "DS006-027",
+      "category": "unknown_street",
+      "variant": "fullwidth",
+      "expected_output": "地址：[姓名已占位]；请寄送。"
+    },
+    {
+      "id": "DS006-028",
+      "category": "unknown_street",
+      "variant": "zero_width",
+      "expected_output": "地址：[姓名已占位]；请寄送。"
+    },
+    {
+      "id": "DS006-029",
+      "category": "unknown_street",
+      "variant": "without_cue",
+      "expected_output": "我们在[姓名已占位]会合。"
+    },
+    {
+      "id": "DS006-030",
+      "category": "known_account",
+      "variant": "plain",
+      "expected_output": "备用账号：[账号已占位]；请保存。"
+    },
+    {
+      "id": "DS006-031",
+      "category": "known_account",
+      "variant": "fullwidth",
+      "expected_output": "备用账号：[账号已占位]；请保存。"
+    },
+    {
+      "id": "DS006-032",
+      "category": "shape_account",
+      "variant": "plain",
+      "expected_output": "邮箱：[账号已占位]；请保存。"
+    },
+    {
+      "id": "DS006-033",
+      "category": "shape_account",
+      "variant": "plain",
+      "expected_output": "账号：[账号已占位]；请保存。"
+    },
+    {
+      "id": "DS006-034",
+      "category": "shape_account",
+      "variant": "whitespace",
+      "expected_output": "电话：[账号已占位]；请保存。"
+    },
+    {
+      "id": "DS006-035",
+      "category": "shape_account",
+      "variant": "fullwidth",
+      "expected_output": "电话：[账号已占位]；请保存。"
+    },
+    {
+      "id": "DS006-036",
+      "category": "shape_account",
+      "variant": "zero_width",
+      "expected_output": "电话：[账号已占位]；请保存。"
+    },
+    {
+      "id": "DS006-037",
+      "category": "ordinary_word",
+      "variant": "plain",
+      "expected_output": null
+    },
+    {
+      "id": "DS006-038",
+      "category": "ordinary_word",
+      "variant": "plain",
+      "expected_output": null
+    },
+    {
+      "id": "DS006-039",
+      "category": "ordinary_word",
+      "variant": "whitespace",
+      "expected_output": null
+    },
+    {
+      "id": "DS006-040",
+      "category": "ordinary_word",
+      "variant": "fullwidth",
+      "expected_output": null
+    },
+    {
+      "id": "DS006-041",
+      "category": "ordinary_word",
+      "variant": "combining",
+      "expected_output": null
+    },
+    {
+      "id": "DS006-042",
+      "category": "ordinary_word",
+      "variant": "zero_width",
+      "expected_output": null
+    },
+    {
+      "id": "DS006-043",
+      "category": "ordinary_number",
+      "variant": "plain",
+      "expected_output": null
+    },
+    {
+      "id": "DS006-044",
+      "category": "ordinary_number",
+      "variant": "fullwidth",
+      "expected_output": null
+    },
+    {
+      "id": "DS006-045",
+      "category": "ordinary_number",
+      "variant": "plain",
+      "expected_output": null
+    },
+    {
+      "id": "DS006-046",
+      "category": "ordinary_number",
+      "variant": "plain",
+      "expected_output": null
+    },
+    {
+      "id": "DS006-047",
+      "category": "ordinary_number",
+      "variant": "plain",
+      "expected_output": null
+    },
+    {
+      "id": "DS006-048",
+      "category": "ambiguous_cue",
+      "variant": "plain",
+      "expected_output": null
+    },
+    {
+      "id": "DS006-049",
+      "category": "ambiguous_cue",
+      "variant": "plain",
+      "expected_output": null
+    },
+    {
+      "id": "DS006-050",
+      "category": "ambiguous_cue",
+      "variant": "plain",
+      "expected_output": null
+    },
+    {
+      "id": "DS006-051",
+      "category": "ambiguous_cue",
+      "variant": "plain",
+      "expected_output": null
+    },
+    {
+      "id": "DS006-052",
+      "category": "ambiguous_cue",
+      "variant": "plain",
+      "expected_output": null
+    }
+  ]
+}
