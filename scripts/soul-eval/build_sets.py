@@ -264,7 +264,8 @@ def main(argv=None):
         if not args.local_only:
             command = json.loads(args.bridge_command or 'null')
             identifiers = json.loads(Path(args.identifiers_json).read_text(encoding='utf-8-sig')) if args.identifiers_json else None
-            bridge = Bridge(command, args.key_env, args.approved_egress, identifiers=identifiers)
+            bridge = Bridge(command, args.key_env, args.approved_egress, identifiers=identifiers,
+                            audit_path=out / 'dispatch.jsonl')
             qa, rejection_counts, progress, status = make_qa(sets['qa_seeds'], rows, bridge, args.concurrency)
             rejected = sum(value for key, value in rejection_counts.items() if key != 'accepted')
             fatal_code = bridge.fatal_code

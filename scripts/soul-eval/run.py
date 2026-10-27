@@ -331,7 +331,8 @@ def main(argv=None):
         if mapping != source_map(rows):
             raise EvalError('HISTORY_SOURCE_MAP_MISMATCH')
         identifiers = json.loads(Path(args.identifiers_json).read_text(encoding='utf-8-sig')) if args.identifiers_json else None
-        bridge = Bridge(json.loads(args.bridge_command), args.key_env, args.approved_egress, identifiers=identifiers)
+        bridge = Bridge(json.loads(args.bridge_command), args.key_env, args.approved_egress, identifiers=identifiers,
+                        audit_path=out / 'dispatch.jsonl')
         reports = []
         missing = False
         for variant in args.variants:

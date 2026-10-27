@@ -18,7 +18,8 @@ REPO = Path(__file__).resolve().parents[2]
 FIXED_BRIDGE_ERRORS = frozenset(('INVALID_REQUEST', 'UNKNOWN_OPERATION', 'UNKNOWN_TOOL', 'UNKNOWN_EVALUATION_TASK',
     'INVALID_ENDPOINT', 'ORIGIN_NOT_AUTHORIZED', 'INVALID_VARIANT', 'INVALID_KEY_ENVIRONMENT_NAME',
     'KEY_ENVIRONMENT_MISSING', 'INVALID_KEY', 'INVALID_RESPONSE', 'EMPTY_RESPONSE', 'INVALID_CITATION',
-    'UNRESOLVABLE_CITATION', 'CREDENTIAL_ECHO_REFUSED', 'NOT_CONFIGURED', 'TRANSPORT_FAILED'))
+    'UNRESOLVABLE_CITATION', 'CREDENTIAL_ECHO_REFUSED', 'NOT_CONFIGURED', 'TRANSPORT_FAILED',
+    'AUDIT_UNAVAILABLE', 'AUDIT_WRITE_FAILED'))
 FATAL_BRIDGE_ERRORS = frozenset('BRIDGE_' + code for code in FIXED_BRIDGE_ERRORS if code not in
     ('INVALID_RESPONSE', 'EMPTY_RESPONSE', 'INVALID_CITATION', 'UNRESOLVABLE_CITATION'))
 
@@ -166,7 +167,7 @@ def parse_json_text(text):
 
 
 class Bridge:
-    def __init__(self, command, key_env, approved=False, timeout=240, identifiers=None):
+    def __init__(self, command, key_env, approved=False, timeout=240, identifiers=None, audit_path=None):
         if not approved:
             raise EvalError('EGRESS_APPROVAL_REQUIRED')
         if not command or not all(isinstance(part, str) for part in command):
@@ -174,6 +175,7 @@ class Bridge:
         if not os.environ.get(key_env):
             raise EvalError('KEY_ENV_UNAVAILABLE')
         self.command, self.key_env, self.timeout = command, key_env, timeout
+        self.audit_path = str(audit_path) if audit_path is not None else ''
         self.identifiers = identifiers or {'names': [], 'accounts': []}
         if not isinstance(self.identifiers, dict) or any(not isinstance(self.identifiers.get(key), list) or
                 any(not isinstance(value, str) or not value for value in self.identifiers[key]) for key in ('names', 'accounts')):
@@ -185,6 +187,7 @@ class Bridge:
 
     def call(self, operation, case, history, variant='V2', payload=None, model=None, tool=None, arguments=None):
         request = {'id': case['case_id'], 'operation': operation, 'model': model or GENERATOR,
+                   'audit_path': self.audit_path,
                    'endpoint': ENDPOINT, 'api_key_env': self.key_env, 'variant': variant,
                    'case': case, 'history': history, 'approval': {'confirmed': True},
                    'identifiers': self.identifiers}

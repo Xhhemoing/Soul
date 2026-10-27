@@ -27,9 +27,10 @@ TOOLS = [
 
 
 class StdioBridge:
-    def __init__(self, command, key_env, approved, identifiers):
+    def __init__(self, command, key_env, approved, identifiers, audit_path=None):
         self.command, self.key_env, self.approved = command, key_env, approved
         self.identifiers, self.stopped = identifiers, False
+        self.audit_path = str(audit_path) if audit_path is not None else ''
         self.fatal_code = None
         self.stop_reason = None
 
@@ -39,6 +40,7 @@ class StdioBridge:
         if self.fatal_code:
             raise EvalError(self.fatal_code)
         request = {'id': case['case_id'], 'operation': operation, 'model': GENERATOR,
+                   'audit_path': self.audit_path,
                    'endpoint': ENDPOINT, 'api_key_env': self.key_env, 'variant': variant,
                    'case': case, 'history': history, 'tool': tool, 'arguments': arguments or {},
                    'approval': {'confirmed': self.approved}, 'identifiers': self.identifiers}
@@ -138,6 +140,7 @@ def main():
     parser.add_argument('--key-env', default='XHH_API_KEY')
     parser.add_argument('--identifiers', help='Explicit local names/accounts JSON dictionary.')
     parser.add_argument('--approved-egress', action='store_true')
+    parser.add_argument('--audit-path', help='External local JSONL audit path required for any generation.')
     args = parser.parse_args()
     command = json.loads(args.bridge_command)
     if not isinstance(command, list) or not command or any(not isinstance(part, str) for part in command):
@@ -147,7 +150,7 @@ def main():
         with Path(args.identifiers).open(encoding='utf-8-sig') as stream:
             identifiers = json.load(stream)
     history = [bridge_message(row) for row in read_export(args.snapshot)]
-    server = SnapshotServer(StdioBridge(command, args.key_env, args.approved_egress, identifiers),
+    server = SnapshotServer(StdioBridge(command, args.key_env, args.approved_egress, identifiers, args.audit_path),
                             history, args.cutoff, args.approved_egress)
     for line in sys.stdin:
         try:

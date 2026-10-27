@@ -1,0 +1,269 @@
+//! Append-only metadata for this local evaluation invocation, never material.
+use serde_json::{json, Value};
+use std::fs::{File, OpenOptions};
+use std::io::{self, Write};
+use std::path::Path;
+#[cfg(windows)]
+use std::path::Prefix;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+pub struct Audit {
+    file: File,
+    request_id: String,
+    case_id: String,
+    purpose: &'static str,
+    model: String,
+    dispatched: bool,
+    pub http_status: Option<u16>,
+    pub usage: Value,
+    reason_code: Option<String>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn failed_pre_dispatch_write_cannot_be_finished_as_a_dispatched_request() {
+        let path =
+            std::env::temp_dir().join(format!("soul-audit-failure-{}.jsonl", uuid::Uuid::now_v7()));
+        let mut audit = Audit::open(
+            path.to_str().unwrap(),
+            &json!("synthetic-write-failure"),
+            "evaluation",
+            "gpt-5.6-sol",
+        )
+        .unwrap();
+        // An actual read-only file handle rejects write_all, without a fake
+        // transport or a production-only failure switch.
+        audit.file = File::open(&path).unwrap();
+        assert!(audit.dispatch().is_err());
+        assert!(!audit.dispatched);
+        audit.file = OpenOptions::new().append(true).open(&path).unwrap();
+        audit
+            .finish(&json!({"error":{"code":"audit_write_failed"}}))
+            .unwrap();
+        let record: Value =
+            serde_json::from_str(std::fs::read_to_string(&path).unwrap().trim()).unwrap();
+        assert_eq!(record["event"], "refused");
+        assert_eq!(record["dispatched"], false);
+        drop(audit);
+        std::fs::remove_file(path).unwrap();
+    }
+}
+
+fn local_fixed_volume(path: &Path) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::ffi::OsStrExt;
+        #[link(name = "kernel32")]
+        extern "system" {
+            fn GetDriveTypeW(root: *const u16) -> u32;
+        }
+        let Some(std::path::Component::Prefix(prefix)) = path.components().next() else {
+            return false;
+        };
+        let letter = match prefix.kind() {
+            Prefix::Disk(letter) | Prefix::VerbatimDisk(letter) => letter,
+            _ => return false,
+        };
+        let root: Vec<u16> = std::ffi::OsStr::new(&format!("{}:\\", letter as char))
+            .encode_wide()
+            .chain(Some(0))
+            .collect();
+        // The NUL-terminated buffer lives across this read-only Win32 query.
+        unsafe { GetDriveTypeW(root.as_ptr()) == 3 }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = path;
+        true
+    }
+}
+
+impl Audit {
+    pub fn open(
+        path: &str,
+        case_id: &Value,
+        purpose: &'static str,
+        model: &str,
+    ) -> io::Result<Self> {
+        let invalid = || io::Error::new(io::ErrorKind::InvalidInput, "audit_unavailable");
+        let case_id = case_id
+            .as_str()
+            .filter(|id| {
+                !id.is_empty()
+                    && id.len() <= 100
+                    && id
+                        .bytes()
+                        .all(|c| c.is_ascii_alphanumeric() || b"_-+.".contains(&c))
+            })
+            .ok_or_else(invalid)?;
+        if !matches!(model, "gpt-6.1-sol" | "gpt-5.6-sol") {
+            return Err(invalid());
+        }
+        let requested = Path::new(path);
+        if !requested.is_absolute() || requested.file_name().is_none() {
+            return Err(invalid());
+        }
+        let parent = requested.parent().ok_or_else(invalid)?;
+        for node in parent.ancestors() {
+            let metadata = std::fs::symlink_metadata(node)?;
+            if metadata.file_type().is_symlink() {
+                return Err(invalid());
+            }
+            #[cfg(windows)]
+            {
+                use std::os::windows::fs::MetadataExt;
+                if metadata.file_attributes() & 0x400 != 0 {
+                    return Err(invalid());
+                }
+            }
+        }
+        let parent = parent.canonicalize()?;
+        let repo = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../..")
+            .canonicalize()?;
+        if parent.starts_with(repo) || !local_fixed_volume(&parent) {
+            return Err(invalid());
+        }
+        let target = parent.join(requested.file_name().ok_or_else(invalid)?);
+        if let Ok(metadata) = std::fs::symlink_metadata(&target) {
+            if !metadata.is_file() || metadata.file_type().is_symlink() {
+                return Err(invalid());
+            }
+            #[cfg(windows)]
+            {
+                use std::os::windows::fs::MetadataExt;
+                if metadata.file_attributes() & 0x400 != 0 {
+                    return Err(invalid());
+                }
+            }
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::MetadataExt;
+                if metadata.nlink() != 1 {
+                    return Err(invalid());
+                }
+            }
+        }
+        let file = OpenOptions::new().append(true).create(true).open(target)?;
+        #[cfg(windows)]
+        {
+            use std::os::windows::io::AsRawHandle;
+            #[repr(C)]
+            struct FileInformation {
+                attributes: u32,
+                creation_time: [u32; 2],
+                access_time: [u32; 2],
+                write_time: [u32; 2],
+                volume_serial: u32,
+                size_high: u32,
+                size_low: u32,
+                links: u32,
+                index_high: u32,
+                index_low: u32,
+            }
+            #[link(name = "kernel32")]
+            extern "system" {
+                fn GetFileInformationByHandle(
+                    handle: *mut std::ffi::c_void,
+                    info: *mut FileInformation,
+                ) -> i32;
+            }
+            let mut info = std::mem::MaybeUninit::<FileInformation>::uninit();
+            // The owned File handle remains live; Windows initializes the full
+            // documented structure on success. No data bytes are read here.
+            let info = unsafe {
+                if GetFileInformationByHandle(file.as_raw_handle(), info.as_mut_ptr()) == 0 {
+                    return Err(invalid());
+                }
+                info.assume_init()
+            };
+            if info.links != 1 || info.attributes & 0x400 != 0 {
+                return Err(invalid());
+            }
+        }
+        Ok(Self {
+            file,
+            request_id: uuid::Uuid::now_v7().to_string(),
+            case_id: case_id.to_owned(),
+            purpose,
+            model: model.to_owned(),
+            dispatched: false,
+            http_status: None,
+            usage: Value::Null,
+            reason_code: None,
+        })
+    }
+
+    fn append(&mut self, event: &str, code: Option<&str>) -> io::Result<()> {
+        let timestamp_ms = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_err(|_| io::Error::other("clock_unavailable"))?
+            .as_millis();
+        let record = json!({"request_id":self.request_id,"case_id":self.case_id,
+            "purpose":self.purpose,"model":self.model,"timestamp_ms":timestamp_ms,
+            "event":event,"dispatch_intent":event == "dispatch","dispatched":self.dispatched,"http_status":self.http_status,
+            "usage":self.usage,"code":code,"reason_code":self.reason_code});
+        let mut line = serde_json::to_vec(&record)?;
+        line.push(b'\n');
+        self.file.write_all(&line)?;
+        self.file.flush()?;
+        self.file.sync_data()
+    }
+
+    pub fn dispatch(&mut self) -> io::Result<()> {
+        self.append("dispatch", None)?;
+        self.dispatched = true;
+        Ok(())
+    }
+
+    pub fn finish(&mut self, response: &Value) -> io::Result<()> {
+        self.reason_code = response
+            .pointer("/error/reason_code")
+            .and_then(Value::as_str)
+            .map(str::to_owned);
+        if self.http_status.is_none() {
+            self.http_status = response
+                .pointer("/error/http_status")
+                .and_then(Value::as_u64)
+                .and_then(|status| u16::try_from(status).ok());
+        }
+        let code = response.pointer("/error/code").and_then(Value::as_str);
+        self.append(if self.dispatched { "result" } else { "refused" }, code)
+    }
+
+    pub fn record_usage(&mut self, raw: &Value) {
+        let Some(usage) = raw.get("usage").and_then(Value::as_object) else {
+            return;
+        };
+        let mut safe = serde_json::Map::new();
+        for name in ["prompt_tokens", "completion_tokens", "total_tokens"] {
+            if let Some(value) = usage.get(name).and_then(Value::as_u64) {
+                safe.insert(name.to_owned(), json!(value));
+            }
+        }
+        for name in ["prompt_tokens_details", "completion_tokens_details"] {
+            let mut details = serde_json::Map::new();
+            for key in [
+                "cached_tokens",
+                "reasoning_tokens",
+                "accepted_prediction_tokens",
+                "rejected_prediction_tokens",
+            ] {
+                if let Some(value) = usage
+                    .get(name)
+                    .and_then(|item| item.get(key))
+                    .and_then(Value::as_u64)
+                {
+                    details.insert(key.to_owned(), json!(value));
+                }
+            }
+            if !details.is_empty() {
+                safe.insert(name.to_owned(), Value::Object(details));
+            }
+        }
+        self.usage = Value::Object(safe);
+    }
+}

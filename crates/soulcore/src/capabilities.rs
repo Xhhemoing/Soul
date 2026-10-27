@@ -1,6 +1,6 @@
 //! Shared read/draft/proposal capabilities over a caller-authorized snapshot.
 //! No database discovery, filesystem access, or side-effect executor lives here.
-use crate::commands::policy::{e1_plan, E1Outcome, E1Refusal, PolicySession};
+use crate::commands::policy::{e1_plan, E1Dispatch, E1Outcome, E1Refusal, PolicySession};
 use serde::Serialize;
 use serde_json::{json, Value};
 pub use soul_draft::owner_voice::HistoryMessage as CapabilityMessage;
@@ -90,6 +90,40 @@ pub fn generate_approved(
     body: RedactedBody,
     confirmed: bool,
 ) -> Result<E1Outcome, E1Refusal> {
+    prepare_approved(endpoint, model, key, identifiers, purpose, body, confirmed)?.execute()
+}
+
+/// A consumed one-request approval, ready for the transport. Callers may record
+/// dispatch metadata before executing without retaining or exposing the body.
+pub struct ApprovedGeneration {
+    dispatch: E1Dispatch,
+}
+
+impl std::fmt::Debug for ApprovedGeneration {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("ApprovedGeneration { .. }")
+    }
+}
+
+impl ApprovedGeneration {
+    /// Execute once. Failure to record the caller's dispatch audit should drop
+    /// this value; dropping it never sends a request or restores its approval.
+    pub fn execute(self) -> Result<E1Outcome, E1Refusal> {
+        self.dispatch.execute()
+    }
+}
+
+/// Prepare through the same policy checks used by ordinary generation. There
+/// is no HTTP request until the returned owned value is explicitly executed.
+pub fn prepare_approved(
+    endpoint: &str,
+    model: &str,
+    key: Option<BearerKey>,
+    identifiers: KnownIdentifiers,
+    purpose: E1Purpose,
+    body: RedactedBody,
+    confirmed: bool,
+) -> Result<ApprovedGeneration, E1Refusal> {
     let mut policy = PolicySession::with_user_endpoint(endpoint, identifiers)
         .map_err(soul_policy::net_guard::EgressDenied::from)?;
     let origin = Origin::parse(endpoint).map_err(soul_policy::net_guard::EgressDenied::from)?;
@@ -104,10 +138,14 @@ pub fn generate_approved(
         .min(u64::MAX as u128) as u64;
     if !confirmed {
         // No token is issued. The ordinary policy path reports the refusal.
-        return policy.e1_generate_for(purpose, model, body, uuid::Uuid::nil(), now_ms);
+        return policy
+            .prepare_e1_for(purpose, model, body, uuid::Uuid::nil(), now_ms)
+            .map(|dispatch| ApprovedGeneration { dispatch });
     }
     let token = policy
         .issue_token(CapabilityScope::E1Generate, PlanHash::of(&plan), now_ms)
         .map_err(|_| E1Refusal::NotConfigured)?;
-    policy.e1_generate_for(purpose, model, body, token.token_id(), now_ms)
+    policy
+        .prepare_e1_for(purpose, model, body, token.token_id(), now_ms)
+        .map(|dispatch| ApprovedGeneration { dispatch })
 }

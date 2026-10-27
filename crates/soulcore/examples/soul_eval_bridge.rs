@@ -8,10 +8,12 @@ use soul_policy::e1::{BearerKey, E1Purpose};
 use soul_policy::net_guard::Origin;
 use soul_policy::redactor::{KnownIdentifiers, Redactor};
 use soul_policy::reply_intent::ReplyIntent;
-use soulcore::capabilities::{generate_approved, CapabilityContext};
+use soulcore::capabilities::{prepare_approved, CapabilityContext};
 use soulcore::commands::policy::E1Refusal;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{self, BufRead, Write};
+#[path = "soul_eval_bridge/audit.rs"]
+mod audit;
 
 #[derive(Deserialize, Default)]
 struct Approval {
@@ -41,6 +43,8 @@ struct Case {
 struct Request {
     id: Value,
     operation: String,
+    #[serde(default)]
+    audit_path: String,
     #[serde(default)]
     model: String,
     #[serde(default)]
@@ -171,6 +175,37 @@ fn citations(
 }
 
 fn process(request: Request) -> Value {
+    if request.operation == "tool" && request.tool != "draft_reply" {
+        return process_inner(request, None);
+    }
+    let purpose = if requests_reply(&request) {
+        if request.variant.starts_with("V3") {
+            "draft_v3"
+        } else {
+            "draft_v2"
+        }
+    } else if request.operation == "judge" {
+        "evaluation"
+    } else {
+        "owner_chat"
+    };
+    let mut audit =
+        match audit::Audit::open(&request.audit_path, &request.id, purpose, &request.model) {
+            Ok(audit) => audit,
+            Err(_) => return error(&request.id, "audit_unavailable", None),
+        };
+    let mut response = process_inner(request, Some(&mut audit));
+    response["http_status"] = json!(audit.http_status.or_else(|| response
+        .pointer("/error/http_status")
+        .and_then(Value::as_u64)
+        .and_then(|value| u16::try_from(value).ok())));
+    if audit.finish(&response).is_err() {
+        return error(&response["id"], "audit_write_failed", audit.http_status);
+    }
+    response
+}
+
+fn process_inner(request: Request, audit: Option<&mut audit::Audit>) -> Value {
     let id = &request.id;
     if request.operation == "tool" && request.tool != "draft_reply" {
         let context = CapabilityContext::new(&request.history, request.case.as_of);
@@ -361,7 +396,7 @@ fn process(request: Request) -> Value {
         Ok(key) => key,
         Err(_) => return error(id, "invalid_key", None),
     };
-    let outcome = match generate_approved(
+    let dispatch = match prepare_approved(
         &request.endpoint,
         &request.model,
         Some(key),
@@ -370,6 +405,22 @@ fn process(request: Request) -> Value {
         body,
         true,
     ) {
+        Ok(dispatch) => dispatch,
+        Err(ref refusal @ (E1Refusal::Hitl(_) | E1Refusal::Egress(_))) => {
+            let mut response = error(id, "generation_refused", None);
+            response["error"]["reason_code"] = json!(refusal.reason_code().as_str());
+            return response;
+        }
+        Err(E1Refusal::NotConfigured) => return error(id, "not_configured", None),
+        Err(E1Refusal::Transport(_)) => return error(id, "transport_failed", None),
+    };
+    let Some(audit) = audit else {
+        return error(id, "audit_unavailable", None);
+    };
+    if audit.dispatch().is_err() {
+        return error(id, "audit_write_failed", None);
+    }
+    let outcome = match dispatch.execute() {
         Ok(outcome) => outcome,
         Err(E1Refusal::Transport(soul_egress::EgressError::HttpStatus { status, .. })) => {
             return error(id, "http_status", Some(status))
@@ -380,9 +431,11 @@ fn process(request: Request) -> Value {
         Err(E1Refusal::NotConfigured) => return error(id, "not_configured", None),
         Err(E1Refusal::Transport(_)) => return error(id, "transport_failed", None),
     };
+    audit.http_status = Some(outcome.status);
     let Ok(raw) = serde_json::from_str::<Value>(&outcome.body) else {
         return error(id, "invalid_response", None);
     };
+    audit.record_usage(&raw);
     let Some(text) = raw
         .pointer("/choices/0/message/content")
         .and_then(Value::as_str)
@@ -411,7 +464,10 @@ fn process(request: Request) -> Value {
 mod tests {
     use super::*;
     fn request(extra: Value) -> Request {
-        let mut value = json!({"id":"test","operation":"draft","case":{"contact_id":"contact-a","as_of":10,"context":[]}});
+        let audit =
+            std::env::temp_dir().join(format!("soul-eval-audit-{}.jsonl", uuid::Uuid::now_v7()));
+        let mut value = json!({"id":"test","operation":"draft","model":"gpt-6.1-sol",
+            "audit_path":audit,"case":{"contact_id":"contact-a","as_of":10,"context":[]}});
         for (key, value_extra) in extra.as_object().unwrap() {
             value[key] = value_extra.clone();
         }

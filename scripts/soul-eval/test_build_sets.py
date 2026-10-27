@@ -116,9 +116,11 @@ class ActualBridgeShapeTests(unittest.TestCase):
         seed = build.build_local_sets(rows)['qa_seeds'][0]
         request = {'id': 'synthetic-qa-shape', 'operation': 'judge',
                    'case': common.project_case(seed, common.safe_history(rows, seed)), 'history': [],
-                   'approval': {'confirmed': False}}
-        completed = subprocess.run([str(binary)], input=json.dumps(request, ensure_ascii=False) + '\n',
-                                   capture_output=True, text=True, encoding='utf-8', timeout=10)
+                   'model': 'gpt-5.6-sol', 'approval': {'confirmed': False}}
+        with tempfile.TemporaryDirectory() as folder:
+            request['audit_path'] = str(Path(folder) / 'audit.jsonl')
+            completed = subprocess.run([str(binary)], input=json.dumps(request, ensure_ascii=False) + '\n',
+                                       capture_output=True, text=True, encoding='utf-8', timeout=10)
         self.assertEqual(completed.returncode, 0)
         response = json.loads(completed.stdout)
         self.assertEqual(response['id'], request['id'])
