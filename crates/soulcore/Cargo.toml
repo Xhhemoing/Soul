@@ -12,6 +12,10 @@ description = "Soul orchestration core. WP01 ships configuration defaults and a 
 # `deny.toml` both check that it stays the only way. Everything that decides
 # whether a request may be made is in `soul-policy`, which has no HTTP client
 # of its own.
+[features]
+default = []
+local-validation = []
+
 [dependencies]
 soul-schema = { workspace = true }
 soul-store-api = { workspace = true }

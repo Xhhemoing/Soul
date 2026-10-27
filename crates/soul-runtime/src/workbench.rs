@@ -342,6 +342,16 @@ impl Runtime {
                                 session.discard_draft();
                             }
                         }
+                    } else if matches!(op.state, "cancelled" | "invalidated") {
+                        // Withdrawal still suppresses the draft and keeps its
+                        // state. Preserve only this fixed transport refusal so
+                        // the author host can stop instead of retrying a key
+                        // that was rejected while the request was in flight.
+                        if let Ok(Err(error)) = result {
+                            if error.explanation == "the endpoint answered 401" {
+                                op.failure = Some(error);
+                            }
+                        }
                     }
                 }
                 drafts.reconcile(&mut session);

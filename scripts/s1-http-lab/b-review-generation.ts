@@ -18,7 +18,16 @@ export async function generationHost(path: string): Promise<PrivateHost> {
     let response: Response;
     try { response = await fetch(endpoint + path, { method: encoded === undefined ? "GET" : "POST", redirect: "error", headers: { Authorization: `Bearer ${token}`, ...(encoded === undefined ? {} : { "Content-Type": "application/json" }) }, body: encoded, signal: AbortSignal.timeout(15000) }); }
     catch { throw new ReviewError("GENERATION_TRANSPORT_UNKNOWN_NO_RETRY"); }
-    if (!response.ok) throw new ReviewError(`GENERATION_HTTP_${response.status}`);
+    if (!response.ok) {
+      // An inbound host 401 is not evidence of an upstream 401. Only the
+      // existing settled-result refusal carries that fixed core explanation.
+      if (response.status === 409 && path.endsWith("/result")) {
+        let refusal: any; try { refusal = await response.json(); } catch {}
+        check(object(refusal) && Object.keys(refusal).length === 2 && typeof refusal.reason_code === "string" && refusal.reason_code.length > 0 && typeof refusal.explanation === "string" && refusal.explanation.length > 0, "GENERATION_FAILURE_DIAGNOSIS_UNKNOWN_NO_RETRY");
+        if (refusal?.explanation === "the endpoint answered 401") throw new ReviewError("UPSTREAM_HTTP_401");
+      }
+      throw new ReviewError(`GENERATION_HTTP_${response.status}`);
+    }
     try { return await response.json(); } catch { throw new ReviewError("GENERATION_INVALID_RESPONSE"); }
   } };
 }
@@ -29,12 +38,19 @@ export function reviewIntent(value: unknown): ReviewIntent {
   const note = value.note.trim(); check(Array.from(note).length <= 60 && (value.kind !== "custom" || note.length > 0), "INVALID_REPLY_INTENT");
   return { kind: value.kind, note };
 }
-export function createGeneration(getBundle: () => ReviewBundle | null, host: PrivateHost | null, verifyFreshness?: FreshnessCheck, browseOnly = false) {
+export function createGeneration(getBundle: () => ReviewBundle | null, host: PrivateHost | null, verifyFreshness?: FreshnessCheck, browseOnly = false, onFatal?: () => void) {
   const unavailableReason = browseOnly ? "仅浏览历史片段：未启用回复生成。" : "尚未生成：本机凭据未就绪";
   let revision = 0; let plan: any = null; let snapshot: any = null; let result: any = null; let phase = "idle"; let reason: string | null = host ? null : unavailableReason;
   let active: { id: string; revision: number; cancelled: boolean; view: any; conditions: any } | null = null; let busy = false; let hostMode: "fake" | "real" | null = null; let conditions: any = null;
   const resultCache = new Map<string, { snapshot: any; result: any }>();
   const ratings = new Map<string, Record<string, any>>();
+  let fatal: string | null = null; let fatalNotified = false;
+  const available = () => check(fatal === null, fatal ?? "UPSTREAM_HTTP_401");
+  const latch = (error: unknown) => {
+    if (error instanceof ReviewError && ["UPSTREAM_HTTP_401", "GENERATION_FAILURE_DIAGNOSIS_UNKNOWN_NO_RETRY"].includes(error.message)) {
+      fatal = error.message; plan = null; snapshot = null; result = null; resultCache.clear();
+    }
+  };
   const capture = (id: string, mode: SelectionMode) => {
     const bundle = getBundle(); check(bundle !== null, "MATERIAL_RELEASED");
     const candidate = bundle.candidates.find((row) => row.id === id); check(candidate, "CANDIDATE_UNAVAILABLE");
@@ -43,6 +59,7 @@ export function createGeneration(getBundle: () => ReviewBundle | null, host: Pri
     return { id, mode, projection, identity, material: JSON.stringify(projection), synthetic: bundle.synthetic };
   };
   const fresh = async (value: any, ticket: number) => {
+    available();
     check(ticket === revision, "PREPARATION_INVALIDATED");
     check(JSON.stringify(capture(value.id, value.mode)) === JSON.stringify(value), "SOURCE_CHANGED");
     check(verifyFreshness ? await verifyFreshness(value.id, value.projection, value.identity) : value.synthetic === true, "SOURCE_FRESHNESS_UNAVAILABLE_OR_CHANGED");
@@ -57,8 +74,9 @@ export function createGeneration(getBundle: () => ReviewBundle | null, host: Pri
   const discard = async (ticket?: number) => {
     if (host) await mutateCore(async () => { if (ticket !== undefined && ticket !== revision) return; try { await host.request("/v1/review/draft/discard", {}); } catch {} });
   };
-  const state = () => ({ configured: host !== null, revision, phase, reason, plan, operation: active?.view ?? null, result, ratings: [...ratings.values()] });
+  const state = () => ({ configured: host !== null, revision, phase: fatal ? "error" : phase, reason: fatal ?? reason, plan, operation: active?.view ?? null, result, ratings: [...ratings.values()] });
   const invalidate = async (preserveResult = false) => {
+    if (fatal) return state();
     if (!preserveResult && result) resultCache.delete(result.candidate_id);
     const ticket = ++revision; plan = null; snapshot = null; result = null; reason = host ? null : unavailableReason; phase = active ? "settling" : "idle";
     const op = active;
@@ -69,16 +87,18 @@ export function createGeneration(getBundle: () => ReviewBundle | null, host: Pri
     } else await discard();
     return state();
   };  return {
-    state, invalidate,
+    state, invalidate, failure: () => fatal,
     async activate(body: any) {
+      available();
       check(typeof body?.candidate_id === "string", "CANDIDATE_UNAVAILABLE");
       const invalidating = invalidate(true), ticket = revision;
-      await invalidating; if (ticket !== revision || active) return state();
+      await invalidating; available(); if (ticket !== revision || active) return state();
       const cached = resultCache.get(body.candidate_id);
       if (cached) try { await fresh(cached.snapshot, ticket); if (ticket === revision) { result = cached.result; phase = result.usable ? "generated" : "generation_incomplete"; reason = result.usable ? null : result.failure_notice; } }
       catch { if (ticket === revision) { resultCache.delete(body.candidate_id); result = null; phase = "error"; reason = "SOURCE_CHANGED_CACHED_RESULT_REVOKED"; } }
       return state();
     },    async prepare(body: any) {
+      available();
       check(host, "GENERATION_CREDENTIALS_UNAVAILABLE"); check(!busy && !active, "GENERATION_STILL_SETTLING");
       check(object(body) && typeof body.candidate_id === "string" && (body.mode === "target_only" || body.mode === "context_target") && body.third_party_original_confirmed === true && body.identifiers_reviewed === true, "HUMAN_REVIEW_REQUIRED");
       const words = (value: unknown): string[] => { check(Array.isArray(value) && value.every((word) => typeof word === "string" && word.trim().length > 0 && Array.from(word.trim()).length <= 128), "INVALID_REDACTION_WORDS"); return value.map((word) => word.trim()); };
@@ -100,6 +120,7 @@ export function createGeneration(getBundle: () => ReviewBundle | null, host: Pri
       finally { busy = false; }
     },
     async approve(body: any) {
+      available();
       check(host && !busy && !active && plan && snapshot && body?.revision === revision, "APPROVAL_UNAVAILABLE_OR_ALREADY_USED");
       const ticket = revision, held = plan, current = snapshot; plan = null; phase = "starting"; busy = true;
       try { await fresh(current, ticket); active = { id: randomUUID(), revision: ticket, cancelled: false, conditions, view: { physical_running: true, state: "unknown", result_available: false } };
@@ -113,6 +134,18 @@ export function createGeneration(getBundle: () => ReviewBundle | null, host: Pri
       const op = active; busy = true;
       try { op.view = await host.request(`/v1/review/draft/operations/${op.id}`); check(op.view.operation_id === op.id && typeof op.view.physical_running === "boolean", "OPERATION_ID_MISMATCH");
         if (op.view.physical_running) { phase = op.cancelled ? "settling" : "running"; return state(); }
+        // The existing result route can retain a refusal after withdrawal,
+        // while state remains cancelled/invalidated and no draft is available.
+        // Inspect it before releasing active; ordinary withdrawal refusals
+        // retain their original outcome, but an upstream 401 must latch.
+        if (["failed", "cancelled", "invalidated"].includes(op.view.state)) {
+          try { await host.request(`/v1/review/draft/operations/${op.id}/result`); throw new ReviewError("GENERATION_FAILURE_DIAGNOSIS_UNKNOWN_NO_RETRY"); }
+          catch (error) {
+            if (error instanceof ReviewError && error.message === "GENERATION_HTTP_409") { if (op.view.state === "failed") throw error; }
+            else if (error instanceof ReviewError && error.message === "UPSTREAM_HTTP_401") throw error;
+            else throw new ReviewError("GENERATION_FAILURE_DIAGNOSIS_UNKNOWN_NO_RETRY");
+          }
+        }
         if (!op.cancelled && op.revision === revision && op.view.result_available) {
           await fresh(snapshot, op.revision); const value = await host.request(`/v1/review/draft/operations/${op.id}/result`); await fresh(snapshot, op.revision);
           check(value.draft?.delivery === false && typeof value.draft.text === "string", "DRAFT_RESULT_INVALID");
@@ -120,11 +153,12 @@ export function createGeneration(getBundle: () => ReviewBundle | null, host: Pri
         } else { result = null; phase = op.cancelled ? "cancelled" : "error"; reason = op.cancelled ? "已取消且物理运行已结算" : op.view.reason_code ?? "GENERATION_WITHOUT_RESULT"; }
         active = null; snapshot = null; await discard(op.revision); return state();
       } catch (error) {
+        latch(error);
         if (active === op && !op.view.physical_running) active = null;
         if (op.revision === revision) { result = null; plan = null; if (!active) snapshot = null; reason = error instanceof ReviewError ? error.message : "RESULT_UNAVAILABLE"; phase = active ? "settling" : "error"; }
         if (!active) await discard(op.revision); throw error;
       }
-      finally { busy = false; }
+      finally { busy = false; if (fatal && !fatalNotified) { fatalNotified = true; onFatal?.(); } }
     },
     rate(body: any) {
       const candidate = getBundle()?.candidates.find((row) => row.id === body?.candidate_id);
@@ -137,6 +171,6 @@ export function createGeneration(getBundle: () => ReviewBundle | null, host: Pri
         host_mode: observed?.host_mode ?? null, material_mode: observed?.material_mode ?? null, usage: observed?.usage ?? null,
         quality_eligible: !!draft && draft.host_mode === "real" && draft.actual_source === "user_endpoint" && draft.fallback === null });
       return state();
-    },    async shutdown() { await invalidate(); const until = Date.now() + 180000; while (active && Date.now() < until) { try { await this.poll(); } catch {} if (active) await new Promise((resolve) => setTimeout(resolve, 50)); } resultCache.clear(); ratings.clear(); conditions = null; host?.clear?.(); },
+    },    async shutdown() { await invalidate(); const until = Date.now() + 180000; while (active && Date.now() < until) { try { await this.poll(); } catch {} if (active) await new Promise((resolve) => setTimeout(resolve, 50)); } check(!active, "GENERATION_SETTLEMENT_UNKNOWN"); resultCache.clear(); ratings.clear(); conditions = null; host?.clear?.(); },
   };
 }

@@ -164,7 +164,7 @@ impl ApiServer {
             ));
         }
         session
-            .configure_user_endpoint(configuration)
+            .configure_ephemeral_user_endpoint(configuration)
             .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "lab endpoint refused"))?;
         // Deliberately not new_synthetic: the default synthetic server's
         // external-model denial must not be relaxed for this trusted host.

@@ -31,14 +31,18 @@ export async function createReviewer(input: ReviewBundle | null, options: Review
   const metadataCounts = { candidate_count: input.candidate_count, synthetic: input.synthetic, source_kind: input.source_kind, exclusions: input.exclusions, redaction: input.redaction };
   let held: ReviewBundle | null = input; input = null; let capability = randomBytes(32).toString("base64url");
   const nonce = randomBytes(24).toString("base64url"), expiresAt = new Date(Date.now() + ttlMs).toISOString();
-  const generation = createGeneration(() => held, options.generationCredentialsPath ? await generationHost(options.generationCredentialsPath) : null, options.verifyFreshness, options.browseOnly ?? false);
+  const generation = createGeneration(() => held, options.generationCredentialsPath ? await generationHost(options.generationCredentialsPath) : null, options.verifyFreshness, options.browseOnly ?? false, () => { void close().catch(() => {}); });
   let stopped = false, origin = "", authority = ""; let timer: ReturnType<typeof setTimeout> | undefined;
-  let resolveClosed!: () => void; const closed = new Promise<void>((resolve) => { resolveClosed = resolve; });
+  let resolveClosed!: () => void, rejectClosed!: (error: unknown) => void; const closed = new Promise<void>((resolve, reject) => { resolveClosed = resolve; rejectClosed = reject; });
+  void closed.catch(() => {}); // A caller can attach its settlement handler after creation.
   const close = async () => {
     if (!stopped) { stopped = true; clearTimeout(timer); if (held) held.candidates.length = 0; held = null; capability = "";
+      try {
       const scores = generation.state().ratings;
       if (options.receiptPath) try { await writeFile(options.receiptPath, JSON.stringify({ group: "B", recorded_at: new Date().toISOString(), ratings: scores }, null, 2) + "\n", { encoding: "utf8", flag: "wx", mode: 0o600 }); } catch {}
-      server.close(); server.closeAllConnections(); await generation.shutdown(); resolveClosed(); }
+      server.close(); server.closeAllConnections(); await generation.shutdown(); resolveClosed();
+      } catch (error) { rejectClosed(error); }
+    }
     await closed;
   };
   const reply = (response: ServerResponse, status: number, body: unknown) => { response.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff" }); response.end(JSON.stringify(body)); };
@@ -57,7 +61,7 @@ export async function createReviewer(input: ReviewBundle | null, options: Review
       // Inbound headers/body retain their 5s deadline. Only the authenticated
       // generation response may span bounded 15s source/host calls.
       if (request.url?.startsWith("/api/generation/")) request.socket.setTimeout(120000);
-      if (request.url === "/api/close") { check(Object.keys(body).length === 0, "INVALID_REQUEST"); response.once("finish", () => { void close(); }); reply(response, 200, { code: "CLOSED" }); return; }
+      if (request.url === "/api/close") { check(Object.keys(body).length === 0, "INVALID_REQUEST"); response.once("finish", () => { void close().catch(() => {}); }); reply(response, 200, { code: "CLOSED" }); return; }
       check(held !== null && !stopped, "MATERIAL_RELEASED");
       if (request.url === "/api/bundle") { check(Object.keys(body).length === 0, "INVALID_REQUEST"); reply(response, 200, held); return; }
       let value: unknown;
@@ -78,7 +82,7 @@ export async function createReviewer(input: ReviewBundle | null, options: Review
     for (let attempt = 0; ; attempt++) { try { await new Promise<void>((resolve, reject) => { const fail = (error: Error) => reject(error); server.once("error", fail); server.listen(randomInt(49152, 65536), "127.0.0.1", () => { server.off("error", fail); resolve(); }); }); break; } catch (error) { if ((error as NodeJS.ErrnoException).code !== "EADDRINUSE" || attempt >= 7) throw new ReviewError("LOOPBACK_BIND_FAILED"); } }
     authority = `127.0.0.1:${(server.address() as { port: number }).port}`; origin = `http://${authority}`; const url = `${origin}/#${capability}`;
     if (options.metadataPath) await writeFile(options.metadataPath, JSON.stringify({ group: "B", url, expires_at: expiresAt, ...metadataCounts }, null, 2) + "\n", { encoding: "utf8", flag: "wx", mode: 0o600 });
-    timer = setTimeout(() => { void close(); }, ttlMs); return { origin, url, close, closed };
+    timer = setTimeout(() => { void close().catch(() => {}); }, ttlMs); return { origin, url, close, closed, failure: generation.failure };
   } catch (error) { await close(); throw error instanceof ReviewError ? error : new ReviewError("REVIEWER_START_FAILED"); }
 }
 export function reviewerCliOptions(args: string[]): ReviewerOptions {
@@ -94,5 +98,5 @@ export function reviewerCliOptions(args: string[]): ReviewerOptions {
 async function cli(args: string[]) {
   // Configuration is checked before consuming any source text from stdin.
   const options = reviewerCliOptions(args); const viewer = await createReviewer(await readBundle(process.stdin), options);
-  process.stdout.write(options.browseOnly ? "B_BROWSE_ONLY_READY\n" : "B_REVIEWER_READY\n"); const stop = () => { void viewer.close(); }; process.once("SIGINT", stop); process.once("SIGTERM", stop); await viewer.closed; process.removeListener("SIGINT", stop); process.removeListener("SIGTERM", stop);
+  process.stdout.write(options.browseOnly ? "B_BROWSE_ONLY_READY\n" : "B_REVIEWER_READY\n"); const stop = () => { void viewer.close().catch(() => {}); }; process.once("SIGINT", stop); process.once("SIGTERM", stop); await viewer.closed; process.removeListener("SIGINT", stop); process.removeListener("SIGTERM", stop); check(viewer.failure() === null, viewer.failure()!);
 }if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) void cli(process.argv.slice(2)).catch((error) => { process.stderr.write(`${error instanceof ReviewError ? error.message : "B_REVIEWER_FAILED"}\n`); process.exitCode = 1; });

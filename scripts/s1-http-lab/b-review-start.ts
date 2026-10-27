@@ -49,6 +49,11 @@ async function sourceBundle(options: StartOptions) {
   try { const [bundle, code] = await Promise.all([readBundle(child.stdout!), exited]); check(code === 0 && bundle.synthetic === options.synthetic, "SOURCE_READER_FAILED"); return bundle; }
   catch { child.kill(); await exited; throw new ReviewError("SOURCE_READER_FAILED"); } finally { clearTimeout(timer); }
 }
+export async function settleReview(viewer: { closed: Promise<void>; failure(): string | null }, stopHost: () => Promise<void>) {
+  try { try { await viewer.closed; } finally { await stopHost(); } }
+  catch (error) { if (viewer.failure() === "UPSTREAM_HTTP_401") throw new ReviewError("UPSTREAM_HTTP_401_WITH_SETTLEMENT_UNKNOWN"); throw error; }
+  check(viewer.failure() === null, viewer.failure()!);
+}
 export async function startReview(options: StartOptions) {
   await absent(options.metadataPath); if (options.receiptPath) await absent(options.receiptPath);
   const deadline = Date.now() + 20 * 60 * 1000; let host: ChildProcess | null = null; let hostExit: Promise<number | null> | null = null; let hostStopped = false;
@@ -82,7 +87,7 @@ export async function startReview(options: StartOptions) {
     const viewerOptions: ReviewerOptions = { metadataPath: options.metadataPath, receiptPath: options.receiptPath, generationCredentialsPath: credentialsPath, browseOnly: options.mode === "browse-only",
       ttlMs: Math.max(1, deadline - Date.now()), verifyFreshness: options.synthetic ? undefined : executableFreshness(options.sourceExecutable, options.sourceRoot!) };
     const viewer = await createReviewer(bundle, viewerOptions);
-    const closed = viewer.closed.then(stopHost, async (error) => { await stopHost(); throw error; });
+    const closed = settleReview(viewer, stopHost);
     return { origin: viewer.origin, url: viewer.url, closed, close: async () => { await viewer.close(); await closed; }, mode: options.mode, configured: options.mode !== "browse-only" };
   } catch (error) {
     if (host?.pid !== undefined) {

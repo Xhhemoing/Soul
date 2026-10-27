@@ -9,7 +9,7 @@ description = "Synthetic-only authenticated loopback read adapter for the shared
 
 [features]
 default = []
-local-validation = []
+local-validation = ["soulcore/local-validation"]
 
 [[example]]
 name = "s1_local_validation"

@@ -16,7 +16,7 @@ test("真实入口只使用显式源root、hostroot、origin/model/key-env，key
   assert.throws(()=>parseStartArgs(["--fake",...paths,"--host-executable",process.execPath,"--host-root","E:/Synthetic/new-host","--model","explicit-model"]),/FAKE_MODE_CANNOT_CONFIGURE_REAL_ENDPOINT/);
 });
 
-import { startReview } from "./b-review-start.ts";
+import { startReview, settleReview } from "./b-review-start.ts";
 import { reviewerCliOptions, createReviewer } from "./b-group-review.ts";
 import { mkdtemp, access } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -41,4 +41,9 @@ test("存在但早退的own host没有root时结算退出，保留启动错误�
   await assert.rejects(access(metadata));await assert.rejects(access(hostRoot));
   for(let count=0;count<20&&process.getActiveResourcesInfo().filter(name=>name==='ProcessWrap').length>before;count++)await new Promise(resolve=>setTimeout(resolve,10));
   assert.ok(process.getActiveResourcesInfo().filter(name=>name==='ProcessWrap').length<=before);
+});
+test("known upstream 401 is reported once with settlement unknown only after attempting host settlement",async()=>{
+  let attempted=false;
+  await assert.rejects(settleReview({closed:Promise.resolve(),failure:()=>"UPSTREAM_HTTP_401"},async()=>{attempted=true;throw new Error("SYNTHETIC_PRIVATE_SETTLEMENT_ERROR");}),error=>error instanceof Error&&error.message==="UPSTREAM_HTTP_401_WITH_SETTLEMENT_UNKNOWN");
+  assert.equal(attempted,true);
 });

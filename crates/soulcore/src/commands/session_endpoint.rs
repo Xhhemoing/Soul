@@ -94,6 +94,57 @@ impl StoredEndpoint {
 }
 
 impl Session {
+    /// Dedicated fresh lab hosts keep the bearer only in EndpointTransport.
+    /// StoredEndpoint carries metadata only: key_configured means a key was
+    /// saved, so it remains false here. Later ordinary settings saves cannot
+    /// serialize this bearer, and reopening cannot restore it.
+    #[cfg(feature = "local-validation")]
+    pub fn configure_ephemeral_user_endpoint(
+        &mut self,
+        configuration: EndpointConfiguration,
+    ) -> Result<ConfigSnapshot, SessionRefusal> {
+        if self.stored_endpoint.is_some() || self.config.llm_endpoint.is_some() {
+            return Err(refused("临时端点只用于尚未配置端点的新会话。"));
+        }
+        let origin = Origin::parse(&configuration.url).map_err(|_| SessionRefusal {
+            reason_code: ReasonCode::EgressTargetUnparsable.as_str().to_owned(),
+            explanation: super::ENDPOINT_UNPARSABLE_NOTICE.to_owned(),
+        })?;
+        let model = configuration.model.trim().to_owned();
+        if model.is_empty() || model.len() > 200 || model.chars().any(char::is_control) {
+            return Err(refused(
+                "请填写有效的模型名称（1 到 200 字节，不含控制字符）。",
+            ));
+        }
+        if !(1..=120).contains(&configuration.timeout_secs) {
+            return Err(refused("超时需要在 1 到 120 秒之间。"));
+        }
+        let key = match configuration.key_update {
+            EndpointKeyUpdate::Replace { value } => Some(value),
+            EndpointKeyUpdate::Clear => None,
+            EndpointKeyUpdate::Keep => return Err(refused("临时新会话没有可继承的密钥。")),
+        };
+        let canonical = origin.to_string();
+        let guard = NetGuard::new(
+            EgressConfig::with_user_endpoint(&canonical).map_err(|_| refused("端点设置无效。"))?,
+        );
+        let transport =
+            EndpointTransport::new(origin, configuration.timeout_secs, key).map_err(refused)?;
+        // All fallible validation precedes publication. No DPAPI/protect or
+        // configuration persistence is used by this separate lab-only path.
+        self.invalidate_drafts();
+        self.policy.configure_endpoint(guard, transport);
+        self.draft.set_model(model.clone());
+        self.config.llm_endpoint = Some(canonical.clone());
+        self.stored_endpoint = Some(StoredEndpoint {
+            origin: canonical,
+            model,
+            timeout_secs: configuration.timeout_secs,
+            protected_key: None,
+        });
+        Ok(self.snapshot())
+    }
+
     /// Validate and protect first, commit the entire file, then publish. A
     /// failed DPAPI call or atomic write cannot switch the live destination.
     pub fn configure_user_endpoint(

@@ -266,6 +266,9 @@ struct HeldEndpoint {
 }
 impl HeldEndpoint {
     fn start() -> Self {
+        Self::with_status(200)
+    }
+    fn with_status(status: u16) -> Self {
         use std::io::{Read, Write};
         let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
         listener.set_nonblocking(true).unwrap();
@@ -317,7 +320,7 @@ impl HeldEndpoint {
             let body =
                 serde_json::json!({"choices":[{"message":{"content":"Synthetic held reply."}}]})
                     .to_string();
-            let response=format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",body.len());
+            let response=format!("HTTP/1.1 {status} Synthetic\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",body.len());
             let _ = stream.write_all(response.as_bytes());
         });
         Self {
@@ -341,6 +344,94 @@ impl Drop for HeldEndpoint {
             worker.join().unwrap();
         }
     }
+}
+
+fn check_withdrawn_401(withdrawal: &str) {
+    let (_directory, runtime) = fixture();
+    let endpoint = HeldEndpoint::with_status(401);
+    runtime
+        .held_session()
+        .set_user_endpoint(&endpoint.url)
+        .unwrap();
+    let selection = selected(&runtime);
+    let plan = runtime
+        .prepare_conversation_draft(
+            &ctx(),
+            &ConversationDraftRequest {
+                selection_id: selection.selection_id,
+                include_original: false,
+                intent: None,
+            },
+        )
+        .unwrap();
+    let id = Uuid::now_v7();
+    runtime
+        .start_draft(
+            &ctx(),
+            &DraftStartRequest {
+                operation_id: id,
+                approval: plan.approval(),
+            },
+        )
+        .unwrap();
+    endpoint.received();
+    match withdrawal {
+        "cancel" => {
+            runtime.cancel_draft_operation(&ctx(), id).unwrap();
+        }
+        "discard" => {
+            runtime.discard_draft(&ctx()).unwrap();
+        }
+        "invalidate" => {
+            runtime
+                .held_session()
+                .set_user_endpoint("http://127.0.0.1:9")
+                .unwrap();
+        }
+        _ => unreachable!(),
+    }
+    let expected = if withdrawal == "invalidate" {
+        "invalidated"
+    } else {
+        "cancelled"
+    };
+    assert_eq!(runtime.draft_operation(&ctx(), id).unwrap().state, expected);
+    endpoint.respond();
+    let view = settled(&runtime, id);
+    assert_eq!(view.state, expected);
+    assert!(!view.result_available);
+    let error = runtime.draft_operation_result(&ctx(), id).unwrap_err();
+    assert_eq!(error.explanation, "the endpoint answered 401");
+    assert!(!error.explanation.contains("Synthetic held reply"));
+    let foreign = RuntimeContext::new(Caller::http(), None);
+    assert_eq!(
+        runtime
+            .draft_operation_result(&foreign, id)
+            .unwrap_err()
+            .reason_code,
+        "RUNTIME_CALLER_MISMATCH"
+    );
+    runtime.discard_draft(&ctx()).unwrap();
+    assert_eq!(
+        runtime
+            .draft_operation_result(&ctx(), id)
+            .unwrap_err()
+            .explanation,
+        "the endpoint answered 401"
+    );
+}
+
+#[test]
+fn withdrawn_401_after_cancel_is_still_observable_without_a_draft() {
+    check_withdrawn_401("cancel");
+}
+#[test]
+fn withdrawn_401_after_discard_is_still_observable_without_a_draft() {
+    check_withdrawn_401("discard");
+}
+#[test]
+fn withdrawn_401_after_invalidation_is_still_observable_without_a_draft() {
+    check_withdrawn_401("invalidate");
 }
 
 #[test]
