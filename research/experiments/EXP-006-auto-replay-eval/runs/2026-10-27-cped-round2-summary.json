@@ -1,0 +1,57 @@
+{
+ "gen_model": "gpt-6.1-sol",
+ "judge_model": "gpt-5.6-sol",
+ "summary": {
+  "V3_persona+style+retrieval": {
+   "fool_rate(judge picked AI as real; ideal 50%)": 0.45,
+   "stance_match": 0.517,
+   "style_1to5": 2.63,
+   "fabricated": 0.15,
+   "assistant_tone": 0.0,
+   "median_len_ratio(gen/real)": 0.94,
+   "char_bigram_cos_to_real": 0.044,
+   "n": 60
+  },
+  "V4_persona+guard": {
+   "fool_rate(judge picked AI as real; ideal 50%)": 0.45,
+   "stance_match": 0.483,
+   "style_1to5": 2.55,
+   "fabricated": 0.167,
+   "assistant_tone": 0.0,
+   "median_len_ratio(gen/real)": 0.81,
+   "char_bigram_cos_to_real": 0.034,
+   "n": 60
+  },
+  "V5_persona+guard+intent": {
+   "fool_rate(judge picked AI as real; ideal 50%)": 0.417,
+   "stance_match": 0.45,
+   "style_1to5": 2.52,
+   "fabricated": 0.133,
+   "assistant_tone": 0.017,
+   "median_len_ratio(gen/real)": 0.76,
+   "char_bigram_cos_to_real": 0.034,
+   "n": 60
+  }
+ },
+ "fool_by_owner": {
+  "吕子乔": {
+   "V3_persona+style+retrieval": 0.6,
+   "V4_persona+guard": 0.45,
+   "V5_persona+guard+intent": 0.4
+  },
+  "胡一菲": {
+   "V3_persona+style+retrieval": 0.4,
+   "V4_persona+guard": 0.4,
+   "V5_persona+guard+intent": 0.4
+  },
+  "童文洁": {
+   "V3_persona+style+retrieval": 0.35,
+   "V4_persona+guard": 0.5,
+   "V5_persona+guard+intent": 0.45
+  }
+ },
+ "usage": {
+  "prompt_tokens": 427554,
+  "completion_tokens": 20158
+ }
+}
