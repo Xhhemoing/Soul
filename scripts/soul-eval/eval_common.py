@@ -1,0 +1,209 @@
+"""Shared local data handling and the only transport: production Rust bridge.
+
+No HTTP implementation or production drafting prompt lives in this harness.
+Private files must stay outside the Git worktree. Keys remain in the bridge's
+inherited environment and are never serialized in requests or error messages.
+"""
+from datetime import datetime, timezone
+import json
+import os
+from pathlib import Path
+import subprocess
+import threading
+
+ENDPOINT = 'https://api.xhh.cloudns.be/v1'
+GENERATOR = 'gpt-6.1-sol'
+JUDGE = 'gpt-5.6-sol'
+REPO = Path(__file__).resolve().parents[2]
+
+
+class EvalError(Exception):
+    """Only fixed codes are exposed to the console."""
+
+
+class StopEgress(EvalError):
+    pass
+
+
+def message_timestamp(message):
+    value = message['occurred_at']
+    parsed = datetime.fromisoformat(value.replace('Z', '+00:00'))
+    if parsed.tzinfo is None:
+        raise EvalError('TIMEZONE_REQUIRED')
+    return parsed.timestamp()
+
+
+def source_id(message):
+    return message.get('_source_id', message['conversation_id'] + '#' + message['id'])
+
+
+def anonymous_index(index):
+    result = ''
+    while True:
+        result = chr(97 + index % 26) + result
+        index = index // 26 - 1
+        if index < 0:
+            return result
+
+
+def source_map(rows):
+    return [{'source_id': row['_source_id'], 'contact_id': row['_contact_id'],
+             'conversation_id': row['conversation_id'], 'message_id': row['id'],
+             'occurred_at': row['occurred_at']} for row in rows]
+
+
+def read_export(path):
+    with Path(path).open(encoding='utf-8-sig') as stream:
+        lines = [json.loads(line) for line in stream if line.strip()]
+    if not lines or lines[0].get('format') != 'soul-import-v1' or lines[0].get('version') != 1:
+        raise EvalError('INVALID_IMPORT_HEADER')
+    return normalize_messages(lines[1:])
+
+
+def normalize_messages(rows):
+    seen, scopes, normalized = set(), {}, []
+    for row in rows:
+        if row.get('type') != 'message' or any(not isinstance(row.get(key), str) or not row[key] for key in
+                ('id', 'occurred_at', 'sender_scope', 'conversation_id', 'sender_id', 'text')):
+            raise EvalError('INVALID_IMPORT_MESSAGE')
+        if row['sender_scope'] not in ('self', 'third_party'):
+            raise EvalError('INVALID_SENDER_SCOPE')
+        key = (row['conversation_id'], row['id'])
+        if key in seen:
+            raise EvalError('DUPLICATE_SOURCE_ID')
+        seen.add(key)
+        if row['sender_id'] in scopes and scopes[row['sender_id']] != row['sender_scope']:
+            raise EvalError('SENDER_SCOPE_CONFLICT')
+        scopes[row['sender_id']] = row['sender_scope']
+        message_timestamp(row)
+        normalized.append(dict(row))
+    normalized.sort(key=lambda row: (message_timestamp(row), row['conversation_id'], row['id']))
+    contacts = {contact: 'c_' + anonymous_index(index) for index, contact in enumerate(sorted({row['conversation_id'] for row in normalized}))}
+    speakers = {speaker: 's_' + anonymous_index(index) for index, speaker in enumerate(sorted({row['sender_id'] for row in normalized}))}
+    for index, row in enumerate(normalized):
+        row['_source_id'] = 'm_' + anonymous_index(index)
+        row['_contact_id'] = contacts[row['conversation_id']]
+        row['_speaker_id'] = speakers[row['sender_id']]
+    return normalized
+
+
+def bridge_message(row):
+    timestamp = message_timestamp(row)
+    if timestamp != int(timestamp):
+        raise EvalError('SUBSECOND_TIME_UNSUPPORTED')
+    return {'message_id': source_id(row), 'contact_id': row.get('_contact_id', row['conversation_id']),
+            'timestamp': int(timestamp), 'is_owner': row['sender_scope'] == 'self', 'text': row['text']}
+
+
+def safe_history(rows, case):
+    if any('_source_id' not in row for row in rows):
+        rows = normalize_messages(rows)
+    excluded = set(case.get('reference_ids', []))
+    return [bridge_message(row) for row in rows
+            if message_timestamp(row) < case['as_of'] and source_id(row) not in excluded]
+
+
+def private_directory(path):
+    original = Path(path).absolute()
+    if str(original).startswith('\\\\'):
+        raise EvalError('NETWORK_OUTPUT_FORBIDDEN')
+    for part in (original, *original.parents):
+        if part.exists() or part.is_symlink():
+            details = part.lstat()
+            if part.is_symlink() or getattr(details, 'st_file_attributes', 0) & 0x400:
+                raise EvalError('REPARSE_OUTPUT_FORBIDDEN')
+    target = original.resolve()
+    if os.name == 'nt':
+        import ctypes
+        if ctypes.windll.kernel32.GetDriveTypeW(str(target.anchor)) != 3:
+            raise EvalError('OUTPUT_REQUIRES_LOCAL_FIXED_DRIVE')
+    if target == REPO or REPO in target.parents:
+        raise EvalError('PRIVATE_OUTPUT_MUST_BE_OUTSIDE_REPOSITORY')
+    target.mkdir(parents=True, exist_ok=True)
+    return target
+
+
+def write_json(path, value):
+    with Path(path).open('x', encoding='utf-8', newline='\n') as stream:
+        json.dump(value, stream, ensure_ascii=False, indent=2)
+        stream.write('\n')
+
+
+def write_jsonl(path, rows):
+    with Path(path).open('x', encoding='utf-8', newline='\n') as stream:
+        for row in rows:
+            stream.write(json.dumps(row, ensure_ascii=False) + '\n')
+
+
+def parse_json_text(text):
+    text = text.strip()
+    if text.startswith('```') and text.endswith('```'):
+        text = '\n'.join(text.splitlines()[1:-1])
+    try:
+        return json.loads(text)
+    except (ValueError, TypeError):
+        raise EvalError('INVALID_MODEL_JSON') from None
+
+
+class Bridge:
+    def __init__(self, command, key_env, approved=False, timeout=240, identifiers=None):
+        if not approved:
+            raise EvalError('EGRESS_APPROVAL_REQUIRED')
+        if not command or not all(isinstance(part, str) for part in command):
+            raise EvalError('INVALID_BRIDGE_COMMAND')
+        if not os.environ.get(key_env):
+            raise EvalError('KEY_ENV_UNAVAILABLE')
+        self.command, self.key_env, self.timeout = command, key_env, timeout
+        self.identifiers = identifiers or {'names': [], 'accounts': []}
+        if not isinstance(self.identifiers, dict) or any(not isinstance(self.identifiers.get(key), list) or
+                any(not isinstance(value, str) or not value for value in self.identifiers[key]) for key in ('names', 'accounts')):
+            raise EvalError('INVALID_IDENTIFIER_DICTIONARY')
+        self.stopped = threading.Event()
+        self._start_lock = threading.Lock()
+
+    def call(self, operation, case, history, variant='V2', payload=None, model=None, tool=None, arguments=None):
+        request = {'id': case['case_id'], 'operation': operation, 'model': model or GENERATOR,
+                   'endpoint': ENDPOINT, 'api_key_env': self.key_env, 'variant': variant,
+                   'case': case, 'history': history, 'approval': {'confirmed': True},
+                   'identifiers': self.identifiers}
+        if tool is not None:
+            request['tool'] = tool
+            request['arguments'] = arguments or {}
+        if payload is not None:
+            request['payload'] = payload
+        # Serialize process creation with latching. Already in-flight requests may
+        # finish after 401; no further subprocess/request is started afterwards.
+        with self._start_lock:
+            if self.stopped.is_set():
+                raise StopEgress('EGRESS_STOPPED')
+            process = subprocess.Popen(self.command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                       stderr=subprocess.PIPE, text=True, encoding='utf-8')
+        try:
+            stdout, _ = process.communicate(json.dumps(request, ensure_ascii=False) + '\n', timeout=self.timeout)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.communicate()
+            raise EvalError('BRIDGE_TIMEOUT') from None
+        try:
+            responses = [json.loads(line) for line in stdout.splitlines() if line.strip()]
+            response = responses[0] if len(responses) == 1 else None
+            if not isinstance(response, dict) or response.get('id') != request['id']:
+                raise ValueError()
+        except (ValueError, TypeError):
+            raise EvalError('BRIDGE_PROTOCOL_ERROR') from None
+        error = response.get('error') or {}
+        status = error.get('http_status', error.get('status'))
+        code = str(error.get('code', '')).upper()
+        if status == 401 or code in ('UNAUTHORIZED', 'HTTP_401', 'APPROVAL_DENIED', 'APPROVAL_REQUIRED', 'GENERATION_REFUSED', 'STOPPED_AFTER_REFUSAL'):
+            with self._start_lock:
+                self.stopped.set()
+            raise StopEgress('HTTP_401' if status == 401 or '401' in code or code == 'UNAUTHORIZED' else 'APPROVAL_DENIED')
+        if not response.get('ok'):
+            raise EvalError('BRIDGE_REQUEST_FAILED')
+        if process.returncode:
+            raise EvalError('BRIDGE_EXIT_FAILED')
+        return response
+
+    def judge(self, task, data, case, history, rubric):
+        response = self.call('judge', case, history, payload={'task': task, 'data': data, 'rubric': rubric}, model=JUDGE)
+        return parse_json_text(response.get('text', ''))
