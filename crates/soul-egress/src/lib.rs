@@ -81,6 +81,19 @@ pub enum EgressError {
 }
 
 impl EgressError {
+    /// A fixed metadata category, never endpoint text or an error-chain message.
+    pub fn transport_type(&self) -> &'static str {
+        let Self::Transport(message) = self else {
+            return "other";
+        };
+        match message.rsplit_once(' ').map(|(_, suffix)| suffix) {
+            Some("out") if message.ends_with(" timed out") => "timeout",
+            Some("connect") if message.ends_with(" could not connect") => "connect",
+            Some("reset") if message.ends_with(" connection reset") => "reset",
+            _ => "other",
+        }
+    }
+
     /// The audit `reason_code`. Never any prose from the wire.
     pub fn reason_code(&self) -> Option<ReasonCode> {
         match self {
@@ -241,8 +254,8 @@ fn classify(error: reqwest::Error, permitted: &Origin) -> EgressError {
 }
 
 fn classify_io(error: std::io::Error, permitted: &Origin) -> EgressError {
-    if error.kind() == std::io::ErrorKind::TimedOut {
-        return EgressError::Transport(format!("request to {permitted} timed out"));
+    if let Some(kind) = io_transport_type(&error) {
+        return EgressError::Transport(transport_description(permitted, kind));
     }
     // reqwest's blocking Read can wrap its typed error in an Other io::Error.
     // get_ref retains that wrapper even when source() skips directly past it.
@@ -252,7 +265,16 @@ fn classify_io(error: std::io::Error, permitted: &Origin) -> EgressError {
     {
         return EgressError::Transport(redact_error(inner, permitted));
     }
-    EgressError::Transport(format!("request to {permitted} failed"))
+    EgressError::Transport(transport_description(permitted, "other"))
+}
+
+fn io_transport_type(error: &std::io::Error) -> Option<&'static str> {
+    match error.kind() {
+        std::io::ErrorKind::TimedOut => Some("timeout"),
+        std::io::ErrorKind::ConnectionReset => Some("reset"),
+        std::io::ErrorKind::ConnectionRefused | std::io::ErrorKind::NotConnected => Some("connect"),
+        _ => None,
+    }
 }
 
 fn chain_contains_cross_origin(error: &reqwest::Error) -> bool {
@@ -272,15 +294,32 @@ fn chain_contains_cross_origin(error: &reqwest::Error) -> bool {
 /// strings end up in logs. Only the permitted origin and the error's own
 /// classification survive.
 fn redact_error(error: &reqwest::Error, permitted: &Origin) -> String {
-    let permitted = permitted.to_string();
-    let kind = if error.is_timeout() {
-        "timed out"
-    } else if error.is_connect() {
-        "could not connect"
-    } else {
-        "failed"
+    if error.is_timeout() {
+        return transport_description(permitted, "timeout");
+    }
+    let mut source = std::error::Error::source(error);
+    while let Some(current) = source {
+        if let Some(kind) = current
+            .downcast_ref::<std::io::Error>()
+            .and_then(io_transport_type)
+        {
+            return transport_description(permitted, kind);
+        }
+        source = current.source();
+    }
+    // is_connect() also covers TLS handshake failures. Without a recognised
+    // typed source, retain "other" rather than inventing a narrower cause.
+    transport_description(permitted, "other")
+}
+
+fn transport_description(permitted: &Origin, kind: &str) -> String {
+    let description = match kind {
+        "timeout" => "timed out",
+        "connect" => "could not connect",
+        "reset" => "connection reset",
+        _ => "failed",
     };
-    format!("request to {permitted} {kind}")
+    format!("request to {permitted} {description}")
 }
 
 #[cfg(test)]
@@ -471,5 +510,23 @@ mod typed_transport_tests {
             format!("{PRIVATE_PATH} {PRIVATE_QUERY} {PRIVATE_BODY} timeout connect"),
         );
         assert_private_transport(classify_io(error, &origin), &origin, "failed");
+    }
+
+    #[test]
+    fn typed_io_failures_have_safe_categories_even_when_messages_lie() {
+        let origin = Origin::parse("http://127.0.0.1:12345").unwrap();
+        for (kind, expected) in [
+            (std::io::ErrorKind::TimedOut, "timeout"),
+            (std::io::ErrorKind::ConnectionReset, "reset"),
+            (std::io::ErrorKind::ConnectionRefused, "connect"),
+            (std::io::ErrorKind::Other, "other"),
+        ] {
+            let error = classify_io(
+                std::io::Error::new(kind, format!("{PRIVATE_BODY} timeout tls connect")),
+                &origin,
+            );
+            assert_eq!(error.transport_type(), expected);
+            assert!(!error.to_string().contains(PRIVATE_BODY));
+        }
     }
 }

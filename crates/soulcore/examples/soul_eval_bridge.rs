@@ -152,6 +152,11 @@ fn replace_all(text: &str, replacements: &BTreeMap<String, String>) -> String {
 fn error(id: &Value, code: &str, status: Option<u16>) -> Value {
     json!({"id":id,"ok":false,"error":{"code":code,"http_status":status,"status":status}})
 }
+fn transport_error(id: &Value, failure: &soul_egress::EgressError) -> Value {
+    let mut response = error(id, "transport_failed", None);
+    response["error"]["transport_type"] = json!(failure.transport_type());
+    response
+}
 fn citations(
     text: &str,
     aliases: &Aliases,
@@ -195,6 +200,7 @@ fn process(request: Request) -> Value {
             Err(_) => return error(&request.id, "audit_unavailable", None),
         };
     let mut response = process_inner(request, Some(&mut audit));
+    response["elapsed_ms"] = json!(audit.elapsed_ms);
     response["http_status"] = json!(audit.http_status.or_else(|| response
         .pointer("/error/http_status")
         .and_then(Value::as_u64)
@@ -412,7 +418,7 @@ fn process_inner(request: Request, audit: Option<&mut audit::Audit>) -> Value {
             return response;
         }
         Err(E1Refusal::NotConfigured) => return error(id, "not_configured", None),
-        Err(E1Refusal::Transport(_)) => return error(id, "transport_failed", None),
+        Err(E1Refusal::Transport(failure)) => return transport_error(id, &failure),
     };
     let Some(audit) = audit else {
         return error(id, "audit_unavailable", None);
@@ -420,7 +426,9 @@ fn process_inner(request: Request, audit: Option<&mut audit::Audit>) -> Value {
     if audit.dispatch().is_err() {
         return error(id, "audit_write_failed", None);
     }
-    let outcome = match dispatch.execute() {
+    let outcome = dispatch.execute();
+    audit.transport_finished();
+    let outcome = match outcome {
         Ok(outcome) => outcome,
         Err(E1Refusal::Transport(soul_egress::EgressError::HttpStatus { status, .. })) => {
             return error(id, "http_status", Some(status))
@@ -429,7 +437,7 @@ fn process_inner(request: Request, audit: Option<&mut audit::Audit>) -> Value {
             return error(id, "generation_refused", None)
         }
         Err(E1Refusal::NotConfigured) => return error(id, "not_configured", None),
-        Err(E1Refusal::Transport(_)) => return error(id, "transport_failed", None),
+        Err(E1Refusal::Transport(failure)) => return transport_error(id, &failure),
     };
     audit.http_status = Some(outcome.status);
     let Ok(raw) = serde_json::from_str::<Value>(&outcome.body) else {

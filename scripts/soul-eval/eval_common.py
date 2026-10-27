@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import subprocess
 import threading
+from dispatch_policy import DispatchPolicy
 
 ENDPOINT = 'https://api.xhh.cloudns.be/v1'
 GENERATOR = 'gpt-6.1-sol'
@@ -167,7 +168,7 @@ def parse_json_text(text):
 
 
 class Bridge:
-    def __init__(self, command, key_env, approved=False, timeout=240, identifiers=None, audit_path=None):
+    def __init__(self, command, key_env, approved=False, timeout=240, identifiers=None, audit_path=None, dispatch_policy=None):
         if not approved:
             raise EvalError('EGRESS_APPROVAL_REQUIRED')
         if not command or not all(isinstance(part, str) for part in command):
@@ -176,6 +177,7 @@ class Bridge:
             raise EvalError('KEY_ENV_UNAVAILABLE')
         self.command, self.key_env, self.timeout = command, key_env, timeout
         self.audit_path = str(audit_path) if audit_path is not None else ''
+        self.dispatch_policy = dispatch_policy
         self.identifiers = identifiers or {'names': [], 'accounts': []}
         if not isinstance(self.identifiers, dict) or any(not isinstance(self.identifiers.get(key), list) or
                 any(not isinstance(value, str) or not value for value in self.identifiers[key]) for key in ('names', 'accounts')):
@@ -184,6 +186,11 @@ class Bridge:
         self.stop_reason = None
         self.fatal_code = None
         self._start_lock = threading.Lock()
+
+    def _fail_closed(self, code):
+        with self._start_lock:
+            self.fatal_code = self.fatal_code or code
+        raise EvalError(code)
 
     def call(self, operation, case, history, variant='V2', payload=None, model=None, tool=None, arguments=None):
         request = {'id': case['case_id'], 'operation': operation, 'model': model or GENERATOR,
@@ -203,14 +210,25 @@ class Bridge:
                 raise StopEgress('EGRESS_STOPPED')
             if self.fatal_code:
                 raise EvalError(self.fatal_code)
-            process = subprocess.Popen(self.command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                       stderr=subprocess.PIPE, text=True, encoding='utf-8')
+            if self.dispatch_policy:
+                try:
+                    self.dispatch_policy.before_dispatch()
+                except StopEgress as error:
+                    self.stop_reason = str(error)
+                    self.stopped.set()
+                    raise
+            try:
+                process = subprocess.Popen(self.command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                           stderr=subprocess.PIPE, text=True, encoding='utf-8')
+            except OSError:
+                self.fatal_code = 'BRIDGE_START_FAILED'
+                raise EvalError(self.fatal_code) from None
         try:
             stdout, _ = process.communicate(json.dumps(request, ensure_ascii=False) + '\n', timeout=self.timeout)
         except subprocess.TimeoutExpired:
             process.kill()
             process.communicate()
-            raise EvalError('BRIDGE_TIMEOUT') from None
+            self._fail_closed('BRIDGE_TIMEOUT')
         try:
             responses = [json.loads(line) for line in stdout.splitlines() if line.strip()]
             response = responses[0] if len(responses) == 1 else None
@@ -220,27 +238,33 @@ class Bridge:
             if response.get('id') != request['id'] and not invalid_envelope:
                 raise ValueError()
         except (ValueError, TypeError):
-            raise EvalError('BRIDGE_PROTOCOL_ERROR') from None
+            self._fail_closed('BRIDGE_PROTOCOL_ERROR')
         error = response.get('error') or {}
         status = error.get('http_status', error.get('status'))
         code = str(error.get('code', '')).upper()
-        if status == 401 or code in ('UNAUTHORIZED', 'HTTP_401', 'APPROVAL_DENIED', 'APPROVAL_REQUIRED', 'GENERATION_REFUSED', 'STOPPED_AFTER_REFUSAL'):
-            reason = 'HTTP_401' if status == 401 or '401' in code or code == 'UNAUTHORIZED' else 'APPROVAL_DENIED'
+        if status in (401, 403) or code in ('UNAUTHORIZED', 'HTTP_401', 'HTTP_403', 'APPROVAL_DENIED', 'APPROVAL_REQUIRED', 'GENERATION_REFUSED', 'STOPPED_AFTER_REFUSAL'):
+            reason = 'HTTP_401' if status == 401 or code in ('HTTP_401', 'UNAUTHORIZED') else 'HTTP_403' if status == 403 or code == 'HTTP_403' else 'APPROVAL_DENIED'
             with self._start_lock:
                 if self.stop_reason is None:
                     self.stop_reason = reason
                 self.stopped.set()
             raise StopEgress(reason)
+        if self.dispatch_policy:
+            with self._start_lock:
+                stats = self.dispatch_policy.snapshot()
+                if stats['stop_reason']:
+                    self.stop_reason = stats['stop_reason']
+                    self.stopped.set()
         if not response.get('ok'):
             fixed = 'BRIDGE_' + code if code in FIXED_BRIDGE_ERRORS else ('BRIDGE_HTTP_' + str(status) if type(status) is int and 400 <= status <= 599 else 'BRIDGE_REQUEST_FAILED')
-            if fixed in FATAL_BRIDGE_ERRORS:
+            if fixed in FATAL_BRIDGE_ERRORS and not (fixed == 'BRIDGE_TRANSPORT_FAILED' and self.dispatch_policy is not None):
                 with self._start_lock:
                     self.fatal_code = fixed
             raise EvalError(fixed)
         if process.returncode:
-            raise EvalError('BRIDGE_EXIT_FAILED')
+            self._fail_closed('BRIDGE_EXIT_FAILED')
         return response
 
-    def judge(self, task, data, case, history, rubric):
-        response = self.call('judge', case, history, payload={'task': task, 'data': data, 'rubric': rubric}, model=JUDGE)
+    def judge(self, task, data, case, history, rubric, variant='V2'):
+        response = self.call('judge', case, history, variant=variant, payload={'task': task, 'data': data, 'rubric': rubric}, model=JUDGE)
         return parse_json_text(response.get('text', ''))

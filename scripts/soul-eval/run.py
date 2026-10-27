@@ -24,7 +24,7 @@ import time
 
 sys.dont_write_bytecode = True
 from agent_client import run_agent
-from eval_common import (Bridge, EvalError, StopEgress, bridge_message, message_timestamp, parse_json_text,
+from eval_common import (Bridge, DispatchPolicy, EvalError, StopEgress, bridge_message, message_timestamp, parse_json_text,
                          private_directory, project_case, read_export, safe_history, source_id, source_map, write_json, write_jsonl)
 
 ATTRIBUTIONS = ('missing_owner_fact', 'missing_relationship', 'missing_recent_context', 'retrieval_miss', 'style_only', 'other')
@@ -304,8 +304,10 @@ def main(argv=None):
     parser.add_argument('--sets', required=True)
     parser.add_argument('--history', required=True)
     parser.add_argument('--out', required=True)
-    parser.add_argument('--variants', nargs='+', choices=('V2', 'V2+voice', 'V3', 'V3+voice'), default=['V2'])
-    parser.add_argument('--concurrency', type=int, default=4)
+    parser.add_argument('--variants', nargs='+', choices=('V2', 'V2+voice', 'V3', 'V3+voice'))
+    parser.add_argument('--concurrency', type=int)
+    parser.add_argument('--paired-reply', action='store_true', help='serial V2 then V3 generation and paired-only scoring')
+    parser.add_argument('--resume-from', help='read-only old P2 or paired output directory; requires a separate new --out')
     parser.add_argument('--seed', type=int, default=20261027)
     parser.add_argument('--limit', type=int)
     parser.add_argument('--bridge-command', required=True, help='JSON executable/argument array; no shell')
@@ -314,8 +316,14 @@ def main(argv=None):
     parser.add_argument('--identifiers-json', help='local registered-name/account dictionary; body stays outside report')
     args = parser.parse_args(argv)
     try:
+        args.concurrency = args.concurrency if args.concurrency is not None else 1 if args.paired_reply else 4
+        args.variants = args.variants if args.variants is not None else ['V2', 'V3'] if args.paired_reply else ['V2']
         if not 1 <= args.concurrency <= 8 or args.limit is not None and args.limit < 0:
             raise EvalError('INVALID_CONCURRENCY_OR_LIMIT')
+        if args.resume_from and not args.paired_reply:
+            raise EvalError('RESUME_REQUIRES_PAIRED_REPLY')
+        if args.paired_reply and (args.track != 'reply' or args.variants != ['V2', 'V3'] or args.concurrency > 2 or args.seed != 20261027):
+            raise EvalError('INVALID_PAIRED_REPLY_OPTIONS')
         out = private_directory(args.out)
         for variant in args.variants:
             if any((out / f'{args.track}-{variant}.{suffix}').exists() for suffix in ('private.jsonl', 'report.json')):
@@ -331,8 +339,17 @@ def main(argv=None):
         if mapping != source_map(rows):
             raise EvalError('HISTORY_SOURCE_MAP_MISMATCH')
         identifiers = json.loads(Path(args.identifiers_json).read_text(encoding='utf-8-sig')) if args.identifiers_json else None
+        policy = None
+        if args.paired_reply:
+            from paired_reply import resume_ledger_paths
+            policy = DispatchPolicy([*resume_ledger_paths(args.resume_from), out / 'dispatch.jsonl'], token_limit=4500000)
         bridge = Bridge(json.loads(args.bridge_command), args.key_env, args.approved_egress, identifiers=identifiers,
-                        audit_path=out / 'dispatch.jsonl')
+                        audit_path=out / 'dispatch.jsonl', dispatch_policy=policy)
+        if args.paired_reply:
+            from paired_reply import run_paired
+            report = run_paired(cases, rows, bridge, out, args.seed, args.resume_from)
+            print(json.dumps({key: value for key, value in report.items() if key != 'cases_detail'}, ensure_ascii=True))
+            return 2 if bridge.stopped.is_set() else 0 if report['paired_n'] == len(cases) and cases else 1
         reports = []
         missing = False
         for variant in args.variants:

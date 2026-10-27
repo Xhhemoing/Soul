@@ -5,7 +5,7 @@ use std::io::{self, Write};
 use std::path::Path;
 #[cfg(windows)]
 use std::path::Prefix;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 pub struct Audit {
     file: File,
@@ -14,6 +14,9 @@ pub struct Audit {
     purpose: &'static str,
     model: String,
     dispatched: bool,
+    dispatch_started: Option<Instant>,
+    pub elapsed_ms: Option<u64>,
+    transport_type: Option<&'static str>,
     pub http_status: Option<u16>,
     pub usage: Value,
     reason_code: Option<String>,
@@ -47,6 +50,40 @@ mod tests {
             serde_json::from_str(std::fs::read_to_string(&path).unwrap().trim()).unwrap();
         assert_eq!(record["event"], "refused");
         assert_eq!(record["dispatched"], false);
+        drop(audit);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn transport_metadata_rejects_untrusted_types_and_stops_elapsed_at_completion() {
+        let path = std::env::temp_dir().join(format!(
+            "soul-audit-metadata-{}.jsonl",
+            uuid::Uuid::now_v7()
+        ));
+        let mut audit = Audit::open(
+            path.to_str().unwrap(),
+            &json!("synthetic-metadata"),
+            "evaluation",
+            "gpt-5.6-sol",
+        )
+        .unwrap();
+        audit.dispatch().unwrap();
+        audit.transport_finished();
+        let elapsed = audit.elapsed_ms;
+        audit
+            .finish(&json!({"error":{"code":"transport_failed",
+                "transport_type":"synthetic-private-body timeout tls"}}))
+            .unwrap();
+        let text = std::fs::read_to_string(&path).unwrap();
+        let records: Vec<Value> = text
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+        assert!(records[0]["elapsed_ms"].is_null());
+        assert_eq!(records[1]["elapsed_ms"].as_u64(), elapsed);
+        assert!(elapsed.is_some());
+        assert_eq!(records[1]["transport_type"], "other");
+        assert!(!text.contains("synthetic-private-body"));
         drop(audit);
         std::fs::remove_file(path).unwrap();
     }
@@ -191,6 +228,9 @@ impl Audit {
             purpose,
             model: model.to_owned(),
             dispatched: false,
+            dispatch_started: None,
+            elapsed_ms: None,
+            transport_type: None,
             http_status: None,
             usage: Value::Null,
             reason_code: None,
@@ -205,7 +245,8 @@ impl Audit {
         let record = json!({"request_id":self.request_id,"case_id":self.case_id,
             "purpose":self.purpose,"model":self.model,"timestamp_ms":timestamp_ms,
             "event":event,"dispatch_intent":event == "dispatch","dispatched":self.dispatched,"http_status":self.http_status,
-            "usage":self.usage,"code":code,"reason_code":self.reason_code});
+            "usage":self.usage,"code":code,"reason_code":self.reason_code,
+            "elapsed_ms":self.elapsed_ms,"transport_type":self.transport_type});
         let mut line = serde_json::to_vec(&record)?;
         line.push(b'\n');
         self.file.write_all(&line)?;
@@ -216,7 +257,15 @@ impl Audit {
     pub fn dispatch(&mut self) -> io::Result<()> {
         self.append("dispatch", None)?;
         self.dispatched = true;
+        self.dispatch_started = Some(Instant::now());
         Ok(())
+    }
+
+    pub fn transport_finished(&mut self) {
+        if let Some(started) = self.dispatch_started.take() {
+            self.elapsed_ms =
+                Some(u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX));
+        }
     }
 
     pub fn finish(&mut self, response: &Value) -> io::Result<()> {
@@ -231,6 +280,20 @@ impl Audit {
                 .and_then(|status| u16::try_from(status).ok());
         }
         let code = response.pointer("/error/code").and_then(Value::as_str);
+        if code == Some("transport_failed") {
+            self.transport_type = Some(
+                match response
+                    .pointer("/error/transport_type")
+                    .and_then(Value::as_str)
+                {
+                    Some("timeout") => "timeout",
+                    Some("connect") => "connect",
+                    Some("reset") => "reset",
+                    Some("tls") => "tls",
+                    _ => "other",
+                },
+            );
+        }
         self.append(if self.dispatched { "result" } else { "refused" }, code)
     }
 

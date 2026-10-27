@@ -2,6 +2,7 @@
 import http.server
 import json
 import os
+import socket
 from pathlib import Path
 import subprocess
 import tempfile
@@ -77,6 +78,10 @@ class BridgeAuditTests(unittest.TestCase):
         self.assertEqual(final['http_status'], 200)
         self.assertTrue(final['dispatched'])
         self.assertEqual(final['usage']['total_tokens'], 5)
+        self.assertIn('elapsed_ms', final)
+        self.assertIsInstance(final['elapsed_ms'], int)
+        self.assertGreaterEqual(final['elapsed_ms'], 0)
+        self.assertIsNone(final['transport_type'])
         self.assertNotIn('SHOULD_NEVER_ENTER_AUDIT', self.audit.read_text(encoding='utf-8'))
         self.assertNotIn('合成材料', self.audit.read_text(encoding='utf-8'))
 
@@ -96,6 +101,28 @@ class BridgeAuditTests(unittest.TestCase):
         self.assertEqual(len(self.records()), 1)
         self.assertEqual(self.records()[0]['code'], 'approval_required')
         self.assertFalse(self.records()[0]['dispatched'])
+        self.assertIn('elapsed_ms', self.records()[0])
+        self.assertIsNone(self.records()[0]['elapsed_ms'])
+
+    def test_connection_refusal_records_only_allowlisted_type_and_elapsed_time(self):
+        with socket.socket() as listener:
+            listener.bind(('127.0.0.1', 0))
+            port = listener.getsockname()[1]
+        result = self.call(self.request(f'http://127.0.0.1:{port}'))
+        self.assertEqual(result['error']['code'], 'transport_failed')
+        self.assertIn('transport_type', result['error'])
+        self.assertEqual(result['error']['transport_type'], 'connect')
+        dispatch, final = self.records()
+        self.assertEqual(dispatch['event'], 'dispatch')
+        self.assertIsNone(dispatch['elapsed_ms'])
+        self.assertEqual(final['event'], 'result')
+        self.assertEqual(final['transport_type'], 'connect')
+        self.assertIsInstance(final['elapsed_ms'], int)
+        self.assertGreaterEqual(final['elapsed_ms'], 0)
+        self.assertEqual(result['elapsed_ms'], final['elapsed_ms'])
+        audit_text = self.audit.read_text(encoding='utf-8')
+        for private in ['合成材料', 'synthetic-only', 'verify_qa_answer']:
+            self.assertNotIn(private, audit_text)
 
     def test_invalid_audit_destination_prevents_dispatch(self):
         endpoint, observed = self.serve(200)
