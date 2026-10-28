@@ -303,7 +303,7 @@ def _run_structured(args, out, cases, rows, identifiers):
     from run_lock import RunLock, validate_output_aliases
     validate_output_aliases(out, {'cache_dir': args.c12_cache, 'resume_from': args.resume_from})
     with RunLock(out):
-        if args.context_eval:
+        if args.context_eval or args.speaker_eval:
             policy = DispatchPolicy([out / 'dispatch.jsonl'], token_limit=3000000, cooldown_seconds=30)
         else:
             from paired_reply import resume_ledger_paths
@@ -317,7 +317,12 @@ def _run_structured(args, out, cases, rows, identifiers):
         if revision.returncode:
             raise EvalError('SOURCE_GIT_REVISION_UNAVAILABLE')
         source_revision = revision.stdout.strip()
-        if args.context_eval:
+        if args.speaker_eval:
+            from speaker_eval import run_speaker_eval
+            report = run_speaker_eval(cases, rows, bridge, out, args.c12_cache, args.seed,
+                resume=args.resume, source_revision=source_revision, expected_count=40)
+            successful = report['paired_n'] == report['cases']
+        elif args.context_eval:
             from context_eval import run_context_eval
             report = run_context_eval(cases, rows, bridge, out, args.c12_cache, args.seed,
                 resume=args.resume, max_completed=args.max_completed, source_revision=source_revision)
@@ -341,7 +346,8 @@ def main(argv=None):
     parser.add_argument('--concurrency', type=int)
     parser.add_argument('--paired-reply', action='store_true', help='serial V2 then V3 generation and paired-only scoring')
     parser.add_argument('--context-eval', action='store_true', help='EXP-008 V3 C12/C40/C12+R complete-triple comparison')
-    parser.add_argument('--c12-cache', help='read-only C12 cache directory prepared from completed EXP-007 V3 results')
+    parser.add_argument('--speaker-eval', action='store_true', help='EXP-009 V3 speaker IDs on the 40 completed EXP-008 C12 cases')
+    parser.add_argument('--c12-cache', help='read-only C12 cache directory prepared for the chosen evaluation experiment')
     parser.add_argument('--max-completed', type=int, default=40, help='context comparison stops after this many complete triples, at most 40')
     parser.add_argument('--resume', action='store_true', help='explicitly append to the same structured run directory')
     parser.add_argument('--resume-from', help='read-only old P2 or paired output directory; requires a separate new --out')
@@ -353,22 +359,25 @@ def main(argv=None):
     parser.add_argument('--identifiers-json', help='local registered-name/account dictionary; body stays outside report')
     args = parser.parse_args(argv)
     try:
-        structured = args.paired_reply or args.context_eval
+        structured = args.paired_reply or args.context_eval or args.speaker_eval
         args.concurrency = args.concurrency if args.concurrency is not None else 1 if structured else 4
-        args.variants = args.variants if args.variants is not None else ['V2', 'V3'] if args.paired_reply else ['V3'] if args.context_eval else ['V2']
+        args.variants = args.variants if args.variants is not None else ['V2', 'V3'] if args.paired_reply else ['V3'] if args.context_eval or args.speaker_eval else ['V2']
         if not 1 <= args.concurrency <= 8 or args.limit is not None and args.limit < 0:
             raise EvalError('INVALID_CONCURRENCY_OR_LIMIT')
         if args.resume_from and (not args.paired_reply or args.resume):
             raise EvalError('RESUME_REQUIRES_PAIRED_REPLY')
-        if args.resume and not structured or args.c12_cache and not args.context_eval:
+        if args.resume and not structured or args.c12_cache and not (args.context_eval or args.speaker_eval):
             raise EvalError('INVALID_RESUME_OR_CACHE_OPTIONS')
-        if args.paired_reply and args.context_eval:
+        if sum((args.paired_reply, args.context_eval, args.speaker_eval)) > 1:
             raise EvalError('CONFLICTING_EVALUATION_MODES')
         if args.paired_reply and (args.track != 'reply' or args.variants != ['V2', 'V3'] or args.concurrency > 2 or args.seed != 20261027):
             raise EvalError('INVALID_PAIRED_REPLY_OPTIONS')
         if args.context_eval and (args.track != 'reply' or args.variants != ['V3'] or args.concurrency > 2 or args.seed != 20261027 or
                 not args.c12_cache or not 1 <= args.max_completed <= 40):
             raise EvalError('INVALID_CONTEXT_EVAL_OPTIONS')
+        if args.speaker_eval and (args.track != 'reply' or args.variants != ['V3'] or args.concurrency > 2 or args.seed != 20261027 or
+                not args.c12_cache or args.limit is not None or args.max_completed != 40):
+            raise EvalError('INVALID_SPEAKER_EVAL_OPTIONS')
         out = private_directory(args.out)
         for variant in args.variants:
             if any((out / f'{args.track}-{variant}.{suffix}').exists() for suffix in ('private.jsonl', 'report.json')):
@@ -376,6 +385,8 @@ def main(argv=None):
         filename = {'reply': 'replay.jsonl', 'chat': 'selfqa.jsonl', 'agent': 'tasks.jsonl'}[args.track]
         with (Path(args.sets) / filename).open(encoding='utf-8') as stream:
             cases = [json.loads(line) for line in stream if line.strip()]
+        if args.speaker_eval and len(cases) != 117:
+            raise EvalError('INVALID_SPEAKER_SOURCE_CASE_COUNT')
         if args.limit is not None:
             cases = cases[:args.limit]
         rows = read_export(args.history)

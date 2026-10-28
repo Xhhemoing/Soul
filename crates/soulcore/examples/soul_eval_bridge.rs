@@ -16,6 +16,8 @@ use std::io::{self, BufRead, Write};
 mod audit;
 #[path = "soul_eval_bridge/context_selection.rs"]
 mod context_selection;
+#[path = "soul_eval_bridge/speaker_representation.rs"]
+mod speaker_representation;
 
 #[derive(Deserialize, Default)]
 struct Approval {
@@ -184,6 +186,9 @@ fn citations(
 
 fn process(request: Request) -> Value {
     if request.operation == "context_select" {
+        if let Err(code) = speaker_representation::ensure_supported(&request) {
+            return error(&request.id, code, None);
+        }
         return context_selection::select(&request);
     }
     if request.operation == "tool" && request.tool != "draft_reply" {
@@ -220,6 +225,9 @@ fn process(request: Request) -> Value {
 fn process_inner(request: Request, audit: Option<&mut audit::Audit>) -> Value {
     let id = &request.id;
     if request.operation == "tool" && request.tool != "draft_reply" {
+        if let Err(code) = speaker_representation::ensure_supported(&request) {
+            return error(id, code, None);
+        }
         let context = CapabilityContext::new(&request.history, request.case.as_of);
         let contact = request
             .arguments
@@ -252,6 +260,9 @@ fn process_inner(request: Request, audit: Option<&mut audit::Audit>) -> Value {
     }
     if !request.approval.confirmed {
         return error(id, "approval_required", None);
+    }
+    if let Err(code) = speaker_representation::ensure_supported(&request) {
+        return error(id, code, None);
     }
     let Ok(origin) = Origin::parse(&request.endpoint) else {
         return error(id, "invalid_endpoint", None);
@@ -292,6 +303,10 @@ fn process_inner(request: Request, audit: Option<&mut audit::Audit>) -> Value {
     let mut source = history.clone();
     source.extend(context.iter().cloned());
     let aliases = Aliases::new(&source);
+    let speaker_ids = match speaker_representation::remap(&request, &context, &aliases) {
+        Ok(speakers) => speakers,
+        Err(code) => return error(id, code, None),
+    };
     let context: Vec<_> = context.iter().map(|m| aliases.message(m)).collect();
     history = history.iter().map(|m| aliases.message(m)).collect();
     let query = aliases.encode(&request.case.query);
@@ -329,7 +344,17 @@ fn process_inner(request: Request, audit: Option<&mut audit::Audit>) -> Value {
             draft_context = selected.clone();
             draft_context.sort_by_key(|m| (m.timestamp, m.message_id.clone()));
         }
-        body = match reply_body(&redactor, &draft_context, voice.as_ref(), intent, true) {
+        let composed = match speaker_ids.as_ref() {
+            Some(speakers) => soul_draft::owner_voice::reply_body_with_speakers(
+                &redactor,
+                &draft_context,
+                speakers,
+                intent,
+                true,
+            ),
+            None => reply_body(&redactor, &draft_context, voice.as_ref(), intent, true),
+        };
+        body = match composed {
             Ok(body) => body,
             Err(code) => return error(id, code, None),
         };

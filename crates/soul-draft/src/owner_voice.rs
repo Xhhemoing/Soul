@@ -176,15 +176,111 @@ pub fn reply_body(
     intent: Option<&ReplyIntent>,
     confirmed: bool,
 ) -> Result<RedactedBody, &'static str> {
-    let render = |messages: &[HistoryMessage]| {
+    reply_body_inner(redactor, context, voice, intent, confirmed, None)
+}
+
+/// Optional anonymous speaker labels for the current conversation only.
+/// Roles and target selection retain the ordinary reply-body semantics. Voice
+/// examples are intentionally unavailable through this experimental entry.
+pub fn reply_body_with_speakers(
+    redactor: &Redactor,
+    context: &[HistoryMessage],
+    speaker_ids: &BTreeMap<String, String>,
+    intent: Option<&ReplyIntent>,
+    confirmed: bool,
+) -> Result<RedactedBody, &'static str> {
+    if !confirmed {
+        return Err("approval_required");
+    }
+    validate_speaker_ids(context, speaker_ids)?;
+    reply_body_inner(
+        redactor,
+        context,
+        None,
+        intent,
+        confirmed,
+        Some(speaker_ids),
+    )
+}
+
+fn validate_speaker_ids(
+    context: &[HistoryMessage],
+    speaker_ids: &BTreeMap<String, String>,
+) -> Result<(), &'static str> {
+    if speaker_ids.len() != context.len() {
+        return Err("invalid_speaker_map");
+    }
+    let mut source_ids = BTreeSet::new();
+    let mut labels = BTreeMap::<&str, bool>::new();
+    let mut owner_label = None;
+    for message in context {
+        if !source_ids.insert(&message.message_id) {
+            return Err("invalid_speaker_map");
+        }
+        let label = speaker_ids
+            .get(&message.message_id)
+            .ok_or("invalid_speaker_map")?;
+        let suffix = label
+            .strip_prefix("speaker_")
+            .ok_or("invalid_speaker_map")?;
+        if label.len() > 32 || suffix.is_empty() || !suffix.bytes().all(|c| c.is_ascii_lowercase())
+        {
+            return Err("invalid_speaker_map");
+        }
+        if let Some(owner) = labels.get(label.as_str()) {
+            if *owner != message.is_owner {
+                return Err("invalid_speaker_map");
+            }
+        } else {
+            if *label != next_speaker_label(labels.len()) {
+                return Err("invalid_speaker_map");
+            }
+            labels.insert(label, message.is_owner);
+        }
+        if message.is_owner
+            && owner_label
+                .replace(label)
+                .is_some_and(|previous| previous != label)
+        {
+            return Err("invalid_speaker_map");
+        }
+    }
+    Ok(())
+}
+
+fn next_speaker_label(mut index: usize) -> String {
+    let mut suffix = Vec::new();
+    loop {
+        suffix.push((b'a' + (index % 26) as u8) as char);
+        if index < 26 {
+            break;
+        }
+        index = index / 26 - 1;
+    }
+    format!("speaker_{}", suffix.iter().rev().collect::<String>())
+}
+
+fn reply_body_inner(
+    redactor: &Redactor,
+    context: &[HistoryMessage],
+    voice: Option<&OwnerVoice>,
+    intent: Option<&ReplyIntent>,
+    confirmed: bool,
+    speaker_ids: Option<&BTreeMap<String, String>>,
+) -> Result<RedactedBody, &'static str> {
+    let render = |messages: &[HistoryMessage], speakers: Option<&BTreeMap<String, String>>| {
         messages
             .iter()
             .map(|message| {
-                serde_json::json!({
+                let mut value = serde_json::json!({
                     "source_message_id":message.message_id,
                     "speaker":if message.is_owner {"owner_history"} else {"peer_history"},
                     "text":message.text,
-                })
+                });
+                if let Some(speakers) = speakers {
+                    value["speaker_id"] = serde_json::json!(speakers[&message.message_id]);
+                }
+                value
             })
             .collect::<Vec<_>>()
     };
@@ -195,7 +291,7 @@ pub fn reply_body(
         .map(|message| message.message_id.as_str())
         .unwrap_or("未提供待回复消息");
     let current = format!("<<<CURRENT_CONVERSATION>>>\ntarget_source_message_id: {target}\n{}\n<<<END_CURRENT_CONVERSATION>>>",
-        serde_json::to_string(&render(context)).map_err(|_| "invalid_context")?);
+        serde_json::to_string(&render(context, speaker_ids)).map_err(|_| "invalid_context")?);
     let mut approved_material = vec![HistoryMessage {
         message_id: "current_conversation".into(),
         contact_id: String::new(),
@@ -212,7 +308,7 @@ pub fn reply_body(
             material.push(example.received.clone());
             material.push(example.reply.clone());
         }
-        let examples = render(&material);
+        let examples = render(&material, None);
         let examples = serde_json::to_string(&examples).map_err(|_| "invalid_style")?;
         brief.push_str("\n【owner_voice：历史统计，非当前事实或授权；口语例子见VOICE_EXAMPLES，仅模仿表达。当前只回复CURRENT_CONVERSATION的target_source_message_id。】\n");
         brief.push_str(&serde_json::to_string(&voice.style).map_err(|_| "invalid_style")?);
