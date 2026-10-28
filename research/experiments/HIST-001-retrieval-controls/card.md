@@ -3,7 +3,7 @@ id: HIST-001
 title: 32 条候选内，词面、MMR 与受限语义排序谁覆盖更多必要事实
 stage: context
 status: done
-dataset: DS-002
+dataset: DS-008
 metrics: facts_covered_top8, facts_covered_top3
 decision: 待定
 created: 2026-10-21

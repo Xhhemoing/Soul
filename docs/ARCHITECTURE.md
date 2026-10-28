@@ -1,6 +1,6 @@
 # Soul 架构
 
-2026-10-25 按 D116 重写，并吸收同日 A/B 参考方案修订。旧版（W1–W5、U1–U7 说明与 10-15 固定基线图）见[归档](archive/ARCHITECTURE_20261025_before_reset.md)；本地 API 细节见 [architecture/local-api.md](architecture/local-api.md)；排期见[重整计划](plans/2026-10-25-project-reset-plan.md)。
+2026-10-25 按 D116 重写，并吸收同日 A/B 参考方案修订。旧版（W1–W5、U1–U7 说明与 10-15 固定基线图）见[归档](archive/ARCHITECTURE_20261025_before_reset.md)；本地 API 细节见 [architecture/local-api.md](architecture/local-api.md)；阶段框架见[重整计划](plans/2026-10-25-project-reset-plan.md)，当前执行顺序见[三线计划](plans/2026-10-27-auto-replay-eval-plan.md)。
 
 ## 1. 总体形态
 
@@ -38,26 +38,28 @@
 
 ## 3. 现有 crate 与分层
 
-根 workspace（`crates/`）共 23 个成员，自下而上；行数为 src 近似值（2026-10-25）。
+根 workspace（`crates/`）共 23 个成员，自下而上。行数为 `crates/<c>/src/**/*.rs` 的非空行（HEAD `b772e2c`，2026-10-27 重算）。同层之间有依赖：`soul-import`→`soul-graph`、`soul-draft`→`soul-profile`、`soul-api`→`soul-runtime`；没有下层依赖上层。
 
 | 层 | crate | 职责 | 状态 |
 | --- | --- | --- | --- |
 | L0 | `soul-schema` 1.0k、`soul-types` 0.6k | 数据契约 / 边界 DTO | 两者都放边界类型，待收敛 |
-| L0 | `soul-win-dpapi` 0.3k、`soul-local-files` 0.4k | DPAPI 包装 / 原子写文件 | 稳定 |
+| L0 | `soul-win-dpapi` 0.3k、`soul-local-files` 0.4k | DPAPI 包装 / 研究导出的单文件发布（不覆盖已有文件） | 稳定 |
 | L0 | `soul-algo-tie` 2.7k、`soul-algo-trait` 2.6k | 冻结算法 T4D / A0–A3 | 生产只用 T4D 与 A2 |
-| L0 | `soul-index` | 内存全文索引 | 已接资料库，每次查询临时重建 |
+| L0 | `soul-index` 0.5k | 内存全文索引 | 已接资料库，每次查询临时重建 |
 | L1 | `soul-store-api` 2.1k | 存储接口 + 内存替身 | 稳定 |
-| L2 | `soul-store` 9.8k | SQLCipher 实现 | 设计完整 |
+| L2 | `soul-store` 10.0k | SQLCipher 实现 | 设计完整 |
 | L2 | `soul-policy` 2.9k | 出网许可、脱敏、批准、注入防护 | 安全热点 |
-| L3 | `soul-egress` 0.4k | 唯一 HTTP 客户端 | 稳定 |
+| L3 | `soul-egress` 0.6k | 唯一 HTTP 客户端 | 安全底座 |
 | L3 | `soul-import` 3.3k、`soul-collect` 1.3k、`soul-fileplan` 2.0k | 导入 / 采集 / 只读文件计划 | 接入面窄 |
 | L3 | `soul-graph` 1.9k、`soul-memory` 1.5k | 人脉图 / 记忆 | 可用 |
-| L4 | `soul-profile` 1.8k、`soul-draft` 2.4k | 档案语气 / 起草与人物摘要 | 可用 |
-| L5 | `soulcore` 17.1k | 编排 | **热点**：`session.rs` 2.6k 行吸入 14 个 `session_*.rs` |
-| L6 | `soul-runtime` 1.1k、`soul-api` 1.3k | 共享运行时 / 本机 HTTP | typed 与 `legacy_*` 并存 |
-| 工具 | `soul-testkit`、`xtask` | 测试替身 / 守卫检查 | — |
+| L4 | `soul-profile` 1.8k、`soul-draft` 2.8k | 档案语气 / 起草与人物摘要 | 可用；`owner_voice` 只被评测桥使用 |
+| L5 | `soulcore` 18.0k | 编排 | **热点**：`session.rs` 2.7k 行，经 `#[path]` 引入 16 个 `session_*.rs` |
+| L6 | `soul-runtime` 1.6k、`soul-api` 1.9k | 共享运行时 / 本机 HTTP | 主体为 typed；runtime 保留 3 个 `legacy_*` 兼容读，typed 的 `status`/`people`/`memory` 也建在它们之上（`soul-runtime/src/lib.rs:71`、`:94`、`:135`），外部调用方只有桌面 `commands.rs` |
+| 工具 | `soul-testkit` 0.8k、`xtask` 1.8k | 测试替身 / 守卫检查 | — |
 
-桌面 `apps/desktop/src-tauri` 是独立 Cargo workspace（约 4.6k 行），依赖 soulcore、runtime、types、api。
+桌面 `apps/desktop/src-tauri` 是独立 Cargo workspace（src 非空行约 5.1k、tests 约 8.0k），依赖 soulcore、runtime、types、api。根 workspace 的 4 个测试（`soulcore/tests/assistance_runtime_driver.rs`、`notification_runtime_driver.rs`、`unified_assistance_crash.rs`、`unified_assistance_flow.rs`）经 `#[path]` 直接编译桌面的 `assistance_runtime`、`notification_runtime`、`notification_transport` 模块，改这些模块时也要跑根 workspace 的对应测试。
+
+评测 harness 在 `scripts/soul-eval/`（Python），只经 `crates/soulcore/examples/soul_eval_bridge.rs` 调用生产的 `soulcore::capabilities`、脱敏、单次批准与出网；生产起草默认仍是 `DRAFTING_INSTRUCTION_V2`，`DraftV3` 只被评测桥和测试引用。MCP 适配目前只在 `scripts/soul-eval/mcp_server.py`（只提议，按计划冻结），`soul-api` 没有 MCP 端点。
 
 ## 4. 演进原则
 

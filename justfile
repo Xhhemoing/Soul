@@ -38,10 +38,13 @@ fmt:
     cargo fmt --all
 
 # cargo equivalent: cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings
-# No `--all-features`: no crate in this workspace declares a `[features]`
-# table, so the flag changes nothing except the fingerprint, and a fingerprint
-# that differs from `test` rebuilds vendored OpenSSL/SQLCipher from source
-# (measured: +18 min on the 4-core gate machine).
+# No `--all-features`: when this was measured no crate declared a `[features]`
+# table. soul-api, soul-store, soul-types and soulcore now do. Dependents in the
+# same build turn on `openapi` and `test-repair`; nothing turns on
+# `local-validation`, so its gated code and the two soul-api examples that
+# require it are not checked here.
+# A fingerprint that differs from `test` rebuilds vendored OpenSSL/SQLCipher
+# from source (measured: +18 min on the 4-core gate machine).
 lint:
     cargo fmt --all -- --check
     cargo clippy --workspace --all-targets -- -D warnings

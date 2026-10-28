@@ -16,7 +16,7 @@
 | 桌面交互 | `apps/desktop`、Tauri IPC | 实际 command surface、异步旧结果、卸载/重试与 Windows 行为 |
 | 构建与分发 | `xtask`、`scripts`、两个 Cargo workspace | 失败传播、实际产物路径与安装边界，局部检查不代替完整门禁 |
 
-任务卡只写本次必需信息：完整结果与owner、候选/dirty、允许写路径、关键依赖/边界和如何验收；已在原计划说明的内容用链接，不重复抄写。相关后续问题复用原agent；模型、思考强度及不可用时的处理遵循 [AGENTS 的协作方式](../../AGENTS.md#协作方式)。
+任务卡只写本次必需信息：完整结果与owner、候选/dirty、允许写路径、关键依赖/边界和如何验收；已在原计划说明的内容用链接，不重复抄写。相关后续问题复用原agent；派工上限见 [AGENTS 的派工](../../AGENTS.md#派工)，模型与思考强度见 [ADR-001](../decisions/ADR-001-repository-governance.md)（gpt-6.1-sol/high）。原 AGENTS“协作方式”一节的“配置不可用时说明实际限制，不静默替换”已随该节在 `7f5aca3` 精简时删除，是否保留由作者决定。
 
 简单、低影响改动可由主线程直接完成并验证；复杂、跨模块或涉及授权、安全、数据正确性的改动必须独立只读评审，其他任务按需评审，不固定配置实现者与评审者。评审者先读任务、候选和实际 diff，再看实现说明，只报告可定位的缺陷、反例、影响及最低修复建议；不暗改实现，不自签独立评审。敏感路径增加针对性反例，修复后验证；同一候选和覆盖面无新问题即停止重复扫描。子 agent 不自行启动重编译、安装依赖、更新锁文件或推送。操作员/重构建由主线程统一安排，不额外创建长期聊天角色。
 
@@ -54,7 +54,11 @@
 | 授权与出网 | `cargo test -p soul-policy -p soul-egress --locked` |
 | Rust 格式 | `cargo fmt --all -- --check`；桌面另跑 `cargo fmt --manifest-path apps/desktop/src-tauri/Cargo.toml --all -- --check` |
 | schema / E0 / 禁词 | `cargo run -q -p xtask --locked -- schema-freeze --check`；`cargo run -q -p xtask --locked -- e0-audit`；`cargo run -q -p xtask --locked -- denylist-audit` |
-| 前端 | `pnpm --filter @soul/desktop lint`；`pnpm --filter @soul/desktop test` |
+| 前端 | `pnpm --filter @soul/desktop lint`；`pnpm --filter @soul/desktop test`（测试进程的 `NODE_ENV` 须为 `test`：`production` 下 react-dom 不导出 `act`，见 justfile 注释；CI 同样设为 `test`） |
+| 严格 Clippy（同 CI） | `cargo clippy --workspace --all-targets --locked -- -D warnings`；桌面另跑 `cargo clippy --manifest-path apps/desktop/src-tauri/Cargo.toml --all-targets --locked -- -D warnings` |
+| 依赖策略（同 CI） | cargo-deny 0.18.2：`cargo deny --locked check --config deny.toml`；桌面另跑 `cargo deny --manifest-path apps/desktop/src-tauri/Cargo.toml --locked check --config deny.toml` |
+| 根合成测试（同 CI） | `cargo test --workspace --all-targets --locked -- --skip windows::runs_on_windows` |
+| 研究与评测脚本（不在 hosted CI） | `node research/tools/registry.mjs --check`；`node --test research/tools/registry.test.mjs`；`scripts/` 各目录的 Python/Node 测试见 [scripts 索引](../../scripts/README.md)，soul-eval 需先构建评测桥 |
 | 生产包 | `pnpm --filter @soul/desktop build`；不得携带 `NODE_ENV=test`，需覆盖时临时设为 `production` 并在 `finally` 恢复 |
 | 完整 G-L | Linux 按现有 recipe 运行 `just ci-full`；`just ci` 不完整；用户暂缓未解除前不启动 |
 | 完整 G-W | `pwsh -NoProfile -File scripts/gate-win.ps1`；不传 `-SkipWorkspaceTests`；需对应平台和干净候选，限定合成的过滤检查不冒充完整 G-W |
@@ -78,7 +82,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Synthetic desktop tests failed' }
 
 每次调研、测试、实验、测量、验证及评审都保存结果。执行前确定所属记录及输出位置；尝试结束及时落盘，长任务在可恢复阶段保存，交付/交接前补齐摘要和证据链接。成功、失败、中断、取消和无结论都须记录，不只留在聊天或终端。
 
-优先续写原任务设计、实施或验证记录。新设计、独立评审、正式平台证据分别归 `docs/design/`、`docs/reviews/`、`docs/gates/`；ADR、实施计划与操作说明按 [PLAN_INDEX](../PLAN_INDEX.md#目录与材料归属)归属。常规短检查可在原任务文档用一段文字或表格保存，不为每条命令创建新文件、新 gate 或另一份状态账本。
+优先续写原任务设计、实施或验证记录。新设计、独立评审、正式平台证据分别归 `docs/design/`、`docs/reviews/`、`docs/gates/`；ADR、实施计划与操作说明按 [PLAN_INDEX](../PLAN_INDEX.md#目录归属)归属。常规短检查可在原任务文档用一段文字或表格保存，不为每条命令创建新文件、新 gate 或另一份状态账本。
 
 | 记录项 | 最少保留内容 |
 | --- | --- |

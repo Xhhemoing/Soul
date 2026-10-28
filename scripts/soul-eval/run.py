@@ -4,7 +4,7 @@ Example (PowerShell; body outputs outside Git):
   python -B scripts/soul-eval/run.py --track reply --sets E:/SoulEval/sets \
     --history E:/SoulEval/export.jsonl --out E:/SoulEval/run-v2 \
     --variants V2 V2+voice V3 V3+voice \
-    --bridge-command '["E:/Project/Soul/target/debug/examples/eval_bridge.exe"]' \
+    --bridge-command '["E:/Project/Soul/target/debug/examples/soul_eval_bridge.exe"]' \
     --approved-egress
 
 Generation has no copy of Soul's system prompts. Judges use the same production

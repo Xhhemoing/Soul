@@ -14,8 +14,13 @@ research/
       card.md               问题、假设、数据集、指标、停止条件、结论
       runs/<日期>-<序号>.json 每次运行一份结构化记录
   datasets/registry.md      数据集登记
+  analyses/                 跨实验复核（按日期命名，只用仓库内材料）
   tools/registry.mjs        生成 registry.md 并校验卡片与运行记录
 ```
+
+实验目录里也可以放运行脚本、说明和不属于标准运行记录的汇总文件（例如 EXP-006 的 `*.summary.json`）；`runs/` 只放标准运行记录，校验器会逐个检查。多条件实验（EXP-006–009）的做法是：`metrics` 只放覆盖计数，各条件的结果放在 `results` 等额外字段里，校验器不检查额外字段。
+
+本机检查：`node research/tools/registry.mjs --check` 和 `node --test research/tools/registry.test.mjs`。
 
 ## 流程
 

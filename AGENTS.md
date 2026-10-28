@@ -5,7 +5,7 @@ AI 开发入口，2026-10-25 按 D118 精简。只调整本项目，不改用户
 ## 开工
 
 1. `git status --short`、`git branch --show-current`、`git rev-parse HEAD`；保留他人修改，不替他人暂存、还原或提交。
-2. 读 [STATUS](docs/STATUS.md)（当前状态）→ [重整计划](docs/plans/2026-10-25-project-reset-plan.md)（排期）→ [ARCHITECTURE](docs/ARCHITECTURE.md)（模块与工作线）。产品边界见 [PRODUCT_LOCK](docs/PRODUCT_LOCK.md)，决定见 [DECISIONS](docs/DECISIONS.md)，安全见 [SECURITY](docs/SECURITY.md)，算法见 [algorithms/DECISION](docs/algorithms/DECISION.md)。冲突时指出证据，不自行选更宽松的版本。
+2. 读 [STATUS](docs/STATUS.md)（当前状态）→ [三线计划](docs/plans/2026-10-27-auto-replay-eval-plan.md)（当前执行顺序）与[重整计划](docs/plans/2026-10-25-project-reset-plan.md)（阶段框架）→ [ARCHITECTURE](docs/ARCHITECTURE.md)（模块与工作线）。产品边界见 [PRODUCT_LOCK](docs/PRODUCT_LOCK.md)，决定见 [DECISIONS](docs/DECISIONS.md)，安全见 [SECURITY](docs/SECURITY.md)，算法见 [algorithms/DECISION](docs/algorithms/DECISION.md)。冲突时指出证据，不自行选更宽松的版本。
 3. 每项任务先写清：在计划第几步、完成后作者能看到或用到什么。
 
 ## 安全红线（不因简化而删除）

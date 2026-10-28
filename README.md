@@ -7,7 +7,7 @@
 ## 原则与入口
 
 - 数据留在获准范围内：无 E0，E1 需单次批准，只起草不发送；审计不存正文，遗忘销毁内容密钥。
-- 从当前工作树开始：[AGENTS](AGENTS.md) 是协作入口，[STATUS](docs/STATUS.md) 说明现状，[重整计划](docs/plans/2026-10-25-project-reset-plan.md) 是当前排期，[ARCHITECTURE](docs/ARCHITECTURE.md) 是模块地图；规范与决定见 [SECURITY](docs/SECURITY.md)、[DECISIONS](docs/DECISIONS.md)，研究见 [research/](research/README.md)。
+- 从当前工作树开始：[AGENTS](AGENTS.md) 是协作入口，[STATUS](docs/STATUS.md) 说明现状，[重整计划](docs/plans/2026-10-25-project-reset-plan.md) 是阶段框架，[三线计划](docs/plans/2026-10-27-auto-replay-eval-plan.md) 是当前执行顺序，[ARCHITECTURE](docs/ARCHITECTURE.md) 是模块地图，[PLAN_INDEX](docs/PLAN_INDEX.md) 按任务导航；规范与决定见 [SECURITY](docs/SECURITY.md)、[DECISIONS](docs/DECISIONS.md)，研究见 [research/](research/README.md)。
 - 结论跟随实际版本和执行证据：[协作与记录](docs/operations/repository-workflow.md)、[远端 CI](docs/operations/ci.md)、[平台门禁](docs/gates/README.md)。历史展示页和回执只描述其原版本。
 
 ## 本地启动
@@ -69,21 +69,25 @@ Soul/
 ├── .codex/            本项目实现与只读评审角色
 ├── crates/            根 Rust workspace
 ├── apps/desktop/      React 界面；src-tauri 是独立 Cargo workspace
+├── .github/           合成 CI 与 PR 模板
 ├── fixtures/          合成测试材料
-├── research/          实验卡、运行记录、数据集登记
-├── scripts/           检查与人工验收入口
+├── research/          实验卡、运行记录、数据集登记、跨实验复核（analyses/）、总表工具（tools/）
+├── scripts/           工具脚本与本机测试，见 scripts/README.md（评测 harness 在 soul-eval/）
 └── docs/
     ├── STATUS.md      当前状态与下一步
     ├── PLAN_INDEX.md  按任务查阅
+    ├── ARCHITECTURE.md、DECISIONS.md、PRODUCT_LOCK.md、SECURITY.md 等权威文件
     ├── decisions/     架构与治理 ADR
     ├── plans/         实施计划
     ├── operations/    开发、记录与 CI 操作
+    ├── product/       产品说明入口
     ├── design/        具体设计、调研与执行回执
     ├── architecture/  架构方案、图源与导出图
     ├── algorithms/    算法权威
     ├── schemas/       数据契约与既有 lock
     ├── reviews/       独立审查与修复记录
     ├── gates/         版本和平台验收证据
+    ├── archive/       已归档的旧版状态、计划、架构与执行文档
     └── history/       原版本历史快照
 ```
 

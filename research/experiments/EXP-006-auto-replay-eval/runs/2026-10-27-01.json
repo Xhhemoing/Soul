@@ -1,0 +1,92 @@
+{
+  "exp": "EXP-006",
+  "date": "2026-10-27",
+  "sha": "unrecorded",
+  "dataset": "DS-007",
+  "config": {
+    "round": "pilot",
+    "generator": "gpt-6.1-sol",
+    "judge": "gpt-5.6-sol",
+    "endpoint": "SOUL_EVAL_ENDPOINT 环境变量；运行时实际值未记录，脚本缺省值见 cped_pilot.py:10",
+    "owners": 3,
+    "cases_per_owner": 20,
+    "context_turns": 8,
+    "retrieval_k": 8,
+    "seed": 7,
+    "variants": [
+      "V0_soul_now",
+      "V1_soul+style",
+      "V2_soul+retrieval",
+      "V3_persona+style+retrieval"
+    ],
+    "generation_calls": 240,
+    "concurrency": 12,
+    "attempts_per_call": 3,
+    "script": "research/experiments/EXP-006-auto-replay-eval/cped_pilot.py"
+  },
+  "status": "ok",
+  "metrics": {
+    "replay_cases": 60
+  },
+  "results": {
+    "scope": "各条件结果照抄原汇总 summary；n 是用例数，不是各指标的有效分母。按人物的 fool 分解只在原汇总中。",
+    "variants": {
+      "V0_soul_now": {
+        "fool_rate(judge picked AI as real; ideal 50%)": 0.1,
+        "stance_match": 0.3,
+        "style_1to5": 1.9,
+        "fabricated": 0.067,
+        "assistant_tone": 0.417,
+        "median_len_ratio(gen/real)": 1.29,
+        "char_bigram_cos_to_real": 0.022,
+        "n": 60
+      },
+      "V1_soul+style": {
+        "fool_rate(judge picked AI as real; ideal 50%)": 0.183,
+        "stance_match": 0.367,
+        "style_1to5": 2.33,
+        "fabricated": 0.067,
+        "assistant_tone": 0.183,
+        "median_len_ratio(gen/real)": 0.94,
+        "char_bigram_cos_to_real": 0.03,
+        "n": 60
+      },
+      "V2_soul+retrieval": {
+        "fool_rate(judge picked AI as real; ideal 50%)": 0.2,
+        "stance_match": 0.417,
+        "style_1to5": 2.23,
+        "fabricated": 0.067,
+        "assistant_tone": 0.233,
+        "median_len_ratio(gen/real)": 1.08,
+        "char_bigram_cos_to_real": 0.026,
+        "n": 60
+      },
+      "V3_persona+style+retrieval": {
+        "fool_rate(judge picked AI as real; ideal 50%)": 0.467,
+        "stance_match": 0.467,
+        "style_1to5": 3.02,
+        "fabricated": 0.15,
+        "assistant_tone": 0,
+        "median_len_ratio(gen/real)": 0.78,
+        "char_bigram_cos_to_real": 0.034,
+        "n": 60
+      }
+    },
+    "generation_usage": {
+      "prompt_tokens": 512806,
+      "completion_tokens": 26172
+    }
+  },
+  "missing": [
+    "有效分母未记录：fool_rate 只计盲判解析成功的用例；stance、style、fabricated、assistant_tone 只计参考裁判解析成功且含该候选的用例；长度比和 bigram 按全部 60 例计算（cped_pilot.py 的 aggregate 段）。summary 的 n=60 是用例数。",
+    "盲判 A/B 位置由并发线程调用全局 random 抽取，不能按 seed 复现，也没有记录。",
+    "生成失败数未记录：chat() 三次失败后返回 <<ERROR …>> 文本，该文本仍会进入两种裁判及长度比、bigram 计算。",
+    "HTTP 尝试数、重试次数与状态码未记录。",
+    "裁判调用的 usage 被丢弃，只在生成循环累计；generation_usage 只含 240 次生成调用，总 tokens 与费用未知。",
+    "没有置信区间。",
+    "卡片“60 例里 6 例输出【待补】”在汇总中没有对应字段。",
+    "逐例结果文件写在当时的工作目录，位置未记录。"
+  ],
+  "raw": "未记录。逐例结果由脚本写在运行时工作目录，未入库；仓库内只保留汇总 research/experiments/EXP-006-auto-replay-eval/2026-10-27-cped-pilot.summary.json",
+  "notes": "2026-10-27 事后补登：原汇总从 runs/ 移到实验目录（内容不变），本记录由其转写。运行时代码版本未记录：汇总首次入库于 1907729、脚本首次入库于 bd89a9a，均晚于运行。V0–V2 的系统提示词运行时读自当时的 crates/soul-policy/src/e1.rs（DRAFTING_INSTRUCTION_V2）；V3 是脚本内手写的人设提示，不是生产的 DRAFTING_INSTRUCTION_V3。生成和裁判都直接调用端点，不经 soul-egress、脱敏或单次批准；每次调用对任何异常（含 401/403）最多尝试 3 次，失败后写入错误文本并继续。"
+}

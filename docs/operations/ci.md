@@ -4,7 +4,7 @@
 
 ## 运行范围
 
-`Synthetic CI / Windows synthetic checks and Tauri compilation` 在 `windows-2022` 的单个 job 中顺序执行，任一步失败即阻断后续步骤。同一 PR/分支的新运行取消旧运行。事件仅为普通 `pull_request` 与 `main`、`codex/**` 的 `push`；只有 `contents: read`，checkout 不保留凭据，不使用 `pull_request_target`、用户凭据或外部模型。
+`Synthetic CI / Windows synthetic checks and Tauri compilation` 在 `windows-2022` 的单个 job 中顺序执行，任一步失败即阻断后续步骤。同一 PR/分支的新运行取消旧运行。事件仅为普通 `pull_request` 与 `main`、`codex/**` 的 `push`；只有 `contents: read`，checkout 不保留凭据，不使用 `pull_request_target`、用户凭据或外部模型。其他前缀的分支（如 `hark/**`）推送时不触发，只在开 PR 后运行。2026-10-26 的[只读诊断](../reviews/2026-10-26-author-run-ci-diagnostic.md)记录仓库级 Actions 为 `enabled=false`，job 在创建前就被阻断；恢复之前，这些触发规则都不会产生 run。
 
 | 次序 | 检查 | 实际范围 |
 | --- | --- | --- |

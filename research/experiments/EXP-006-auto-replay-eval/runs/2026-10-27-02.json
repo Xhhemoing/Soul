@@ -1,0 +1,83 @@
+{
+  "exp": "EXP-006",
+  "date": "2026-10-27",
+  "sha": "unrecorded",
+  "dataset": "DS-007",
+  "config": {
+    "round": "round2",
+    "generator": "gpt-6.1-sol",
+    "judge": "gpt-5.6-sol",
+    "endpoint": "SOUL_EVAL_ENDPOINT 环境变量；运行时实际值未记录，脚本缺省值见 cped_round2.py:10",
+    "owners": 3,
+    "cases_per_owner": 20,
+    "context_turns": 8,
+    "retrieval_k": 8,
+    "seed": 7,
+    "variants": [
+      "V3_persona+style+retrieval",
+      "V4_persona+guard",
+      "V5_persona+guard+intent"
+    ],
+    "generation_calls": 180,
+    "concurrency": 12,
+    "attempts_per_call": 3,
+    "script": "research/experiments/EXP-006-auto-replay-eval/cped_round2.py"
+  },
+  "status": "ok",
+  "metrics": {
+    "replay_cases": 60
+  },
+  "results": {
+    "scope": "各条件结果照抄原汇总 summary；n 是用例数，不是各指标的有效分母。按人物的 fool 分解只在原汇总中。",
+    "variants": {
+      "V3_persona+style+retrieval": {
+        "fool_rate(judge picked AI as real; ideal 50%)": 0.45,
+        "stance_match": 0.517,
+        "style_1to5": 2.63,
+        "fabricated": 0.15,
+        "assistant_tone": 0,
+        "median_len_ratio(gen/real)": 0.94,
+        "char_bigram_cos_to_real": 0.044,
+        "n": 60
+      },
+      "V4_persona+guard": {
+        "fool_rate(judge picked AI as real; ideal 50%)": 0.45,
+        "stance_match": 0.483,
+        "style_1to5": 2.55,
+        "fabricated": 0.167,
+        "assistant_tone": 0,
+        "median_len_ratio(gen/real)": 0.81,
+        "char_bigram_cos_to_real": 0.034,
+        "n": 60
+      },
+      "V5_persona+guard+intent": {
+        "fool_rate(judge picked AI as real; ideal 50%)": 0.417,
+        "stance_match": 0.45,
+        "style_1to5": 2.52,
+        "fabricated": 0.133,
+        "assistant_tone": 0.017,
+        "median_len_ratio(gen/real)": 0.76,
+        "char_bigram_cos_to_real": 0.034,
+        "n": 60
+      }
+    },
+    "generation_usage": {
+      "prompt_tokens": 427554,
+      "completion_tokens": 20158
+    }
+  },
+  "missing": [
+    "有效分母未记录：fool_rate 只计盲判解析成功的用例；stance、style、fabricated、assistant_tone 只计参考裁判解析成功且含该候选的用例；长度比和 bigram 按全部 60 例计算（cped_round2.py 的 aggregate 段）。summary 的 n=60 是用例数。",
+    "盲判 A/B 位置由并发线程调用全局 random 抽取，不能按 seed 复现，也没有记录。",
+    "生成失败数未记录：chat() 三次失败后返回 <<ERROR …>> 文本，该文本仍会进入两种裁判及长度比、bigram 计算。",
+    "HTTP 尝试数、重试次数与状态码未记录。",
+    "裁判调用的 usage 被丢弃，只在生成循环累计；generation_usage 只含 180 次生成调用，总 tokens 与费用未知。",
+    "没有置信区间。",
+    "入库的 cped_round2.py 不能原样复现本结果：prompts() 仍构造 V0–V2 并引用本文件未定义的 SOUL_V2，chat() 没有鉴权头；生成本结果的确切代码未保留。",
+    "参考裁判一次为全部候选打分（本轮 3 个，pilot 为 4 个），复跑的立场与风格包含裁判输入的变化，不是纯重测。",
+    "卡片“抽查 V4 的 10 条编造”没有结构化记录。",
+    "逐例结果文件写在当时的工作目录，位置未记录。"
+  ],
+  "raw": "未记录。逐例结果由脚本写在运行时工作目录，未入库；仓库内只保留汇总 research/experiments/EXP-006-auto-replay-eval/2026-10-27-cped-round2.summary.json",
+  "notes": "2026-10-27 事后补登：同 60 例复跑 V3 并加 V4/V5。原汇总从 runs/ 移到实验目录（内容不变），本记录由其转写。运行时代码版本未记录：汇总首次入库于 13333ec、脚本首次入库于 b790c3b，均晚于运行。V3–V5 均为脚本内手写提示，不是生产提示词。生成和裁判都直接调用端点，不经 soul-egress、脱敏或单次批准；每次调用对任何异常（含 401/403）最多尝试 3 次，失败后写入错误文本并继续。"
+}

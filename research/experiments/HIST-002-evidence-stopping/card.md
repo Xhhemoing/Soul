@@ -3,7 +3,7 @@ id: HIST-002
 title: 固定取 K 条与按任务需求停止，哪个取材更合适
 stage: context
 status: done
-dataset: DS-002
+dataset: DS-008
 metrics: facts_covered, unusable_conditions
 decision: 待定
 created: 2026-10-21
