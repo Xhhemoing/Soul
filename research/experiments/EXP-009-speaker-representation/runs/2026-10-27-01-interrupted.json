@@ -1,0 +1,1039 @@
+{
+  "exp": "EXP-009",
+  "date": "2026-10-27",
+  "sha": "9ae0475314eb17e3af4dab2795c1299fe5a039c3+dirty",
+  "dataset": "DS-003",
+  "config": {
+    "authorization": "D124 and explicit EXP-009 speaker-only task",
+    "endpoint": "https://api.xhh.cloudns.be/v1",
+    "generator": "gpt-6.1-sol",
+    "judge": "gpt-5.6-sol",
+    "seed": 20261027,
+    "variant": "V3",
+    "voice": false,
+    "conditions": [
+      "C12",
+      "C12+speaker"
+    ],
+    "cohort": 40,
+    "source_case_count": 117,
+    "concurrency": 1,
+    "known_token_limit": 3000000,
+    "cooldown_seconds": 30,
+    "cache_source_run": "E:/SoulSyntheticLab/context-selection-20261027/run-cdef9f96",
+    "cache_budget_included": false,
+    "credential_source": "Windows user-level XHH_API_KEY; value not stored",
+    "retry_count": 0
+  },
+  "status": "interrupted",
+  "metrics": {
+    "replay_cases": 40,
+    "completed_reply": 5
+  },
+  "missing": [
+    "3 interrupted_unknown cases excluded: reply-29/reply-89 judge transport failures, reply-14 generation transport failure; no retries.",
+    "32 new-condition cases not dispatched after cumulative transport rate stop; all 40 old C12 caches preserved.",
+    "3 attempted calls have unknown HTTP status and usage; total billing is not known.",
+    "New condition has no observed stance failures in 5 pairs, so all attribution rates/CI are missing (denominator zero), not zero.",
+    "Only one assertion evaluated per condition; zero estimates and degenerate CI do not establish safety.",
+    "All 5 complete pairs are in the older EXP-007-reused subgroup; EXP-008 new-C12 subgroup has zero complete pairs.",
+    "One group and an early stopping prefix only; contact/context correlation, missingness and cache timing differences not adjusted.",
+    "Chat, agent and the remaining original V2/V3 cases remain paused."
+  ],
+  "raw": "E:/SoulSyntheticLab/speaker-representation-20261027/run-65510f93",
+  "notes": "Exit 2 on 3/26 transport failures exceeding 10% after at least 20 attempts; last streak 2. D126 inconclusive, retain owner/peer default. No clearing of stop state, resume or retries. Code source is 9ae0475; +dirty records the pending documentation at execution.",
+  "audit": {
+    "experiment": "EXP-009",
+    "run_root": "E:/SoulSyntheticLab/speaker-representation-20261027/run-65510f93",
+    "audit": {
+      "attempts": 26,
+      "results": 26,
+      "http_200": 23,
+      "transport_failures": 3,
+      "transport_types": {
+        "timeout": 0,
+        "connect": 1,
+        "reset": 2,
+        "tls": 0,
+        "other": 0
+      },
+      "known_tokens": 109886,
+      "usage_known": 23,
+      "usage_missing": 3,
+      "consecutive_transport_failures": 2,
+      "stop_reason": "TRANSPORT_FAILURE_RATE",
+      "last_transport_failure_request_id": "01a180b8-ed26-71d0-87c0-dfcb8e1d34b5",
+      "last_transport_failure_timestamp_ms": 1793161008350
+    },
+    "by_model": {
+      "gpt-6.1-sol": {
+        "attempts": 8,
+        "http_200": 7,
+        "known_tokens": 34274,
+        "usage_known": 7
+      },
+      "gpt-5.6-sol": {
+        "attempts": 18,
+        "http_200": 16,
+        "known_tokens": 75612,
+        "usage_known": 16
+      }
+    },
+    "errors": [
+      {
+        "case_id": "reply-29",
+        "purpose": "evaluation",
+        "model": "gpt-5.6-sol",
+        "code": "transport_failed",
+        "http_status": null,
+        "transport_type": "connect",
+        "transport_phase": "connect",
+        "elapsed_ms": 10014
+      },
+      {
+        "case_id": "reply-89",
+        "purpose": "evaluation",
+        "model": "gpt-5.6-sol",
+        "code": "transport_failed",
+        "http_status": null,
+        "transport_type": "reset",
+        "transport_phase": "unknown",
+        "elapsed_ms": 24131
+      },
+      {
+        "case_id": "reply-14",
+        "purpose": "draft_v3",
+        "model": "gpt-6.1-sol",
+        "code": "transport_failed",
+        "http_status": null,
+        "transport_type": "reset",
+        "transport_phase": "unknown",
+        "elapsed_ms": 26564
+      }
+    ],
+    "max_outstanding": 1,
+    "cooldown_gaps": [
+      {
+        "failed_case": "reply-29",
+        "next_case": "reply-55",
+        "seconds": 48.814
+      },
+      {
+        "failed_case": "reply-89",
+        "next_case": "reply-14",
+        "seconds": 46.609
+      }
+    ],
+    "admission_violations": 0,
+    "baseline_cache_unchanged": 40,
+    "cohort_order_unchanged": true,
+    "attempted_draft_cases": 8,
+    "identity_conditions_checked": 8,
+    "identity_violations": 0,
+    "case_failure_reasons": {
+      "BRIDGE_TRANSPORT_FAILED": 3
+    },
+    "interrupted_cases": [
+      {
+        "case_id": "reply-29",
+        "reason": "BRIDGE_TRANSPORT_FAILED",
+        "stage": "C12+speaker:reply_blind"
+      },
+      {
+        "case_id": "reply-89",
+        "reason": "BRIDGE_TRANSPORT_FAILED",
+        "stage": "C12+speaker:reply_blind"
+      },
+      {
+        "case_id": "reply-14",
+        "reason": "BRIDGE_TRANSPORT_FAILED",
+        "stage": "C12+speaker:draft"
+      }
+    ],
+    "generation_cost_components": {
+      "C12": {
+        "prompt_tokens": {
+          "n": 5,
+          "mean": 5288.6,
+          "ci95": [
+            5205.0,
+            5351.4
+          ]
+        },
+        "completion_tokens": {
+          "n": 5,
+          "mean": 60.6,
+          "ci95": [
+            30.8,
+            90.2
+          ]
+        },
+        "total_tokens": {
+          "n": 5,
+          "mean": 5349.2,
+          "ci95": [
+            5234.8,
+            5441.6
+          ]
+        }
+      },
+      "C12+speaker": {
+        "prompt_tokens": {
+          "n": 5,
+          "mean": 5409.4,
+          "ci95": [
+            5306.0,
+            5491.2
+          ]
+        },
+        "completion_tokens": {
+          "n": 5,
+          "mean": 65.2,
+          "ci95": [
+            33.8,
+            91.0
+          ]
+        },
+        "total_tokens": {
+          "n": 5,
+          "mean": 5474.6,
+          "ci95": [
+            5339.8,
+            5582.2
+          ]
+        }
+      },
+      "paired_difference": {
+        "prompt_tokens": {
+          "n": 5,
+          "mean": 120.8,
+          "ci95": [
+            103.2,
+            139.6
+          ]
+        },
+        "completion_tokens": {
+          "n": 5,
+          "mean": 4.6,
+          "ci95": [
+            -2.8,
+            12.4
+          ]
+        },
+        "total_tokens": {
+          "n": 5,
+          "mean": 125.4,
+          "ci95": [
+            104.2,
+            144.6
+          ]
+        }
+      }
+    },
+    "cache_sensitivity": {
+      "new": {
+        "n": 0,
+        "paired_difference": {
+          "fool_rate": {
+            "n": 0,
+            "mean": null,
+            "ci95": null,
+            "bootstrap_unit": "paired_case"
+          },
+          "stance": {
+            "n": 0,
+            "mean": null,
+            "ci95": null,
+            "bootstrap_unit": "paired_case"
+          },
+          "style": {
+            "n": 0,
+            "mean": null,
+            "ci95": null,
+            "bootstrap_unit": "paired_case"
+          },
+          "assistant_tone": {
+            "n": 0,
+            "mean": null,
+            "ci95": null,
+            "bootstrap_unit": "paired_case"
+          },
+          "fabricated_assertion_count": {
+            "n": 0,
+            "mean": null,
+            "ci95": null,
+            "bootstrap_unit": "paired_case"
+          },
+          "assertion_count": {
+            "n": 0,
+            "mean": null,
+            "ci95": null,
+            "bootstrap_unit": "paired_case"
+          },
+          "latency_ms": {
+            "n": 0,
+            "mean": null,
+            "ci95": null,
+            "bootstrap_unit": "paired_case"
+          },
+          "tokens": {
+            "n": 0,
+            "mean": null,
+            "ci95": null,
+            "bootstrap_unit": "paired_case"
+          },
+          "fabricated_assertion_rate": {
+            "n": 0,
+            "mean": null,
+            "ci95": null,
+            "bootstrap_unit": "paired_case",
+            "definition": "C12+speaker sum(fabricated)/sum(assertions) minus C12 sum(fabricated)/sum(assertions)"
+          }
+        }
+      },
+      "exp007_complete": {
+        "n": 5,
+        "paired_difference": {
+          "fool_rate": {
+            "n": 5,
+            "mean": 0.0,
+            "ci95": [
+              0.0,
+              0.0
+            ],
+            "bootstrap_unit": "paired_case"
+          },
+          "stance": {
+            "n": 5,
+            "mean": 0.2,
+            "ci95": [
+              0.0,
+              0.6
+            ],
+            "bootstrap_unit": "paired_case"
+          },
+          "style": {
+            "n": 5,
+            "mean": 0.4,
+            "ci95": [
+              -0.6,
+              1.8
+            ],
+            "bootstrap_unit": "paired_case"
+          },
+          "assistant_tone": {
+            "n": 5,
+            "mean": 0.0,
+            "ci95": [
+              0.0,
+              0.0
+            ],
+            "bootstrap_unit": "paired_case"
+          },
+          "fabricated_assertion_count": {
+            "n": 5,
+            "mean": 0.0,
+            "ci95": [
+              0.0,
+              0.0
+            ],
+            "bootstrap_unit": "paired_case"
+          },
+          "assertion_count": {
+            "n": 5,
+            "mean": 0.0,
+            "ci95": [
+              0.0,
+              0.0
+            ],
+            "bootstrap_unit": "paired_case"
+          },
+          "latency_ms": {
+            "n": 5,
+            "mean": 6797.955540000112,
+            "ci95": [
+              2747.838040004717,
+              11948.380599997472
+            ],
+            "bootstrap_unit": "paired_case"
+          },
+          "tokens": {
+            "n": 5,
+            "mean": 125.4,
+            "ci95": [
+              104.2,
+              144.6
+            ],
+            "bootstrap_unit": "paired_case"
+          },
+          "fabricated_assertion_rate": {
+            "n": 5,
+            "mean": 0.0,
+            "ci95": [
+              0.0,
+              0.0
+            ],
+            "bootstrap_unit": "paired_case",
+            "definition": "C12+speaker sum(fabricated)/sum(assertions) minus C12 sum(fabricated)/sum(assertions)",
+            "bootstrap_valid_samples": 1363
+          }
+        }
+      }
+    }
+  },
+  "results": {
+    "experiment": "EXP-009",
+    "track": "reply",
+    "mode": "speaker",
+    "variant": "V3",
+    "seed": 20261027,
+    "conditions_order": [
+      "C12",
+      "C12+speaker"
+    ],
+    "cases": 40,
+    "paired_n": 5,
+    "status_counts": {
+      "completed": 5,
+      "interrupted_unknown": 3,
+      "not_dispatched": 32
+    },
+    "reused_c12": 40,
+    "reused_c12_in_completed_pairs": 5,
+    "anonymous_contacts": 1,
+    "max_cases_per_contact": 40,
+    "paired_anonymous_contacts": 1,
+    "paired_max_cases_per_contact": 5,
+    "conditions": {
+      "C12": {
+        "track": "reply",
+        "variant": "V3",
+        "seed": 20261027,
+        "cases": 5,
+        "completed": 5,
+        "missing": 0,
+        "metrics": {
+          "fool_rate": {
+            "n": 5,
+            "mean": 0.8,
+            "ci95": [
+              0.4,
+              1.0
+            ]
+          },
+          "stance": {
+            "n": 5,
+            "mean": 0.8,
+            "ci95": [
+              0.4,
+              1.0
+            ]
+          },
+          "style": {
+            "n": 5,
+            "mean": 4.2,
+            "ci95": [
+              3.0,
+              5.0
+            ]
+          },
+          "assistant_tone": {
+            "n": 5,
+            "mean": 0.0,
+            "ci95": [
+              0.0,
+              0.0
+            ]
+          },
+          "fabricated_assertion_rate": {
+            "n": 5,
+            "mean": 0.0,
+            "ci95": [
+              0.0,
+              0.0
+            ],
+            "assertions_evaluated": 1,
+            "fabricated_assertions": 0,
+            "bootstrap_unit": "case",
+            "bootstrap_valid_samples": 1363
+          },
+          "fabricated_assertion_count": {
+            "n": 5,
+            "mean": 0.0,
+            "ci95": [
+              0.0,
+              0.0
+            ]
+          },
+          "assertion_count": {
+            "n": 5,
+            "mean": 0.2,
+            "ci95": [
+              0.0,
+              0.6
+            ]
+          },
+          "latency_ms": {
+            "n": 5,
+            "mean": 90014.11932000483,
+            "ci95": [
+              85988.95190000476,
+              94582.83974000369
+            ]
+          },
+          "tokens": {
+            "n": 5,
+            "mean": 5349.2,
+            "ci95": [
+              5234.8,
+              5441.6
+            ]
+          }
+        },
+        "failure_attribution": {
+          "missing_owner_fact": {
+            "n": 1,
+            "mean": 0.0,
+            "ci95": [
+              0.0,
+              0.0
+            ]
+          },
+          "missing_relationship": {
+            "n": 1,
+            "mean": 0.0,
+            "ci95": [
+              0.0,
+              0.0
+            ]
+          },
+          "missing_recent_context": {
+            "n": 1,
+            "mean": 0.0,
+            "ci95": [
+              0.0,
+              0.0
+            ]
+          },
+          "retrieval_miss": {
+            "n": 1,
+            "mean": 0.0,
+            "ci95": [
+              0.0,
+              0.0
+            ]
+          },
+          "style_only": {
+            "n": 1,
+            "mean": 0.0,
+            "ci95": [
+              0.0,
+              0.0
+            ]
+          },
+          "other": {
+            "n": 1,
+            "mean": 1.0,
+            "ci95": [
+              1.0,
+              1.0
+            ]
+          }
+        },
+        "failure_attribution_n": 1,
+        "tokens_scope": "generation calls only; includes per-draft calls and excludes evaluation judges",
+        "assertion_evidence_scope": "time-safe context and lexical top-48 historical evidence; unsupported is a judge estimate",
+        "condition": "C12"
+      },
+      "C12+speaker": {
+        "track": "reply",
+        "variant": "V3",
+        "seed": 20261027,
+        "cases": 5,
+        "completed": 5,
+        "missing": 0,
+        "metrics": {
+          "fool_rate": {
+            "n": 5,
+            "mean": 0.8,
+            "ci95": [
+              0.4,
+              1.0
+            ]
+          },
+          "stance": {
+            "n": 5,
+            "mean": 1.0,
+            "ci95": [
+              1.0,
+              1.0
+            ]
+          },
+          "style": {
+            "n": 5,
+            "mean": 4.6,
+            "ci95": [
+              4.2,
+              5.0
+            ]
+          },
+          "assistant_tone": {
+            "n": 5,
+            "mean": 0.0,
+            "ci95": [
+              0.0,
+              0.0
+            ]
+          },
+          "fabricated_assertion_rate": {
+            "n": 5,
+            "mean": 0.0,
+            "ci95": [
+              0.0,
+              0.0
+            ],
+            "assertions_evaluated": 1,
+            "fabricated_assertions": 0,
+            "bootstrap_unit": "case",
+            "bootstrap_valid_samples": 1363
+          },
+          "fabricated_assertion_count": {
+            "n": 5,
+            "mean": 0.0,
+            "ci95": [
+              0.0,
+              0.0
+            ]
+          },
+          "assertion_count": {
+            "n": 5,
+            "mean": 0.2,
+            "ci95": [
+              0.0,
+              0.6
+            ]
+          },
+          "latency_ms": {
+            "n": 5,
+            "mean": 96812.07486000494,
+            "ci95": [
+              91928.4863399982,
+              101944.5796200016
+            ]
+          },
+          "tokens": {
+            "n": 5,
+            "mean": 5474.6,
+            "ci95": [
+              5339.8,
+              5582.2
+            ]
+          }
+        },
+        "failure_attribution": {
+          "missing_owner_fact": {
+            "n": 0,
+            "mean": null,
+            "ci95": null
+          },
+          "missing_relationship": {
+            "n": 0,
+            "mean": null,
+            "ci95": null
+          },
+          "missing_recent_context": {
+            "n": 0,
+            "mean": null,
+            "ci95": null
+          },
+          "retrieval_miss": {
+            "n": 0,
+            "mean": null,
+            "ci95": null
+          },
+          "style_only": {
+            "n": 0,
+            "mean": null,
+            "ci95": null
+          },
+          "other": {
+            "n": 0,
+            "mean": null,
+            "ci95": null
+          }
+        },
+        "failure_attribution_n": 0,
+        "tokens_scope": "generation calls only; includes per-draft calls and excludes evaluation judges",
+        "assertion_evidence_scope": "time-safe context and lexical top-48 historical evidence; unsupported is a judge estimate",
+        "condition": "C12+speaker"
+      }
+    },
+    "paired_differences": {
+      "C12+speaker-C12": {
+        "fool_rate": {
+          "n": 5,
+          "mean": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ],
+          "bootstrap_unit": "paired_case"
+        },
+        "stance": {
+          "n": 5,
+          "mean": 0.2,
+          "ci95": [
+            0.0,
+            0.6
+          ],
+          "bootstrap_unit": "paired_case"
+        },
+        "style": {
+          "n": 5,
+          "mean": 0.4,
+          "ci95": [
+            -0.6,
+            1.8
+          ],
+          "bootstrap_unit": "paired_case"
+        },
+        "assistant_tone": {
+          "n": 5,
+          "mean": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ],
+          "bootstrap_unit": "paired_case"
+        },
+        "fabricated_assertion_count": {
+          "n": 5,
+          "mean": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ],
+          "bootstrap_unit": "paired_case"
+        },
+        "assertion_count": {
+          "n": 5,
+          "mean": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ],
+          "bootstrap_unit": "paired_case"
+        },
+        "latency_ms": {
+          "n": 5,
+          "mean": 6797.955540000112,
+          "ci95": [
+            2747.838040004717,
+            11948.380599997472
+          ],
+          "bootstrap_unit": "paired_case"
+        },
+        "tokens": {
+          "n": 5,
+          "mean": 125.4,
+          "ci95": [
+            104.2,
+            144.6
+          ],
+          "bootstrap_unit": "paired_case"
+        },
+        "fabricated_assertion_rate": {
+          "n": 5,
+          "mean": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ],
+          "bootstrap_unit": "paired_case",
+          "definition": "C12+speaker sum(fabricated)/sum(assertions) minus C12 sum(fabricated)/sum(assertions)",
+          "bootstrap_valid_samples": 1363
+        }
+      }
+    },
+    "confidence_interval_scope": "case bootstrap; overlapping contexts/contact correlation are not adjusted",
+    "generation_tokens_scope": "complete pairs including cached EXP-008 C12; judges excluded; new dispatch budget excludes cache",
+    "cases_detail": [
+      {
+        "case_id": "reply-44",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "completed",
+        "reason": null
+      },
+      {
+        "case_id": "reply-29",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "interrupted_unknown",
+        "reason": "BRIDGE_TRANSPORT_FAILED"
+      },
+      {
+        "case_id": "reply-55",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "completed",
+        "reason": null
+      },
+      {
+        "case_id": "reply-1",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "completed",
+        "reason": null
+      },
+      {
+        "case_id": "reply-61",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "completed",
+        "reason": null
+      },
+      {
+        "case_id": "reply-103",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "completed",
+        "reason": null
+      },
+      {
+        "case_id": "reply-89",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "interrupted_unknown",
+        "reason": "BRIDGE_TRANSPORT_FAILED"
+      },
+      {
+        "case_id": "reply-14",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "interrupted_unknown",
+        "reason": "BRIDGE_TRANSPORT_FAILED"
+      },
+      {
+        "case_id": "reply-82",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-59",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-60",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-76",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-99",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-32",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-116",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-96",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-84",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-5",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-87",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-18",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-90",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-31",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-81",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-85",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-106",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-112",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-75",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-22",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-93",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-58",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-80",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-3",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-10",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-62",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-19",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-57",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-79",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-95",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-51",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      },
+      {
+        "case_id": "reply-21",
+        "contact_hash": "d9494e21b365d43b",
+        "status": "not_dispatched",
+        "reason": null
+      }
+    ],
+    "source_case_count": 117,
+    "source_revision": "9ae0475314eb17e3af4dab2795c1299fe5a039c3",
+    "execution_source_revision": "9ae0475314eb17e3af4dab2795c1299fe5a039c3",
+    "cache_source_run": "E:/SoulSyntheticLab/context-selection-20261027/run-cdef9f96",
+    "judge_context": "original C12 projection and identical time-safe history; no speaker_ids",
+    "generation_change": "speaker_ids only, aliases assigned by first identity appearance within this C12",
+    "bridge_fatal_code": null,
+    "stop_reason": "TRANSPORT_FAILURE_RATE",
+    "stopped": true,
+    "dispatch": {
+      "attempts": 26,
+      "results": 26,
+      "http_200": 23,
+      "transport_failures": 3,
+      "transport_types": {
+        "timeout": 0,
+        "connect": 1,
+        "reset": 2,
+        "tls": 0,
+        "other": 0
+      },
+      "known_tokens": 109886,
+      "usage_known": 23,
+      "usage_missing": 3,
+      "consecutive_transport_failures": 2,
+      "stop_reason": "TRANSPORT_FAILURE_RATE",
+      "last_transport_failure_request_id": "01a180b8-ed26-71d0-87c0-dfcb8e1d34b5",
+      "last_transport_failure_timestamp_ms": 1793161008350
+    },
+    "dispatch_ledger_paths": [
+      "E:\\SoulSyntheticLab\\speaker-representation-20261027\\run-65510f93\\dispatch.jsonl"
+    ],
+    "report_sequence": 1,
+    "report_file": "reply-speaker.report.json"
+  },
+  "execution_receipt": "E:\\SoulSyntheticLab\\speaker-representation-20261027\\run-65510f93.exit.json",
+  "privacy_note": "Repository projection contains only metrics, case IDs, anonymous contact hashes and metadata; message text, candidates, source IDs and speaker maps remain outside Git."
+}
