@@ -1,0 +1,26 @@
+{
+  "common": {
+    "case_id": "reply-1",
+    "contact_hash": "64367272171dcb597d395b0494b8141e7c353b651ba03e04a8337349af8b3c40",
+    "target_to_reference_seconds": 20,
+    "c12_other_speakers": 1,
+    "target_turn_rows": 2,
+    "target_turn_span_seconds": 10,
+    "reference_turn_rows": 2,
+    "reference_turn_span_seconds": 10,
+    "c12_excluded_rows": 1,
+    "c12_excluded_by_reason": {"null_body": 1},
+    "target_reference_excluded_rows": 2,
+    "target_reference_excluded_by_reason": {"media_only": 1, "non_text_other": 1}
+  },
+  "variants": {
+  "target": {"position_target": 1, "c12_other": 0, "earlier_export": 0, "excluded_row": 0, "unresolved": 0, "no_quote": 1},
+  "c12_other": {"position_target": 0, "c12_other": 1, "earlier_export": 0, "excluded_row": 0, "unresolved": 0, "no_quote": 1},
+  "earlier_export": {"position_target": 0, "c12_other": 0, "earlier_export": 1, "excluded_row": 0, "unresolved": 0, "no_quote": 1},
+  "excluded": {"position_target": 0, "c12_other": 0, "earlier_export": 0, "excluded_row": 1, "unresolved": 0, "no_quote": 1},
+  "wrong_id": {"position_target": 0, "c12_other": 0, "earlier_export": 0, "excluded_row": 0, "unresolved": 1, "no_quote": 1},
+  "ambiguous": {"position_target": 0, "c12_other": 0, "earlier_export": 0, "excluded_row": 0, "unresolved": 1, "no_quote": 1},
+  "cross_partition": {"position_target": 0, "c12_other": 0, "earlier_export": 0, "excluded_row": 0, "unresolved": 1, "no_quote": 1},
+  "missing_seq": {"position_target": 0, "c12_other": 0, "earlier_export": 0, "excluded_row": 0, "unresolved": 1, "no_quote": 1}
+  }
+}

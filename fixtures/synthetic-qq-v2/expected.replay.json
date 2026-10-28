@@ -1,0 +1,10 @@
+{
+  "case_id": "reply-1",
+  "contact_hash": "64367272171dcb597d395b0494b8141e7c353b651ba03e04a8337349af8b3c40",
+  "target_to_reference_seconds": 20,
+  "c12_other_speakers": 1,
+  "target_turn_rows": 2,
+  "target_turn_span_seconds": 10,
+  "reference_turn_rows": 2,
+  "reference_turn_span_seconds": 10
+}
