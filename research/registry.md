@@ -13,9 +13,10 @@
 | [EXP-007](experiments/EXP-007-real-three-tracks/card.md) | 作者授权QQ历史上的三线自动回放 | model | running | DS-003 | 3 次（最近 2026-10-27 interrupted，未成功 3） | D124 |
 | [EXP-008](experiments/EXP-008-context-selection/card.md) | 时间安全上下文选取与简单窗口对照 | context | done | DS-003 | 2 次（最近 2026-10-27 ok，未成功 1） | D125 |
 | [EXP-009](experiments/EXP-009-speaker-representation/card.md) | 固定 C12 下匿名发言者表示是否改善代回复 | model | running | DS-003 | 1 次（最近 2026-10-27 interrupted，未成功 1） | D126 |
+| [EXP-010](experiments/EXP-010-replay-gap-diagnostic/card.md) | 导出缺口与回复目标错配能否解释立场失败 | connector | planned | DS-009, DS-003 | — | 待定 |
 | [HIST-001](experiments/HIST-001-retrieval-controls/card.md) | 32 条候选内，词面、MMR 与受限语义排序谁覆盖更多必要事实 | context | done | DS-008 | — | 待定 |
 | [HIST-002](experiments/HIST-002-evidence-stopping/card.md) | 固定取 K 条与按任务需求停止，哪个取材更合适 | context | done | DS-008 | — | 待定 |
 | [HIST-003](experiments/HIST-003-task-model-comparison/card.md) | 先判断必需信息与缺口再选材，哪个模型更可靠、成本如何 | model | done | DS-002 | — | 待定 |
 | [HIST-004](experiments/HIST-004-qq-archive-speed/card.md) | QQ 归档身份查询能否提速且不丢行 | connector | done | DS-003 | — | D117 |
 
-合计 13：planned 3，running 3，done 7，abandoned 0。
+合计 14：planned 4，running 3，done 7，abandoned 0。

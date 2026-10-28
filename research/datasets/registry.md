@@ -12,3 +12,4 @@
 | DS-006 | 未登记标识与歧义负例 | 合成 | `fixtures/synthetic-identifiers/`；输入与 gold 分离 | 52 条（36 正 / 16 负） | 仅本机规则比较；不接入真实预览，不作为完全匿名保证 |
 | DS-007 | CPED 公开中文多说话人剧本对话 | 公开 | 外部仓库 `scutcyr/CPED`，运行时下载，不入库 | EXP-006 抽 3 名说话人 × 20 例（seed 7）；全集规模未核实 | 许可未核实。EXP-006 已把抽样对话原文（上下文、风格样本、检索例子和真实回复）直接发到端点，不经 soul-egress；重跑或其他外发需要作者对该任务授权（AGENTS、D123） |
 | DS-008 | 检索对照合成任务 | 合成 | `crates/soulcore/tests/retrieval_controls_probe/fixtures.rs`（Rust 内生成） | 6 任务 × 3 候选条件 = 18 case；必要事实每个条件 13 条，三个条件累计 39 条 | 可直接使用；HIST-001、HIST-002 使用（`evidence_stopping_probe`、`context_selection_probe` 经 `#[path]` 复用同一 fixtures） |
+| DS-009 | 导出缺口与引用目标合成 QQ 库 | 合成 | `fixtures/synthetic-qq-v2/`（临时生成普通 SQLite，不入库；逐例期望 JSON 入库） | 覆盖引用绑定、删除行、表情、多发言者及按位置选目标；精确规模以生成器与期望为准 | 可直接用于本机工具测试；全部身份与文字虚构，不读取 QQ 或私有运行配置，不用于回复质量结论 |
