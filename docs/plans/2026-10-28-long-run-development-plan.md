@@ -23,7 +23,7 @@
 一个周期只推进第 5 节的一项，结束时要么已提交，要么写明为什么停。
 
 1. **同步**：`git status --short`、`git log --oneline -5`、`git rev-parse HEAD`，与第 8 节最后一条回执和第 5 节状态对照。有新提交或改动但不是本会话产生的，先核对是否对应第 5 节的某项（例如别的会话已完成），对得上就补记状态，对不上就按 2.3 停下。
-2. **预检**：本周期要用的工具先确认存在（`Get-Command`、`cargo --list`）。缺工具记进第 4 节，改做不依赖它的项；没运行的检查不算通过。
+2. **预检**：本周期要用的工具先确认存在（`Get-Command`、`cargo --list`）。所有命令用 `pwsh`；缺少时记进第 4 节，不自动安装或静默退回 `powershell.exe`。其他缺工具项也记进第 4 节，改做不依赖它的项；没运行的检查不算通过。
 3. **选任务**：第 5 节里状态为“可做”、依赖都已完成的第一项；没有就按 2.3 停下。
 4. **派工**：按 AGENTS 写任务卡，把 2.4 的边界原样写进卡里；实现交 `soul_implementer`，评审交另一个 `soul_reviewer`。主线程不自签评审。
 5. **实现与评审**：先红后绿；评审只报可定位的缺陷，发现交回原实现者，同一评审者定向复核，最多 3 轮。
@@ -95,7 +95,7 @@ M3、M4 是测量基础设施，M1 的项都在等作者时可以先做；M5 必
 | --- | --- | --- | --- | --- | --- |
 | M0-1 | 完成（55b3956） | — | 环境预检：本沙箱设置下评测桥构建（`cargo build -p soulcore --example soul_eval_bridge --locked`）、soul-eval 全量 unittest、registry 检查能否跑通，cargo 缓存写入被拒时请作者按附录 B 追加 `--add-dir`；记录本会话实际的 PowerShell 版本和 pwsh 是否可用；跑 `e0-audit`、`denylist-audit` 记命中数；结果写进第 6 节 | 本计划第 6、8 节 | 否 |
 | M0-2 | 可做 | M0-1 | 评审并提交本轮框架调整：本计划、AGENTS、PLAN_INDEX、README 与 ARCHITECTURE 的入口行、DECISIONS 的 D127、`.codex/agents/*.toml`。评审核对：与 D123/D124 及安全红线不冲突；子 agent 边界没有比原来宽；入口链接有效 | 上述文件 | 是（子 agent 权限说明） |
-| M0-3 | 等作者 #1 | M0-2 | A 组 14 个文件：上一轮 reviewer-A 与 reviewer-diagnostic 的独立评审无阻塞，前提是这 14 个文件的修改时间仍为 2026-10-27 23:44，否则重新评审。deny 两条通过或作者书面决定跳过并注明，然后提交 A 组。再单独提交：三线计划“当前执行顺序”改为指向本计划；STATUS（≤40 行）；证据复核末节“工具轮次交接”压缩进本计划第 8 节，reviewer_a 越界一事保留；repository-workflow 依赖策略一行注明本机需先按 ci.yml 下载 cargo-deny | A 组 14 个路径；之后 STATUS、两份计划、证据复核、repository-workflow | 是（A 组含 soul-egress） |
+| M0-3 | 等作者 #1 | M0-2 | A 组 14 个文件：上一轮 reviewer-A 与 reviewer-diagnostic 的无阻塞结论，只有核对评审所对应的 Git 起点、候选路径和相关 diff，能证明当前候选在已审范围内相同时才可复用；修改时间不能作为相同证明。记录缺失、无法证明相同或相关 diff 已变化的部分，提交前安排独立定向重审，不读取旧禁读日志。deny 两条通过或作者书面决定跳过并注明，然后提交 A 组。再单独提交：三线计划“当前执行顺序”改为指向本计划；STATUS（≤40 行）；证据复核末节“工具轮次交接”压缩进本计划第 8 节，reviewer_a 越界一事保留；repository-workflow 依赖策略一行注明本机需先按 ci.yml 下载 cargo-deny | A 组 14 个路径；之后 STATUS、两份计划、证据复核、repository-workflow | 是（A 组含 soul-egress） |
 | M1-1 | 等依赖 | M0-3 | 评测结果可核查：结构化报告带逐例结果（case_id、各条件 fool/stance/assistant_tone、style、断言数、判定编造数、ai_side，不含正文）；盲判 options 显式按 A、B 构造，loopback 测试固定默认请求正文不变；精确 McNemar 与 Newcombe，保留 bootstrap 并加按 as_of 分块的敏感性分析；退化区间不当结论；归因标为“裁判的猜测”；可选 rubric v2，默认仍用旧 rubric | `scripts/soul-eval/` 的 run.py、paired_reply.py、context_eval.py、speaker_eval.py 与新增测试/统计模块；不含 eval_common.py、dispatch_policy.py、mcp_server.py | 否；统计口径和报告是否带出正文交评审核对 |
 | M1-2 | 等依赖 | M1-1 | MCP 遇 403 即停：先写合成反例证明现在 403 后仍会派发，再与 eval_common 共用同一套拒绝分类 | mcp_server.py、test_mcp_server.py；必要时从 eval_common.py 提取共用函数 | 是 |
 | M1-3 | 等作者 #3 | M1-1 | 逐例指标转写：脚本只取白名单字段、遇未知字段即拒绝，按 seed 补算 ai_side；作者运行后补算精确 McNemar 和按 AI 位置拆分的盲判，写进证据复核 | `research/analyses/` 新文件、证据复核 | 是（读真实运行的派生文件） |
@@ -148,7 +148,7 @@ unittest 执行入口为 `E:/Project/Soul-longrun-logs/m0-1-unittest-runner.py`�
 ## 7. 决定与发现
 
 - 2026-10-28 决定（D127）：长时间开发用 Codex `/goal` 会话按本计划推进；自主范围不含真实外发、真实数据读取、下载或安装工具、push；主线先测量、后增量。
-- 2026-10-28 框架调整（随 M0-2 评审提交；作者不同意时回退该提交即可）：恢复 `7f5aca3` 精简 AGENTS 时删掉的“配置不可用时说明实际限制，不静默替换”；子 agent 禁读范围写进 `.codex/agents/*.toml`，不再只靠主线程提示；任务卡增加“仓库外可读写”和“需要的工具”两栏；共享记录不跨会话保持未提交；PowerShell 说明按本机实际的 5.1 写。
+- 2026-10-28 框架调整（随 M0-2 评审提交；作者不同意时回退该提交即可）：恢复 `7f5aca3` 精简 AGENTS 时删掉的“配置不可用时说明实际限制，不静默替换”；子 agent 禁读范围写进 `.codex/agents/*.toml`，不再只靠主线程提示；任务卡增加“仓库外可读写”和“需要的工具”两栏；共享记录不跨会话保持未提交；所有命令要求 `pwsh`，缺少时记作者待办，5.1 旧记录只作作者命令的兼容背景；旧评审按 Git 候选和相关 diff 核对，不以修改时间转签。
 - 2026-10-28 发现：上一轮把 cargo-deny 写成必跑检查却没确认本机有，整轮因此停在 A 组提交前，所以每个周期加了预检。
 - 2026-10-28 发现：reviewer_a 读了禁读目录里的 7 个日志，禁读规则只写在主线程提示里，没有进任务卡和 agent 配置；处理见第 4 节 #2。
 - 2026-10-28 发现：证据复核按段算的 χ² 忽略了数据依赖停止（各段恰好停在失败处），不能当证据；reviewer-B 指出，已改正。
@@ -170,7 +170,7 @@ M1 完成后，作者确认下一个里程碑，再按同样格式设新的 `/go
 
 ## 附录 B：作者命令
 
-启动（本人 PowerShell）：
+启动（本人终端使用 `pwsh`；下列脚本保留 5.1 兼容写法）：
 
     $ErrorActionPreference = 'Stop'
     New-Item -ItemType Directory -Force -Path 'E:/Project/Soul-longrun-logs' | Out-Null

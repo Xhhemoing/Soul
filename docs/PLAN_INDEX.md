@@ -8,9 +8,10 @@
 | --- | --- |
 | 产品定位与边界 | [PRODUCT_LOCK](PRODUCT_LOCK.md)（开头“当前定位”一节） |
 | 阶段框架（第 0–6 步）与阶段验收 | [项目重整计划](plans/2026-10-25-project-reset-plan.md) |
-| 当前执行顺序 | [三线自动评测计划](plans/2026-10-27-auto-replay-eval-plan.md)（取代重整计划 §19 的 B 组逐条评分排期） |
+| 当前执行顺序、作者待办、任务队列 | [长时间开发计划](plans/2026-10-28-long-run-development-plan.md)（D127；取代三线计划“当前执行顺序”一节） |
+| 评测设计、指标门槛与 D124 授权 | [三线自动评测计划](plans/2026-10-27-auto-replay-eval-plan.md)（曾取代重整计划 §19 的 B 组逐条评分排期） |
 | 架构、模块与工作线所有权 | [ARCHITECTURE](ARCHITECTURE.md) |
-| 已拍板的决定 | [DECISIONS](DECISIONS.md)（重整为 D116–D122，最新到 D126） |
+| 已拍板的决定 | [DECISIONS](DECISIONS.md)（重整为 D116–D122，最新到 D127） |
 | 安全、加密、遗忘 | [SECURITY](SECURITY.md) |
 | 算法与常量 | [algorithms/DECISION](algorithms/DECISION.md) |
 | 研究与实验 | [research/](../research/README.md)、[实验总表](../research/registry.md)、[跨实验证据复核](../research/analyses/2026-10-27-reply-eval-evidence-review.md) |
@@ -19,7 +20,8 @@
 
 | 主题 | 入口 |
 | --- | --- |
-| 三线自动回放评测（当前工作线） | [计划](plans/2026-10-27-auto-replay-eval-plan.md)、EXP-006–009（见[实验总表](../research/registry.md)）、[评测 harness](../scripts/soul-eval/README.md) |
+| 长时间开发（当前工作线） | [计划](plans/2026-10-28-long-run-development-plan.md)：[作者待办](plans/2026-10-28-long-run-development-plan.md#4-作者待办)、[任务队列](plans/2026-10-28-long-run-development-plan.md#5-任务队列) |
+| 三线自动回放评测 | [计划](plans/2026-10-27-auto-replay-eval-plan.md)、EXP-006–010（见[实验总表](../research/registry.md)）、[评测 harness](../scripts/soul-eval/README.md) |
 | QQ 本机读取（接入线） | [方法与已知问题](operations/qq-local-reading.md)、[脚本](../scripts/qq-readonly/README.md) |
 | S1 回复（阶段 3 前置材料） | [R0–R7 计划与回执](plans/2026-10-24-s1-reply-development.md)、[S1 API 计划](plans/2026-10-25-s1-api-implementation.md)、[反馈工具](../scripts/s1-feedback/README.md) |
 | 本地 API / runtime | [architecture/local-api.md](architecture/local-api.md)、[ADR-002](decisions/ADR-002-local-api-runtime.md) |

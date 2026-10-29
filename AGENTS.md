@@ -5,8 +5,9 @@ AI 开发入口，2026-10-25 按 D118 精简。只调整本项目，不改用户
 ## 开工
 
 1. `git status --short`、`git branch --show-current`、`git rev-parse HEAD`；保留他人修改，不替他人暂存、还原或提交。
-2. 读 [STATUS](docs/STATUS.md)（当前状态）→ [三线计划](docs/plans/2026-10-27-auto-replay-eval-plan.md)（当前执行顺序）与[重整计划](docs/plans/2026-10-25-project-reset-plan.md)（阶段框架）→ [ARCHITECTURE](docs/ARCHITECTURE.md)（模块与工作线）。产品边界见 [PRODUCT_LOCK](docs/PRODUCT_LOCK.md)，决定见 [DECISIONS](docs/DECISIONS.md)，安全见 [SECURITY](docs/SECURITY.md)，算法见 [algorithms/DECISION](docs/algorithms/DECISION.md)。冲突时指出证据，不自行选更宽松的版本。
+2. 读 [STATUS](docs/STATUS.md)（当前状态）→ [长时间开发计划](docs/plans/2026-10-28-long-run-development-plan.md)（当前执行顺序、作者待办与任务队列）与[重整计划](docs/plans/2026-10-25-project-reset-plan.md)（阶段框架）→ [ARCHITECTURE](docs/ARCHITECTURE.md)（模块与工作线）。评测设计与 D124 授权见[三线计划](docs/plans/2026-10-27-auto-replay-eval-plan.md)。产品边界见 [PRODUCT_LOCK](docs/PRODUCT_LOCK.md)，决定见 [DECISIONS](docs/DECISIONS.md)，安全见 [SECURITY](docs/SECURITY.md)，算法见 [algorithms/DECISION](docs/algorithms/DECISION.md)。冲突时指出证据，不自行选更宽松的版本。
 3. 每项任务先写清：在计划第几步、完成后作者能看到或用到什么。
+4. 要用的工具先确认存在（`Get-Command`、`cargo --list`）；缺的记为作者待办，没运行的检查不算通过。
 
 ## 安全红线（不因简化而删除）
 
@@ -23,11 +24,14 @@ AI 开发入口，2026-10-25 按 D118 精简。只调整本项目，不改用户
 - 角色与路径所有权见 [ARCHITECTURE §5](docs/ARCHITECTURE.md#5-角色与所有权)。每文件同一时间一名写者；热点文件（`session.rs`、共享 DTO、`core.ts`、`fakeCore.ts`、Tauri commands、`ipc_roundtrip.rs`）只归本地能力实现者。
 - 任务按[重整计划 §6](docs/plans/2026-10-25-project-reset-plan.md#6-任务排布无时间轴只按先后与并行)的先后与并行关系认领，不按日期排期。
 - 最多三个活跃子 agent、两名实现者。主线程负责集成、维护 STATUS、安排构建，不自签业务变更的独立评审。
+- 子 agent 的模型与思考强度按 [ADR-001](docs/decisions/ADR-001-repository-governance.md)；配置不可用时说明实际限制，不静默替换。
 - 任务卡（≤15 行，留在会话里，不进仓库）：
 
 ```
 任务 / 工作线 / 起点 SHA
 允许修改：路径
+仓库外可读写：路径（没有写“无”）；禁读：照 .codex/agents 的列表
+需要的工具：已确认存在的工具
 接口约定：输入 / 输出
 完成标准：作者能看到或用到什么；需跑的检查
 不做：排除项
@@ -36,7 +40,7 @@ AI 开发入口，2026-10-25 按 D118 精简。只调整本项目，不改用户
 
 ## 执行
 
-- 终端用 PowerShell；脚本首行 `$ErrorActionPreference = 'Stop'`，文本显式 UTF-8，原生命令后检查 `$LASTEXITCODE`。不做全仓格式重写或破坏性清理，不清缓存。
+- 所有命令用 `pwsh`；缺少时记为作者待办，不自动安装或静默退回 `powershell.exe`。脚本首行 `$ErrorActionPreference = 'Stop'`，文本显式 UTF-8，原生命令后检查 `$LASTEXITCODE`。作者终端此前只有 Windows PowerShell 5.1 的记录仅作兼容背景：作者命令保留 5.1 兼容写法，不用 `&&`/`||`，`.ps1` 存为带 BOM 的 UTF-8，原生命令不加 `2>&1`。不做全仓格式重写或破坏性清理，不清缓存。
 - 同时只跑一份完整构建，由主线程安排；子 agent 不安装依赖、不更新锁文件；`--locked` 失败不静默改锁。
 - 失败按“记录 → 定位 → 最小修复 → 重跑原命令”处理，不绕过失败检查。日常只跑受影响范围的检查；完整检查放在集成步骤。
 - 合成验证排除三项会访问真实采集源的测试：采集的 `windows::runs_on_windows`，桌面 `ipc_roundtrip` 的 `collection_can_be_granted_and_taken_back_over_the_ipc` 与 `a_restart_finds_collection_off_again`；过滤后的结果不称为全量验收。
@@ -46,7 +50,7 @@ AI 开发入口，2026-10-25 按 D118 精简。只调整本项目，不改用户
 ## 记录
 
 - STATUS 白话、≤40 行，只回答：能用什么、在做什么、卡在哪、下一步。
-- 每个计划一份文档；任务回执 ≤3 行追加在计划末尾（做了什么、结果、遗留）。fake、mock 或接线通过不作为回复效果的进度。失败、中断与缺测照实写；等待与返工的位置也记下，用于判断真正的开发瓶颈。
+- 每个计划一份文档；任务回执 ≤3 行追加在计划末尾（做了什么、结果、遗留）。STATUS 和计划不跨会话保持未提交：本会话改的，本会话提交；做不到就在交接里写明。fake、mock 或接线通过不作为回复效果的进度。失败、中断与缺测照实写；等待与返工的位置也记下，用于判断真正的开发瓶颈。
 - 研究、实验、测量写进 [research/](research/README.md) 的实验卡与运行记录；原始日志放仓库外，由卡片引用。
 - 正式门禁（Goal 1、G-L/G-W/G-M）按 D119 移到发布前，开发期不逐轮报告。
 - 不新增 hash、冻结 contract、baseline 或 gate，除非能说明 Git、主键、事务、类型和普通测试都无法防住的具体失败场景。

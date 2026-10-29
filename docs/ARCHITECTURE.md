@@ -1,6 +1,6 @@
 # Soul 架构
 
-2026-10-25 按 D116 重写，并吸收同日 A/B 参考方案修订。旧版（W1–W5、U1–U7 说明与 10-15 固定基线图）见[归档](archive/ARCHITECTURE_20261025_before_reset.md)；本地 API 细节见 [architecture/local-api.md](architecture/local-api.md)；阶段框架见[重整计划](plans/2026-10-25-project-reset-plan.md)，当前执行顺序见[三线计划](plans/2026-10-27-auto-replay-eval-plan.md)。
+2026-10-25 按 D116 重写，并吸收同日 A/B 参考方案修订。旧版（W1–W5、U1–U7 说明与 10-15 固定基线图）见[归档](archive/ARCHITECTURE_20261025_before_reset.md)；本地 API 细节见 [architecture/local-api.md](architecture/local-api.md)；阶段框架见[重整计划](plans/2026-10-25-project-reset-plan.md)，当前执行顺序见[长时间开发计划](plans/2026-10-28-long-run-development-plan.md)，评测设计见[三线计划](plans/2026-10-27-auto-replay-eval-plan.md)。
 
 ## 1. 总体形态
 
