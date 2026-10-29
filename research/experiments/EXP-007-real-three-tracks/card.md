@@ -219,3 +219,18 @@ P0 的安全底座自 `c8ad702` 的差异、批量批准、Evaluation 材料外�
 | reply-24 | timeout / 10.010 秒 | connect（推断） | 同上 |
 
 本地 reqwest 0.12.9 源码分别提供 is_timeout 与 is_connect，新的 typed 分类可把同时满足二者的建连超时记为 connect，并留阶段元数据；响应读取阶段超时仍为 timeout。历史 3 条 reset 支持连接被重置这一观察，另 2 条旧失败连细类也未保留。7 条均没有已记录的 401/403 或批准拒绝，但失败时的 HTTP 未知，不能独立确证全部为网关侧，也不将未知凭据/批准结果倒填为已排除。作者的网关归因与审计可证事实分开记录，EXP-008 不以此推测扩大调用范围或放宽停止规则。
+## M3 本机合成 QA 构造与评分（2026-10-29）
+
+本节只记录长时间开发计划 M3-1 的工程覆盖，不更新上述真实 0/150 结果，不恢复真实 QA 或 agent 线，不复用仓库外历史运行。合成导出、集文件、mock HTTP 与私有报告均在本周期 `E:/Project/Soul-longrun-logs/` 下；生产 Rust bridge 已存在，不安装或下载。
+
+构造口径：`qa_available_seeds` 是本轮按时间和联系人选出的种子数；`selfqa` / `accepted` 是引文验证及支持性复核均通过的 QA 数，构造率分母使用全部选中种子。未知/未来 source_id、非精确原文引句、答案不受支持、验证结构无效、工程错误、拒绝与未派发分别保留，不补造 QA。每个源和评分历史都严格早于该用例 `as_of`；chat 生成请求不含 gold answer / evidence / source_ids 字段或未来材料，历史中本来存在的事实仍可作为作答依据。
+
+评分口径：chat 入口读取实际落盘的 `selfqa.jsonl`、`source-map.jsonl` 和合成 history；对 `answer_correct`、`citation_hit`、`hallucination`、`refusal` 分别汇总实际存在的合法数值并报告各自 n；`completed` 另计 status 为 ok 的用例。评分已产生但后续失败归因出错时，已有指标仍可能进入逐指标分母，不能把 completed 当作所有指标的统一分母。`citation_hit` 为候选引用命中的标准 source_ids 数 / 标准 source_ids 数；生产桥接链遇不可解引用的来源时以 BRIDGE_UNRESOLVABLE_CITATION 拒绝该用例，指标保留缺测（n=0/mean=null）。只有直接进入 evaluate_chat 的防御分支才会将已收到但不在时间安全历史内的引用命中值置 0，不能把这个局部分支当作生产入口结果。正确性/幻觉/拒答须有有效的 0/1 裁判字段，未知 schema 保持缺测。无 QA、工程失败或拒绝不能算答对，空集合的指标和区间缺测且入口返回非成功。固定 mock oracle 只能证明这些口径和衔接，不能证明模型质量或达到真实实验门槛。
+
+新增 `test_selfqa_pipeline.py` 的 10 项覆盖实际 `build.main` → 落盘文件 → `run.main --track chat`，使用生产 Rust bridge 和 127.0.0.1 HTTP mock。成功路径构造 3/3、评分 3/3，共 12 HTTP（构造/支持性复核/chat/评分各 3）；answer/citation 各 n=3、mean=1。未来引用/假引文各只进行 1 次构造，不进入支持性复核；unsupported/未知 verification 各进行 2 HTTP 并保留空 QA；local-only 为 0 HTTP。403 仅第 1 HTTP 后停止，原原因保留在 summary，现有逐种子进度仍合并为 not_run_after_refusal，不能把 3 个状态解释为 3 次远端拒绝。
+
+空 QA 评分为 cases=0/completed=0、各 n=0/mean=null/CI=null，exit 1；不可解引用的 chat 来源和未知质量 verdict 保持 missing，不获得答对分。有效拒答可完成测量，但 answer_correct=0、citation_hit=0、refusal=1。构造 stdout/summary/progress 和评分公开报告不含正文 sentinel 或原 conversation ID；派发账本只检查无正文，原始内容留私有输出。
+
+mock 初次严格 JSON 解析失败已保留为测试适配记录：生产文本 redactor 会将 10 位 epoch 数值变成未加引号的 `[账号已占位]`；mock 仅容忍这一已知形态、其他 JSON 错误仍失败。实际 Bridge.call 入参与 mock 收到的 source alias 分别映射回原合成时间检查 cutoff，没有删除或改动生产脱敏，不把此适配算作产品 RED 或真实模型效果。当前只有测试和本卡修改，没有生产代码改动。
+
+主线程最终完整 discover 164 项 / 80.565 秒 / OK / exit 0；模块 10 项 / 11.036 秒与定向 36 项 / 12.279 秒通过（退出码为实现者回执）。独立 reviewer 核对实际候选、原始 full 和 Rust/audit 日志，并关闭引用缺测的文档口径问题，无剩余阻塞。根合成检查 exit 101：1803 passed / 2 个既有 audit 失败 / 29 ignored / 3 filtered；桌面过滤合成 exit 0：168 passed / 2 filtered；E0 20 / denylist 16 命中且命中所属源码与检查器未改，无新增证据，未放宽规则。registry 15 卡、7 项工具测试及差异检查 exit 0。命令/原始输出在 `E:/Project/Soul-longrun-logs/m3-1-*`，重点为 `m3-1-full.log`、`m3-1-final-pipeline-06.log`、`m3-1-command-receipt.log` 与 `m3-1-independent-review.log`；任务提交号见长时间计划第 5、8 节。本节不证明真实 QA 或 M1 完成。
