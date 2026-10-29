@@ -14,7 +14,7 @@
 
 ### 2.1 启动
 
-作者在本人终端新开一个 Codex 会话，不沿用旧对话，因为旧提示可能与本计划冲突。启动命令见附录 B：`workspace-write` 沙箱、按需审批、关闭命令网络，只额外开放日志目录。然后发送附录 A 的 `/goal`。M0 之后的大部分项都依赖第 4 节 #1，作者最好先处理 #1 再启动，否则第一轮做完 M0-1、M0-2 就会停在 M0-3。
+作者在本人终端新开一个 Codex 会话，不沿用旧对话，因为旧提示可能与本计划冲突。启动命令见附录 B：`workspace-write` 沙箱、按需审批、关闭命令网络，只额外开放日志目录。然后发送附录 A 的 `/goal`。M0 之后的大部分项都依赖第 4 节 #1；先核对 PATH 和已明确的本机工具目录，已有适配版本时直接复用并离线检查，不能把“不在 PATH”写成“本机未安装”。仍确需下载或安装时才交作者处理。
 
 会话开始先确认模型与思考强度符合 [ADR-001](../decisions/ADR-001-repository-governance.md)（gpt-6.1-sol/high）；不符时说明实际限制，不静默替换。
 
@@ -23,7 +23,7 @@
 一个周期只推进第 5 节的一项，结束时要么已提交，要么写明为什么停。
 
 1. **同步**：`git status --short`、`git log --oneline -5`、`git rev-parse HEAD`，与第 8 节最后一条回执和第 5 节状态对照。有新提交或改动但不是本会话产生的，先核对是否对应第 5 节的某项（例如别的会话已完成），对得上就补记状态，对不上就按 2.3 停下。
-2. **预检**：本周期要用的工具先确认存在（`Get-Command`、`cargo --list`）。所有命令用 `pwsh`；缺少时记进第 4 节，不自动安装或静默退回 `powershell.exe`。其他缺工具项也记进第 4 节，改做不依赖它的项；没运行的检查不算通过。
+2. **预检与解阻**：本周期要用的工具先确认存在（`Get-Command`、`cargo --list`）；PATH 未发现时继续核对本计划已明确的本机工具目录和离线替代入口，不据此直接断言未安装。普通工程失败先定位、最小修复并调用子 agent 独立核验；在授权范围内能解决的继续解决，不重复交还作者。所有命令用 `pwsh`；确实缺少时记进第 4 节，不自动安装或静默退回 `powershell.exe`。其他缺工具项也记进第 4 节，改做不依赖它的项；没运行的检查不算通过。
 3. **选任务**：第 5 节里状态为“可做”、依赖都已完成的第一项；没有就按 2.3 停下。
 4. **派工**：按 AGENTS 写任务卡，把 2.4 的边界原样写进卡里；实现交 `soul_implementer`，评审交另一个 `soul_reviewer`。主线程不自签评审。
 5. **实现与评审**：先红后绿；评审只报可定位的缺陷，发现交回原实现者，同一评审者定向复核，最多 3 轮。
@@ -55,7 +55,7 @@
 
 - **每个周期**：受影响范围的测试；动了 Rust 加跑严格 Clippy（`-D warnings`）和 `cargo fmt --check`；动了 `research/` 加跑 `node research/tools/registry.mjs --check` 和 `node --test research/tools/registry.test.mjs`；`git diff --check`。
 - **每个里程碑**：根 workspace 与 `apps/desktop/src-tauri` 各跑一次合成测试（排除 AGENTS 列出的三项真实采集测试）；soul-eval 全量 unittest；`e0-audit` 和 `denylist-audit` 与第 6 节基线对照，只看有没有新增命中。
-- cargo-deny 和 hosted CI 不在本机自主范围内（见第 6 节），没跑就记“未运行”。本机检查不称全量验收或发布门禁（D119）。
+- 可直接复用本机已有的 cargo-deny 离线检查；下载、安装、联网及 hosted CI 仍不在本机自主范围内（见第 6 节）。分项通过不代表 advisories 通过，失败和未运行分别记录。本机检查不称全量验收或发布门禁（D119）。
 
 ## 3. 里程碑
 
@@ -76,7 +76,7 @@ M3、M4 是测量基础设施，M1 的项都在等作者时可以先做；M5 必
 
 | # | 状态 | 需要作者做什么 | 解锁 |
 | --- | --- | --- | --- |
-| 1 | 待处理 | 下载 cargo-deny 0.18.2（附录 B），在本人终端跑根与桌面两条检查，把退出码告诉会话；或书面决定这次本地提交跳过 deny（A 组锁文件没有新增第三方包），push 或发布前补跑 | M0-3 |
+| 1 | 已处理（本机离线分项；公告待补） | 2026-10-28 作者要求自主解决当前阻塞并调用 subagent。复用已有 `C:/Users/86080/tools/cargo-deny-0.18.2/cargo-deny-0.18.2-x86_64-pc-windows-msvc/cargo-deny.exe`，根与桌面按绝对配置运行 bans/licenses/sources 均 exit 0；按附录 B 分项方案继续本地提交。advisories 因工具不支持缓存 CVSS 4.0 失败，不算通过，push 或发布前解决兼容并补检；不下载、不安装、不改公告或忽略规则 | M0-3；不解锁 push/发布 |
 | 2 | 待处理 | 打开 `E:/SoulSyntheticLab/transport-repair-20261027/` 下 reviewer_a 越界读过的 7 个日志（egress-tests、bridge-unit-tests、desktop-egress-check、desktop-egress-check-fixed、bridge-build、resume-tests、python-tests，均为 `.log`），确认只是合成测试与构建输出；如有真实正文、身份或 key 值，按已外发处理并更换对应 key | 安全核对 |
 | 3 | 待处理 | 是否授权 M1-3：从 EXP-007/008/009 卡片列出的仓库外逐例指标文件只取白名单字段，转写脚本由作者在本人终端运行 | M1-3 |
 | 4 | 待处理 | 是否允许 M1-4：把 2b 接到 D117 现有的只读加密读取链；需要私有运行时的验证由作者运行 | M1-4 |
@@ -95,7 +95,7 @@ M3、M4 是测量基础设施，M1 的项都在等作者时可以先做；M5 必
 | --- | --- | --- | --- | --- | --- |
 | M0-1 | 完成（55b3956） | — | 环境预检：本沙箱设置下评测桥构建（`cargo build -p soulcore --example soul_eval_bridge --locked`）、soul-eval 全量 unittest、registry 检查能否跑通，cargo 缓存写入被拒时请作者按附录 B 追加 `--add-dir`；记录本会话实际的 PowerShell 版本和 pwsh 是否可用；跑 `e0-audit`、`denylist-audit` 记命中数；结果写进第 6 节 | 本计划第 6、8 节 | 否 |
 | M0-2 | 完成（022e7b2） | M0-1 | 评审并提交本轮框架调整：本计划、AGENTS、PLAN_INDEX、README 与 ARCHITECTURE 的入口行、DECISIONS 的 D127、`.codex/agents/*.toml`。评审核对：与 D123/D124 及安全红线不冲突；子 agent 边界没有比原来宽；入口链接有效 | 上述文件 | 是（子 agent 权限说明） |
-| M0-3 | 等作者 #1 | M0-2 | A 组 14 个文件：上一轮 reviewer-A 与 reviewer-diagnostic 的无阻塞结论，只有核对评审所对应的 Git 起点、候选路径和相关 diff，能证明当前候选在已审范围内相同时才可复用；修改时间不能作为相同证明。记录缺失、无法证明相同或相关 diff 已变化的部分，提交前安排独立定向重审，不读取旧禁读日志。deny 两条通过或作者书面决定跳过并注明，然后提交 A 组。再单独提交：三线计划“当前执行顺序”改为指向本计划；STATUS（≤40 行）；证据复核末节“工具轮次交接”压缩进本计划第 8 节，reviewer_a 越界一事保留；repository-workflow 依赖策略一行注明本机需先按 ci.yml 下载 cargo-deny | A 组 14 个路径；之后 STATUS、两份计划、证据复核、repository-workflow | 是（A 组含 soul-egress） |
+| M0-3 | 可做 | M0-2 | A 组 14 个文件：按实际候选独立重审，不读取旧禁读日志、不以修改时间转签。依 #1 复用已有工具，按附录 B 分项检查并实记公告失败后支持本地提交，不解锁 push/发布；本轮解阻同时最小修复桌面五条 path 依赖缺少版本和 CI 的桌面 deny 配置路径。然后提交 A 组。再单独提交：三线计划“当前执行顺序”指向本计划；STATUS（≤40 行）；证据复核末节“工具轮次交接”压缩进第 8 节，reviewer_a 越界保留；repository-workflow 注明先复用已有工具与绝对配置路径 | A 组 14 个路径；桌面 Cargo.toml、ci.yml；之后 STATUS、两份计划、证据复核、repository-workflow | 是（A 组含 soul-egress） |
 | M1-1 | 等依赖 | M0-3 | 评测结果可核查：结构化报告带逐例结果（case_id、各条件 fool/stance/assistant_tone、style、断言数、判定编造数、ai_side，不含正文）；盲判 options 显式按 A、B 构造，loopback 测试固定默认请求正文不变；精确 McNemar 与 Newcombe，保留 bootstrap 并加按 as_of 分块的敏感性分析；退化区间不当结论；归因标为“裁判的猜测”；可选 rubric v2，默认仍用旧 rubric | `scripts/soul-eval/` 的 run.py、paired_reply.py、context_eval.py、speaker_eval.py 与新增测试/统计模块；不含 eval_common.py、dispatch_policy.py、mcp_server.py | 否；统计口径和报告是否带出正文交评审核对 |
 | M1-2 | 等依赖 | M1-1 | MCP 遇 403 即停：先写合成反例证明现在 403 后仍会派发，再与 eval_common 共用同一套拒绝分类 | mcp_server.py、test_mcp_server.py；必要时从 eval_common.py 提取共用函数 | 是 |
 | M1-3 | 等作者 #3 | M1-1 | 逐例指标转写：脚本只取白名单字段、遇未知字段即拒绝，按 seed 补算 ai_side；作者运行后补算精确 McNemar 和按 AI 位置拆分的盲判，写进证据复核 | `research/analyses/` 新文件、证据复核 | 是（读真实运行的派生文件） |
@@ -120,7 +120,7 @@ M3、M4 是测量基础设施，M1 的项都在等作者时可以先做；M5 必
 | PowerShell | 本会话 `pwsh` 可用，实际版本 7.6.5（`m0-1-environment.log`）；作者终端此前记录为 Windows PowerShell 5.1、PATH 无 `pwsh` | 本轮命令用 `pwsh`；作者命令仍保留 5.1 兼容写法、显式 UTF-8 和原生命令退出码检查 |
 | Python / Node | 主线程实测 Python 3.13.14、Node 24.18.0 | 本轮没有安装或升级 |
 | just | 作者终端既有记录：未安装；本轮未复核 | 直接跑 justfile 注释里对应的 cargo/pnpm 命令 |
-| cargo-deny | 本轮 `cargo --list` 无 deny；未安装、未运行；CI 固定下载 0.18.2（`.github/workflows/ci.yml:90-103`） | 仍等第 4 节 #1；不算通过 |
+| cargo-deny | M0-1 仅检查 PATH/`cargo --list`，当时“未安装”推断过早。M0-3 在已明确工具目录找到现成 0.18.2；绝对配置下根与桌面 bans/licenses/sources 均 exit 0；advisories 因缓存含 CVSS 4.0 而解析失败 | 本机工具已复用，无安装或下载；原失败与修复日志见 `m0-3-deny-*`。分项通过不当作完整通过；公告兼容与检查保留至 push/发布前 |
 | hosted CI | 本轮未运行；Actions 停用来自既有[CI 只读回执](../reviews/2026-10-26-author-run-ci-diagnostic.md)，本轮未联网复核 | 本机检查不称全量验收 |
 | 宿主 / 命令网络 | 实际为 `danger-full-access` / approval `never`，没有使用附录 B 的 `workspace-write` / `on-request`；未验证网络沙箱阻断 | 继续按任务边界执行；Cargo 显式 `--offline` 且 `CARGO_NET_OFFLINE=true`，Python 只用合成/mock/loopback；不据本轮结果推断附录 B 沙箱可写性 |
 | 评测桥构建 | `cargo build -p soulcore --example soul_eval_bridge --locked --offline` exit 0（`m0-1-bridge-build.log`），未遇缓存写入拒绝 | 本轮无需追加 cargo registry 的 `--add-dir`；附录 B 沙箱下是否需要仍未验证 |
@@ -148,6 +148,7 @@ unittest 执行入口为 `E:/Project/Soul-longrun-logs/m0-1-unittest-runner.py`�
 ## 7. 决定与发现
 
 - 2026-10-28 决定（D127）：长时间开发用 Codex `/goal` 会话按本计划推进；自主范围不含真实外发、真实数据读取、下载或安装工具、push；主线先测量、后增量。
+- 2026-10-28 作者追加指示：遇到当前这类工程阻塞应自行解决并调用 subagent。先复用本机已有工具、运行最小有效实验、修复实际配置问题并独立评审；这不授予联网、下载安装、真实数据/端点或 push 权限，也不把未运行和失败的检查改成通过。
 - 2026-10-28 框架调整（随 M0-2 评审提交；作者不同意时回退该提交即可）：恢复 `7f5aca3` 精简 AGENTS 时删掉的“配置不可用时说明实际限制，不静默替换”；子 agent 禁读范围写进 `.codex/agents/*.toml`，不再只靠主线程提示；任务卡增加“仓库外可读写”和“需要的工具”两栏；共享记录不跨会话保持未提交；所有命令要求 `pwsh`，缺少时记作者待办，5.1 旧记录只作作者命令的兼容背景；旧评审按 Git 候选和相关 diff 核对，不以修改时间转签。
 - 2026-10-28 发现：上一轮把 cargo-deny 写成必跑检查却没确认本机有，整轮因此停在 A 组提交前，所以每个周期加了预检。
 - 2026-10-28 发现：reviewer_a 读了禁读目录里的 7 个日志，禁读规则只写在主线程提示里，没有进任务卡和 agent 配置；处理见第 4 节 #2。
@@ -165,6 +166,12 @@ unittest 执行入口为 `E:/Project/Soul-longrun-logs/m0-1-unittest-runner.py`�
 - 2026-10-28 按 §2.3 停止：下一项 M0-3 需要作者 #1 的两条 cargo-deny 退出码，或书面决定本次本地提交跳过；本会话不下载、安装或改锁，未越过该依赖。
   停止证据及暂留的 A 组 14 路径见 `E:/Project/Soul-longrun-logs/m0-stop-receipt.log`，环境与评审证据见第 6 节和 `m0-1-*` / `m0-2-*`；工作树仅剩这些既有修改，暂存区在收尾提交后应为空。
   作者按附录 B 处理 #1 后回传结果，或书面给出本次本地提交的跳过决定；恢复后从 M0-3 的候选核对/定向重审继续。M1、M3、M4、E-1 均受 M0-3 依赖阻塞，其余 E 项等作者决定；M0/M1 未完成，goal 不标完成。
+- 2026-10-28 历史工具交接压缩：B 组统计修正提交 `a5ce831`，EXP-010 合成诊断提交 `d0d5753`、登记 `23cec58`；原回执记四包 Rust 940 passed/26 ignored、Python 112、诊断 23、registry 14 卡/7 项工具测试，属于历史仓内记载，本轮不读取旧运行目录或转签这些数字。
+  reviewer-A 曾越界读取 #2 列出的 7 个日志；其“仅见合成输出”说法未由主线程独立核实，越界材料不作本轮证据。随后 reviewer-diagnostic 对 `d0d5753` 上 A 组仓内 diff 的补核验不抵消原越界；#2 安全核对仍留作者处理。
+  证据复核末节改为指向本节，避免两处维护调度；旧失败和历史输出仍可由 Git 中原文追溯。本轮 A 组改用当前实际候选及允许日志目录中的新检查、独立评审，不借旧日志。
+- 2026-10-28 M0-3 自主解阻与业务收口：作者要求自行解决当前问题并调用 subagent；复用已有 cargo-deny 0.18.2，最小配置修复 `339c67b`、独立重审的 A 组 14 文件提交 `b7b7bd8`；无下载/安装/外网，两个锁无第三方包变化。
+  根合成 exit 101（1803 passed/2 个既有 audit 失败/29 ignored/3 filtered），桌面过滤合成 exit 0（168 passed/2 filtered）；根/桌面严格 Clippy 与格式、Python 112、registry 14 卡/7 项均 exit 0；audit 20/16 逐条相同、0 新增。根/桌面 bans/licenses/sources 均 exit 0，advisories CVSS 4.0 解析失败保留至 push/发布前补齐。
+  `m0_reviewer` 已独立核对当前业务候选及新证据，无本次新增阻塞；证据和实际命令 `E:/Project/Soul-longrun-logs/m0-3-*`。STATUS、三线计划和证据复核另行收口，未到正式发布或真实效果验收。
 
 ## 附录 A：`/goal` 文本
 
@@ -187,7 +194,7 @@ M1 完成后，作者确认下一个里程碑，再按同样格式设新的 `/go
 
 会话中断后接着做：用同样的参数加 `resume --last`，即 `codex resume --last -s workspace-write -a on-request -c 'sandbox_workspace_write.network_access=false' --add-dir 'E:/Project/Soul-longrun-logs'`；`/goal` 存在会话里，恢复后继续。会话找不到时，新开会话，让它先读本计划第 4、5、8 节，再发附录 A。
 
-第 4 节 #1（cargo-deny，在本人终端运行，需要联网下载与拉取公开的 RustSec 公告库）：
+第 4 节 #1（先复用本机已有工具，缺失才由作者下载；下面的下载和公告更新命令仅由作者在本人终端运行）：
 
     $ErrorActionPreference = 'Stop'
     $dir = Join-Path $env:USERPROFILE 'tools\cargo-deny-0.18.2'
@@ -201,7 +208,7 @@ M1 完成后，作者确认下一个里程碑，再按同样格式设新的 `/go
     Set-Location 'E:/Project/Soul'
     cargo deny --locked check --config deny.toml
     "root deny exit $LASTEXITCODE"
-    cargo deny --manifest-path apps/desktop/src-tauri/Cargo.toml --locked check --config deny.toml
+    cargo deny --manifest-path apps/desktop/src-tauri/Cargo.toml --locked check --config (Join-Path (Get-Location).Path 'deny.toml')
     "desktop deny exit $LASTEXITCODE"
 
-公告库拉不下来时，两条命令末尾各加 `bans licenses sources` 重跑，并告诉会话 advisories 未执行。
+公告库不可用或固定工具无法解析时，两条命令末尾各加 `bans licenses sources` 重跑；本机自主运行必须加 `--offline`，桌面配置使用根目录的绝对路径。分别记录 advisories 失败或未执行及原因，不算通过，push/发布前补齐。

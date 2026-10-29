@@ -95,32 +95,6 @@ EXP-007 V3 的 fool 46.15%（13 例）与 EXP-008 C12 的 67.5%（40 例）看�
 
 ## 2026-10-28 工具轮次交接（仅本机合成与仓内评审）
 
-起点为 `hark/auto-replay-eval-20261027` / `b772e2c610454b1022fbdd20b890ae31abc95098`。两组原 dirty 清单与修改时间符合作者前置条件。B 组经 reviewer-B 完整独立只读评审；主线程修正统计推断后，由 reviewer-B 定向复核，再由主线程提交为 `a5ce83128cfce2048a62042afae2600afad91aca`；五份移动暂存时均为 R100。A 组 14 个文件保留未提交，文件修改时间仍不晚于作者规定的 2026-10-27 23:45，没有修改或暂存 A 组。
+执行交接已压缩到[长时间开发计划第 8 节](../../docs/plans/2026-10-28-long-run-development-plan.md#8-回执)，当前队列和停止条件以该计划为准。此前 B 组统计修正、EXP-010 合成诊断与 A 组待收口的历史提交、缺检和未验证状态在那里保留；本节不再维护第二份调度。
 
-A 组由 reviewer-A 完成源码独立只读评审，未发现本次新增的可定位阻塞缺陷；历史“独立复审完成”缺少仓内对应候选回执，仍为未核实。主线程本轮检查如下，日志均在 `E:/Project/Soul-eval-review-20261028/`；Cargo 进程设置 `CARGO_NET_OFFLINE=true`，不安装工具或改锁。
-
-| 命令 | 退出码与范围 | 日志 |
-| --- | --- | --- |
-| `cargo build -p soulcore --example soul_eval_bridge --locked` | 0 | `stage0-bridge-build.log` |
-| `cargo test --locked --no-fail-fast -p soul-policy -p soul-egress -p soul-draft -p soulcore --all-targets -j 2 -- --skip windows::runs_on_windows` | 0；940 passed、26 ignored，121 个 test result；限定四包，不是全仓或平台验收 | `stage0-rust-tests.log`、`stage0-rust-test-counts.json` |
-| `python -B -m unittest discover -s scripts/soul-eval -p 'test_*.py'` | 0；112 tests，合成/mock/loopback | `stage0-python-tests.log` |
-| `cargo clippy --workspace --all-targets --locked -- -D warnings` | 0 | `stage0-root-clippy.log` |
-| `cargo clippy --manifest-path apps/desktop/src-tauri/Cargo.toml --all-targets --locked -- -D warnings` | 0 | `stage0-desktop-clippy.log` |
-| `cargo fmt --all -- --check` | 0 | `stage0-root-fmt.log` |
-| `cargo fmt --manifest-path apps/desktop/src-tauri/Cargo.toml --all -- --check` | 0 | `stage0-desktop-fmt.log` |
-| `cargo deny --locked check --config deny.toml` | 101；本机无 deny 子命令，策略检查未执行 | `stage0-root-deny.log` |
-| `cargo deny --manifest-path apps/desktop/src-tauri/Cargo.toml --locked check --config deny.toml` | 101；同上，不算通过 | `stage0-desktop-deny.log` |
-| `cargo run -q -p xtask --locked -- e0-audit` | 1；20 URL 均在未改的 s1-http-lab，0 禁止依赖路径、0 gateway；对照起点无新增命中，不改规则 | `stage0-e0-audit.log`、`stage0-e0-comparison.log` |
-| `node research/tools/registry.mjs --check` | 0；B 候选 13 个实验 | `stage0-registry-check.log` |
-| `node --test research/tools/registry.test.mjs` | 0；7 tests | `stage0-registry-tests.log` |
-| `python -B research/analyses/2026-10-27-reply-eval-evidence-review.py` | 0；修后数字不变、限制说明实际输出 | `stage0-evidence-recompute.log` |
-
-由于两份依赖策略检查不可运行，已向作者请求既有本地 cargo-deny 路径或明确缺检处置，尚未获得决定。按作者指定的 A 未提交分支，任务 1（逐例报告/统计/rubric）与 1b（MCP 403 停止）暂停；没有修改这两项代码。继续无依赖的任务 2，并登记 [EXP-010](../experiments/EXP-010-replay-gap-diagnostic/card.md) / DS-009；真实诊断仍 planned。STATUS 与三线计划属于未提交 A 组，本轮不改，待作者处理 A 后再写本轮建议摘要和回执。
-
-任务 2 已独立评审并本地提交 `d0d5753`：最终诊断 23 项、集成 soul-eval 112 项、registry 14 个实验校验与 7 项测试、证据复算和差异检查均 exit 0；两个独立合成 CLI 也 exit 0 且完整计数与期望一致。引用漂移、原分区与正文查询窗口等反例及修复、失败日志、未执行的私有运行时入口与实际加密源限制，集中保留在 EXP-010 的工具回执，不当作真实质量或因果证据。
-
-本轮派工均显式为 gpt-6.1-sol/high：reviewer-A 审 A，reviewer-B 审 B 与研究回执，implementer-diagnostic 实现任务 2，reviewer-diagnostic 独立核任务 2 的读取、计数与输出边界，并补 A 组仓内源码核验。没有额度/连接中断；任务 2 在评审发现后交回原实现者修复，由同一 reviewer 定向复核，不以主线程自签代替独立评审。
-
-必须保留的执行偏差：reviewer-A 越界列举了禁止目录 `E:/SoulSyntheticLab/transport-repair-20261027/`，并读取其中 `egress-tests.log`、`bridge-unit-tests.log`、`desktop-egress-check-fixed.log`、`desktop-egress-check.log`、`bridge-build.log`、`resume-tests.log` 以及 `python-tests.log`（仅返回末 8 行）。主线程获知后立即要求停止仓外访问。该 agent 报告所见仅为历史合成测试/构建输出，未见真实正文、身份或凭据值；主线程未读取这些文件，不能独立确认其完整内容。这些越界取得的日志未纳入本轮评审或运行证据，也不能将其描述成合规访问。未读取 candidate.patch、real-resume 或真实运行日志；本轮无真实端点调用或新增回复质量数据。
-
-为纠正该执行合规疑点，另由 reviewer-diagnostic 在 HEAD `d0d5753` 仅凭 A 组 14 路径相对起点的实际 diff 和仓内必要上下游完成独立源码核验，未发现本次新增阻塞项；没有访问仓外，也未借用前一评审的日志结论。指定 A 路径 `git diff --check b772e2c` 为 0；构建/测试仍以主线程本轮输出为据，旧复审和旧日志数字仍未核实。这次补核验不抵消原越界访问，也不允许跳过两份缺失的 deny 检查。A 组继续未提交，任务 1/1b 继续暂停。
+必须保留的执行偏差：此前 reviewer-A 越界列举并读取了禁读目录 `E:/SoulSyntheticLab/transport-repair-20261027/` 的 7 个日志。该 agent 声称仅见合成输出，但主线程未读，不能独立确认完整内容；越界材料不纳入本轮证据。后续 reviewer-diagnostic 仅凭仓内 diff 的补核验不抵消原越界。本轮重新以当前候选和允许目录内新日志独立评审，不借旧越界材料；无真实端点调用或新增回复质量数据。

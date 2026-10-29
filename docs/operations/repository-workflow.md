@@ -56,7 +56,7 @@
 | schema / E0 / 禁词 | `cargo run -q -p xtask --locked -- schema-freeze --check`；`cargo run -q -p xtask --locked -- e0-audit`；`cargo run -q -p xtask --locked -- denylist-audit` |
 | 前端 | `pnpm --filter @soul/desktop lint`；`pnpm --filter @soul/desktop test`（测试进程的 `NODE_ENV` 须为 `test`：`production` 下 react-dom 不导出 `act`，见 justfile 注释；CI 同样设为 `test`） |
 | 严格 Clippy（同 CI） | `cargo clippy --workspace --all-targets --locked -- -D warnings`；桌面另跑 `cargo clippy --manifest-path apps/desktop/src-tauri/Cargo.toml --all-targets --locked -- -D warnings` |
-| 依赖策略（同 CI） | cargo-deny 0.18.2：`cargo deny --locked check --config deny.toml`；桌面另跑 `cargo deny --manifest-path apps/desktop/src-tauri/Cargo.toml --locked check --config deny.toml` |
+| 依赖策略（同 CI） | cargo-deny 0.18.2：先复用已存在且版本匹配的工具；不在 PATH 时使用已确认的绝对路径或仅调整本会话 PATH，不重复下载安装。缺失时才交作者按 `.github/workflows/ci.yml` 准备。在仓库根先设 `$denyConfig = (Resolve-Path -LiteralPath 'deny.toml').Path`，根运行 `cargo deny --locked check --config $denyConfig`；桌面另跑 `cargo deny --manifest-path apps/desktop/src-tauri/Cargo.toml --locked check --config $denyConfig`，防止相对配置路径随 manifest 位置解析而回退默认规则。分项检查须写明范围，不代表 advisories 通过 |
 | 根合成测试（同 CI） | `cargo test --workspace --all-targets --locked -- --skip windows::runs_on_windows` |
 | 研究与评测脚本（不在 hosted CI） | `node research/tools/registry.mjs --check`；`node --test research/tools/registry.test.mjs`；`scripts/` 各目录的 Python/Node 测试见 [scripts 索引](../../scripts/README.md)，soul-eval 需先构建评测桥 |
 | 生产包 | `pnpm --filter @soul/desktop build`；不得携带 `NODE_ENV=test`，需覆盖时临时设为 `production` 并在 `finally` 恢复 |
