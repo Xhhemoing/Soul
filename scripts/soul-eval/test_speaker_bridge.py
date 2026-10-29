@@ -12,7 +12,7 @@ import unittest
 from unittest.mock import patch
 
 BRIDGE = Path(__file__).resolve().parents[2] / 'target/debug/examples/soul_eval_bridge.exe'
-BASE = Path('E:/SoulSyntheticLab') if os.name == 'nt' else Path(tempfile.gettempdir())
+BASE = Path(tempfile.gettempdir())
 
 
 class SpeakerBridgeTests(unittest.TestCase):
