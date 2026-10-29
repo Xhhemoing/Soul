@@ -279,18 +279,27 @@ class Bridge:
         status = error.get('http_status', error.get('status'))
         code = str(error.get('code', '')).upper()
         reason = refusal_reason(error)
+        if self.dispatch_policy:
+            with self._start_lock:
+                try:
+                    stats = self.dispatch_policy.snapshot()
+                except EvalError:
+                    # Preserve an earlier validated ledger stop before a
+                    # refusal from this already finished response.
+                    latched = self.stop_reason or self.dispatch_policy.stop_reason or reason
+                    if latched is not None:
+                        self.stop_reason = latched
+                        self.stopped.set()
+                    raise
+                if stats['stop_reason']:
+                    self.stop_reason = self.stop_reason or stats['stop_reason']
+                    self.stopped.set()
         if reason is not None:
             with self._start_lock:
                 if self.stop_reason is None:
                     self.stop_reason = reason
                 self.stopped.set()
             raise StopEgress(reason)
-        if self.dispatch_policy:
-            with self._start_lock:
-                stats = self.dispatch_policy.snapshot()
-                if stats['stop_reason']:
-                    self.stop_reason = stats['stop_reason']
-                    self.stopped.set()
         if not response.get('ok'):
             fixed = 'BRIDGE_' + code if code in FIXED_BRIDGE_ERRORS else ('BRIDGE_HTTP_' + str(status) if type(status) is int and 400 <= status <= 599 else 'BRIDGE_REQUEST_FAILED')
             if fixed in FATAL_BRIDGE_ERRORS and not (fixed == 'BRIDGE_TRANSPORT_FAILED' and self.dispatch_policy is not None):
