@@ -85,6 +85,24 @@ class DispatchPolicyTests(unittest.TestCase):
         stats = policy.snapshot()
         self.assertEqual((stats['known_tokens'], stats['usage_known'], stats['usage_missing']), (100, 2, 1))
 
+    def test_safe_egress_refusal_reason_survives_ledger_and_bridge(self):
+        for reason in ('E1_CROSS_ORIGIN_REDIRECT', 'E1_RESPONSE_TOO_LARGE'):
+            with self.subTest(reason=reason):
+                self.path.unlink(missing_ok=True)
+                self.append('generation_refused', None, None)
+                rows = [json.loads(line) for line in self.path.read_text(encoding='utf-8').splitlines()]
+                rows[-1]['reason_code'] = reason
+                self.path.write_text(''.join(json.dumps(row)+'\n' for row in rows), encoding='utf-8')
+                with self.assertRaisesRegex(self.common.StopEgress, reason):
+                    self.policy().before_dispatch()
+                script = Path(self.folder.name) / 'refusal.py'
+                script.write_text("import json,sys\nr=json.loads(sys.stdin.readline())\nprint(json.dumps({'id':r['id'],'ok':False,'error':{'code':'generation_refused','reason_code':sys.argv[1]}}))\n", encoding='utf-8')
+                with patch.dict(os.environ, {'SYNTHETIC_EVAL_KEY':'synthetic-only'}):
+                    bridge = self.common.Bridge([sys.executable, '-B', str(script), reason], 'SYNTHETIC_EVAL_KEY', True)
+                    with self.assertRaisesRegex(self.common.StopEgress, reason):
+                        bridge.call('draft', {'case_id':'synthetic'}, [])
+                    self.assertTrue(bridge.stopped.is_set())
+
     def test_inherited_ledger_counts_toward_limit_and_duplicate_paths_rejected(self):
         self.append(tokens=100)
         policy = self.policy(limit=100)

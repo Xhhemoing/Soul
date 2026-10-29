@@ -59,7 +59,8 @@ class DispatchPolicy:
             if status in (401, 403):
                 auth_reason = auth_reason or f'HTTP_{status}'
             elif code in ('approval_denied', 'approval_required', 'generation_refused', 'stopped_after_refusal'):
-                auth_reason = auth_reason or 'APPROVAL_DENIED'
+                reason = item.get('reason_code')
+                auth_reason = auth_reason or (reason if code == 'generation_refused' and reason in ('E1_CROSS_ORIGIN_REDIRECT', 'E1_RESPONSE_TOO_LARGE') else 'APPROVAL_DENIED')
         for item in results.values():
             http_200 += int(item.get('http_status') == 200)
             failed = item.get('code') == 'transport_failed'

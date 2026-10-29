@@ -92,7 +92,7 @@ deny = [
   { name = "reqwest", wrappers = ["soul-egress"] },
   # Local server edges are independently restricted by the root and desktop
   # egress audits; this is not an exception for arbitrary API dependencies.
-  { name = "hyper", wrappers = ["reqwest", "hyper-util", "hyper-rustls", "soul-api", "axum"] },
+  { name = "hyper", wrappers = ["reqwest", "hyper-util", "hyper-rustls", "soul-api", "axum", "soul-egress"] },
   { name = "hyper-util", wrappers = ["reqwest", "hyper-rustls", "soul-api", "axum"] },
   { name = "ureq" },
   { name = "curl" },

@@ -136,6 +136,52 @@ class BridgeAuditTests(unittest.TestCase):
         self.assertEqual(result['error']['code'], 'audit_unavailable')
         self.assertEqual(observed, [])
 
+    def test_wire_faults_and_policy_refusals_keep_distinct_safe_causes(self):
+        for mode, code, detail, reason in (
+            ('closed', 'transport_failed', 'incomplete_message', None),
+            ('bad_status', 'transport_failed', 'http_parse_status', None),
+            ('oversize', 'generation_refused', None, 'E1_RESPONSE_TOO_LARGE'),
+            ('redirect', 'generation_refused', None, 'E1_CROSS_ORIGIN_REDIRECT'),
+        ):
+            with self.subTest(mode=mode):
+                self.audit = Path(self.folder.name) / (mode + '.jsonl')
+                class Handler(http.server.BaseHTTPRequestHandler):
+                    def do_POST(self):
+                        self.rfile.read(int(self.headers['Content-Length']))
+                        self.close_connection = True
+                        if mode == 'bad_status':
+                            self.wfile.write(b'HTTP/1.1 XYZ private-wire-marker\r\n\r\n')
+                        elif mode == 'oversize':
+                            self.send_response(200)
+                            self.send_header('Content-Length', str(4 * 1024 * 1024 + 1))
+                            self.end_headers()
+                            self.wfile.write(b'x' * (4 * 1024 * 1024 + 1))
+                        elif mode == 'redirect':
+                            self.send_response(302)
+                            self.send_header('Location', 'http://127.0.0.1:1/private-wire-marker')
+                            self.send_header('Content-Length', '0')
+                            self.end_headers()
+                    def log_message(self, *_):
+                        pass
+                server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+                thread = threading.Thread(target=server.serve_forever, daemon=True)
+                thread.start()
+                try:
+                    result = self.call(self.request(f'http://127.0.0.1:{server.server_port}'))
+                finally:
+                    server.shutdown()
+                    server.server_close()
+                    thread.join(timeout=2)
+                self.assertEqual(result['error']['code'], code)
+                if detail:
+                    self.assertEqual(result['error'].get('transport_detail'), detail)
+                    self.assertEqual(self.records()[-1].get('transport_detail'), detail)
+                if reason:
+                    self.assertEqual(result['error'].get('reason_code'), reason)
+                    self.assertEqual(self.records()[-1]['reason_code'], reason)
+                self.assertNotIn('private-wire-marker', json.dumps(result))
+                self.assertNotIn('private-wire-marker', self.audit.read_text(encoding='utf-8'))
+
 
 if __name__ == '__main__':
     unittest.main()

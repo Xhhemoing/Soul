@@ -22,6 +22,7 @@ thiserror = { workspace = true }
 # features are off, which drops native-tls, HTTP/2 and the macOS system
 # configuration hook.
 reqwest = { workspace = true }
+hyper = { workspace = true }
 
 [dev-dependencies]
 soul-schema = { workspace = true }

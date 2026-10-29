@@ -18,6 +18,7 @@ pub struct Audit {
     pub elapsed_ms: Option<u64>,
     transport_type: Option<&'static str>,
     transport_phase: Option<&'static str>,
+    transport_detail: Option<&'static str>,
     pub http_status: Option<u16>,
     pub usage: Value,
     reason_code: Option<String>,
@@ -74,7 +75,8 @@ mod tests {
         audit
             .finish(&json!({"error":{"code":"transport_failed",
                 "transport_type":"synthetic-private-body timeout tls",
-                "transport_phase":"synthetic-private-phase"}}))
+                "transport_phase":"synthetic-private-phase",
+                "transport_detail":"synthetic-private-detail"}}))
             .unwrap();
         let text = std::fs::read_to_string(&path).unwrap();
         let records: Vec<Value> = text
@@ -86,8 +88,10 @@ mod tests {
         assert!(elapsed.is_some());
         assert_eq!(records[1]["transport_type"], "other");
         assert_eq!(records[1]["transport_phase"], "unknown");
+        assert_eq!(records[1]["transport_detail"], "unknown");
         assert!(!text.contains("synthetic-private-body"));
         assert!(!text.contains("synthetic-private-phase"));
+        assert!(!text.contains("synthetic-private-detail"));
         drop(audit);
         std::fs::remove_file(path).unwrap();
     }
@@ -236,6 +240,7 @@ impl Audit {
             elapsed_ms: None,
             transport_type: None,
             transport_phase: None,
+            transport_detail: None,
             http_status: None,
             usage: Value::Null,
             reason_code: None,
@@ -252,7 +257,7 @@ impl Audit {
             "event":event,"dispatch_intent":event == "dispatch","dispatched":self.dispatched,"http_status":self.http_status,
             "usage":self.usage,"code":code,"reason_code":self.reason_code,
             "elapsed_ms":self.elapsed_ms,"transport_type":self.transport_type,
-            "transport_phase":self.transport_phase});
+            "transport_phase":self.transport_phase,"transport_detail":self.transport_detail});
         let mut line = serde_json::to_vec(&record)?;
         line.push(b'\n');
         self.file.write_all(&line)?;
@@ -287,6 +292,23 @@ impl Audit {
         }
         let code = response.pointer("/error/code").and_then(Value::as_str);
         if code == Some("transport_failed") {
+            self.transport_detail = Some(
+                match response
+                    .pointer("/error/transport_detail")
+                    .and_then(Value::as_str)
+                {
+                    Some("incomplete_message") => "incomplete_message",
+                    Some("http_parse_status") => "http_parse_status",
+                    Some("http_parse") => "http_parse",
+                    Some("channel_closed") => "channel_closed",
+                    Some("canceled") => "canceled",
+                    Some("body_write_aborted") => "body_write_aborted",
+                    Some("shutdown") => "shutdown",
+                    Some("unexpected_eof") => "unexpected_eof",
+                    Some("invalid_data") => "invalid_data",
+                    _ => "unknown",
+                },
+            );
             self.transport_phase = Some(
                 match response
                     .pointer("/error/transport_phase")

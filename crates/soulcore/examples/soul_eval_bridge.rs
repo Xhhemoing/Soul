@@ -157,9 +157,27 @@ fn error(id: &Value, code: &str, status: Option<u16>) -> Value {
     json!({"id":id,"ok":false,"error":{"code":code,"http_status":status,"status":status}})
 }
 fn transport_error(id: &Value, failure: &soul_egress::EgressError) -> Value {
-    let mut response = error(id, "transport_failed", None);
-    response["error"]["transport_type"] = json!(failure.transport_type());
-    response["error"]["transport_phase"] = json!(failure.transport_phase());
+    use soul_egress::EgressError;
+    let mut response = match failure {
+        EgressError::ConfigurationChanged | EgressError::ClientSetup(_) => {
+            error(id, "not_configured", None)
+        }
+        EgressError::AuthenticationHeader => error(id, "invalid_key", None),
+        EgressError::CrossOriginRedirect { .. } | EgressError::ResponseTooLarge { .. } => {
+            error(id, "generation_refused", None)
+        }
+        EgressError::HttpStatus { status, .. } => error(id, "http_status", Some(*status)),
+        EgressError::Transport(_) => {
+            let mut response = error(id, "transport_failed", None);
+            response["error"]["transport_type"] = json!(failure.transport_type());
+            response["error"]["transport_phase"] = json!(failure.transport_phase());
+            response["error"]["transport_detail"] = json!(failure.transport_detail());
+            response
+        }
+    };
+    if let Some(reason) = failure.reason_code() {
+        response["error"]["reason_code"] = json!(reason.as_str());
+    }
     response
 }
 fn citations(

@@ -261,6 +261,8 @@ class Bridge:
         code = str(error.get('code', '')).upper()
         if status in (401, 403) or code in ('UNAUTHORIZED', 'HTTP_401', 'HTTP_403', 'APPROVAL_DENIED', 'APPROVAL_REQUIRED', 'GENERATION_REFUSED', 'STOPPED_AFTER_REFUSAL'):
             reason = 'HTTP_401' if status == 401 or code in ('HTTP_401', 'UNAUTHORIZED') else 'HTTP_403' if status == 403 or code == 'HTTP_403' else 'APPROVAL_DENIED'
+            if reason == 'APPROVAL_DENIED' and code == 'GENERATION_REFUSED' and error.get('reason_code') in ('E1_CROSS_ORIGIN_REDIRECT', 'E1_RESPONSE_TOO_LARGE'):
+                reason = error['reason_code']
             with self._start_lock:
                 if self.stop_reason is None:
                     self.stop_reason = reason

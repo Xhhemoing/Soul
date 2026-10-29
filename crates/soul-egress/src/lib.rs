@@ -105,9 +105,34 @@ impl EgressError {
         let Self::Transport(message) = self else {
             return "unknown";
         };
-        match message.rsplit_once("; phase=").map(|(_, phase)| phase) {
+        match message
+            .rsplit_once("; phase=")
+            .map(|(_, phase)| phase.split("; ").next().unwrap_or(phase))
+        {
             Some("connect") => "connect",
             Some("response") => "response",
+            _ => "unknown",
+        }
+    }
+
+    /// A fixed typed cause, never a raw HTTP, URL, body, or error-chain value.
+    pub fn transport_detail(&self) -> &'static str {
+        let Self::Transport(message) = self else {
+            return "unknown";
+        };
+        match message
+            .rsplit_once("; detail=")
+            .map(|(_, detail)| detail.split("; ").next().unwrap_or(detail))
+        {
+            Some("incomplete_message") => "incomplete_message",
+            Some("http_parse_status") => "http_parse_status",
+            Some("http_parse") => "http_parse",
+            Some("channel_closed") => "channel_closed",
+            Some("canceled") => "canceled",
+            Some("body_write_aborted") => "body_write_aborted",
+            Some("shutdown") => "shutdown",
+            Some("unexpected_eof") => "unexpected_eof",
+            Some("invalid_data") => "invalid_data",
             _ => "unknown",
         }
     }
@@ -272,8 +297,9 @@ fn classify(error: reqwest::Error, permitted: &Origin) -> EgressError {
 }
 
 fn classify_io(error: std::io::Error, permitted: &Origin) -> EgressError {
+    let detail = typed_transport_detail(&error);
     if let Some(kind) = io_transport_type(&error) {
-        return EgressError::Transport(transport_description(permitted, kind, "response"));
+        return EgressError::Transport(transport_description(permitted, kind, "response", detail));
     }
     // reqwest's blocking Read can wrap its typed error in an Other io::Error.
     // get_ref retains that wrapper even when source() skips directly past it.
@@ -283,7 +309,9 @@ fn classify_io(error: std::io::Error, permitted: &Origin) -> EgressError {
     {
         return EgressError::Transport(redact_error(inner, permitted, true));
     }
-    EgressError::Transport(transport_description(permitted, "other", "response"))
+    EgressError::Transport(transport_description(
+        permitted, "other", "response", detail,
+    ))
 }
 
 fn io_transport_type(error: &std::io::Error) -> Option<&'static str> {
@@ -312,6 +340,7 @@ fn chain_contains_cross_origin(error: &reqwest::Error) -> bool {
 /// strings end up in logs. Only the permitted origin and the error's own
 /// classification survive.
 fn redact_error(error: &reqwest::Error, permitted: &Origin, response_known: bool) -> String {
+    let detail = typed_transport_detail(error);
     let phase = if error.is_connect() {
         "connect"
     } else if response_known || error.is_body() || error.is_decode() {
@@ -325,7 +354,7 @@ fn redact_error(error: &reqwest::Error, permitted: &Origin, response_known: bool
         } else {
             "timeout"
         };
-        return transport_description(permitted, kind, phase);
+        return transport_description(permitted, kind, phase, detail);
     }
     let mut source = std::error::Error::source(error);
     while let Some(current) = source {
@@ -333,23 +362,61 @@ fn redact_error(error: &reqwest::Error, permitted: &Origin, response_known: bool
             .downcast_ref::<std::io::Error>()
             .and_then(io_transport_type)
         {
-            return transport_description(permitted, kind, phase);
+            return transport_description(permitted, kind, phase, detail);
         }
         source = current.source();
     }
     // is_connect() also covers TLS handshake failures. Without a recognised
     // typed source, retain "other" rather than inventing a narrower cause.
-    transport_description(permitted, "other", phase)
+    transport_description(permitted, "other", phase, detail)
 }
 
-fn transport_description(permitted: &Origin, kind: &str, phase: &str) -> String {
+fn typed_transport_detail(error: &(dyn std::error::Error + 'static)) -> &'static str {
+    let mut source = Some(error);
+    while let Some(current) = source {
+        if let Some(error) = current.downcast_ref::<hyper::Error>() {
+            if error.is_incomplete_message() {
+                return "incomplete_message";
+            }
+            if error.is_parse_status() {
+                return "http_parse_status";
+            }
+            if error.is_parse() {
+                return "http_parse";
+            }
+            if error.is_closed() {
+                return "channel_closed";
+            }
+            if error.is_canceled() {
+                return "canceled";
+            }
+            if error.is_body_write_aborted() {
+                return "body_write_aborted";
+            }
+            if error.is_shutdown() {
+                return "shutdown";
+            }
+        }
+        if let Some(error) = current.downcast_ref::<std::io::Error>() {
+            match error.kind() {
+                std::io::ErrorKind::UnexpectedEof => return "unexpected_eof",
+                std::io::ErrorKind::InvalidData => return "invalid_data",
+                _ => {}
+            }
+        }
+        source = current.source();
+    }
+    "unknown"
+}
+
+fn transport_description(permitted: &Origin, kind: &str, phase: &str, detail: &str) -> String {
     let description = match kind {
         "timeout" => "timed out",
         "connect" => "could not connect",
         "reset" => "connection reset",
         _ => "failed",
     };
-    format!("request to {permitted} {description}; phase={phase}")
+    format!("request to {permitted} {description}; phase={phase}; detail={detail}")
 }
 
 #[cfg(test)]
@@ -560,6 +627,142 @@ mod typed_transport_tests {
             assert_eq!(error.transport_type(), expected);
             assert!(!error.to_string().contains(PRIVATE_BODY));
         }
+    }
+
+    fn closed_response_error(reply: &[u8], read_body: bool) -> (Origin, EgressError) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let origin = Origin::parse(&base).unwrap();
+        let reply = reply.to_vec();
+        let worker = thread::spawn(move || {
+            let (mut socket, _) = listener.accept().unwrap();
+            socket
+                .set_read_timeout(Some(Duration::from_secs(3)))
+                .unwrap();
+            socket
+                .set_write_timeout(Some(Duration::from_secs(3)))
+                .unwrap();
+            let mut request = Vec::new();
+            let mut chunk = [0u8; 1024];
+            let header_end = loop {
+                let read = socket.read(&mut chunk).unwrap();
+                assert!(read > 0, "synthetic POST ended before headers");
+                request.extend_from_slice(&chunk[..read]);
+                assert!(request.len() < 8192, "synthetic request too large");
+                if let Some(index) = request.windows(4).position(|bytes| bytes == b"\r\n\r\n") {
+                    break index + 4;
+                }
+            };
+            let headers = std::str::from_utf8(&request[..header_end]).unwrap();
+            assert!(headers.contains(PRIVATE_PATH));
+            assert!(headers.contains(PRIVATE_QUERY));
+            let content_length = headers
+                .lines()
+                .find_map(|line| {
+                    let (name, value) = line.split_once(':')?;
+                    name.eq_ignore_ascii_case("content-length")
+                        .then(|| value.trim().parse::<usize>().unwrap())
+                })
+                .expect("POST content length");
+            while request.len() < header_end + content_length {
+                let read = socket.read(&mut chunk).unwrap();
+                assert!(read > 0, "synthetic POST ended before body");
+                request.extend_from_slice(&chunk[..read]);
+            }
+            assert_eq!(
+                &request[header_end..header_end + content_length],
+                PRIVATE_BODY.as_bytes()
+            );
+            socket.write_all(&reply).unwrap();
+            socket.flush().unwrap();
+            // Consume the entire request before a normal FIN, so this fixture
+            // cannot accidentally turn the intended HTTP failure into a reset.
+            socket.shutdown(std::net::Shutdown::Write).unwrap();
+        });
+        let response = build_client(&origin, Duration::from_secs(3))
+            .unwrap()
+            .post(format!("{base}/{PRIVATE_PATH}?value={PRIVATE_QUERY}"))
+            .body(PRIVATE_BODY)
+            .send();
+        let error = if read_body {
+            read_capped(
+                response.expect("receive complete response headers"),
+                &origin,
+            )
+            .expect_err("synthetic body is incomplete")
+        } else {
+            classify(
+                response.expect_err("synthetic response headers are invalid"),
+                &origin,
+            )
+        };
+        worker.join().unwrap();
+        (origin, error)
+    }
+
+    #[test]
+    fn incomplete_headers_have_typed_detail_without_leaking_material() {
+        let reply = format!("HTTP/1.1 200 OK\r\nX-Synthetic: {PRIVATE_BODY}");
+        let (origin, error) = closed_response_error(reply.as_bytes(), false);
+        assert_eq!(error.transport_type(), "other");
+        assert_eq!(error.transport_phase(), "unknown");
+        assert_eq!(error.transport_detail(), "incomplete_message");
+        assert_private_transport(error, &origin, "failed");
+    }
+
+    #[test]
+    fn invalid_status_has_typed_detail_without_leaking_material() {
+        let reply = format!("HTTP/1.1 {PRIVATE_BODY}\r\nConnection: close\r\n\r\n");
+        let (origin, error) = closed_response_error(reply.as_bytes(), false);
+        assert_eq!(error.transport_phase(), "unknown");
+        assert_eq!(error.transport_detail(), "http_parse_status");
+        assert_private_transport(error, &origin, "failed");
+    }
+
+    #[test]
+    fn invalid_header_has_typed_detail_without_leaking_material() {
+        let reply = format!("HTTP/1.1 200 OK\r\nbad header: {PRIVATE_BODY}\r\n\r\n");
+        let (origin, error) = closed_response_error(reply.as_bytes(), false);
+        assert_eq!(error.transport_phase(), "unknown");
+        assert_eq!(error.transport_detail(), "http_parse");
+        assert_private_transport(error, &origin, "failed");
+    }
+
+    #[test]
+    fn incomplete_body_has_typed_detail_without_leaking_material() {
+        let reply = format!(
+            "HTTP/1.1 200 OK\r\nContent-Length: 128\r\nConnection: close\r\n\r\n{PRIVATE_BODY}"
+        );
+        let (origin, error) = closed_response_error(reply.as_bytes(), true);
+        assert_eq!(error.transport_phase(), "response");
+        assert_eq!(error.transport_detail(), "unexpected_eof");
+        assert_private_transport(error, &origin, "failed");
+    }
+
+    #[test]
+    fn detail_is_allowlisted_and_legacy_phase_still_parses() {
+        let legacy = EgressError::Transport("request failed; phase=response".into());
+        assert_eq!(legacy.transport_detail(), "unknown");
+        assert_eq!(legacy.transport_phase(), "response");
+        let untrusted = EgressError::Transport(format!(
+            "request failed; phase=response; detail={PRIVATE_BODY}"
+        ));
+        assert_eq!(untrusted.transport_detail(), "unknown");
+        assert_eq!(untrusted.transport_phase(), "response");
+        for (kind, detail) in [
+            (std::io::ErrorKind::UnexpectedEof, "unexpected_eof"),
+            (std::io::ErrorKind::InvalidData, "invalid_data"),
+            (std::io::ErrorKind::Other, "unknown"),
+        ] {
+            let origin = Origin::parse("http://127.0.0.1:12345").unwrap();
+            let error = classify_io(std::io::Error::new(kind, PRIVATE_BODY), &origin);
+            assert_eq!(error.transport_detail(), detail);
+            assert_private_transport(error, &origin, "failed");
+        }
+        assert_eq!(
+            EgressError::AuthenticationHeader.transport_detail(),
+            "unknown"
+        );
     }
 
     #[test]

@@ -141,3 +141,66 @@ C12 只有 1 次有效立场失败，归为 other；新条件没有有效立场�
 当前不选记忆、检索或另一项生成扩展。建议先定位连接稳定性，再由作者决定这项比较是否以及如何恢复；本次 run 的失败率停止状态保持，不自动清阈值或再派发 32 例，不重试 3 个中断例。这一建议尚未实施，其他两线继续暂停。实验整体未完成，不以代码/测试通过替代真实效果。
 
 原始目录 `E:/SoulSyntheticLab/speaker-representation-20261027/run-65510f93/`：`dispatch.jsonl`、`reply-speaker.report.json`、`metadata-summary.json`、`paired-case-metrics.json`、`speaker-identity-metadata.json`、`cache-sensitivity-metadata.json`；目录相邻 `.preparation-metadata.json`、`.execution-metadata.json`、`.exit.json` 记录准备、来源与 exit 2。正文及逐消息匿名映射仅留仓库外私有检查点；仓库 run 记录只含指标、用例 id、匿名联系人标识与安全元数据。STATUS 与计划回执已同步，不 push。
+
+### 2026-10-27 补充：本地批量数据与恢复测试
+
+作者要求按项目需要扩大数据测试；本轮选择补第 5/6 步的工程证据，不恢复已停止的真实实验。候选为干净的 `hark/auto-replay-eval-20261027` / `b772e2c610454b1022fbdd20b890ae31abc95098`，测试后仅追加文档。数据均为生成的合成消息、临时加密库或模拟账本，不读真实聊天/凭据，不发真实模型请求。三个子 Agent 均使用 `gpt-6.1-sol / high`；工具没有服务档位参数，未声称启用 ultrafast。
+
+可复现脚本、原始输出及最小反例保存在 `E:/SoulSyntheticLab/bulk-validation-20261027/`；主线程结果为 `main-summary.json`。测试问题是时间和联系人边界、完整配对/缺测分母、停止与缓存恢复，以及数据量增加后的计数/隐私/审计一致性；不把这些结果当作模型质量进展。
+
+| 实际执行 | 结果与证据 |
+| --- | --- |
+| `cargo build -p soulcore --example soul_eval_bridge --locked --offline` | exit 0；`bridge-build.log`，为随后本地桥接测试确认当前构建 |
+| `python -B -m unittest discover -s scripts/soul-eval -p 'test_*.py' -v` | exit 0；110 项通过，26.560 秒；`eval-tests.log` |
+| `cargo test -p soul-store -p soul-import -p soul-index -p soul-memory -p soul-policy -p soul-egress -p soul-draft --locked --offline` | exit 0；498 项通过、0 失败/忽略/过滤；`rust-data-boundaries.log`，不是全 workspace 或桌面验收 |
+| `SOUL_Q2_SOURCE_SHA` 临时设为上述 HEAD，执行 `cargo test -p soulcore --test q2_scale --locked --offline -- --include-ignored --nocapture` | exit 0；3 项通过，150.42 秒；`q2-scale.log` / `q2-scale.jsonl`，四组各 5 正式+1 预热、两条独立库路径，共 48 库累计插入 264,000 行（含预热）；每库只导入一次，不是重复导入去重测试 |
+| `python -B .../statistics-probe/probe.py`、`probe-rich.py` | 各 exit 0；1,705+806=2,511 个断言通过，6.256+38.472 秒；600 组 bootstrap、各 400 组断言率/CI、68 个中断位置、36 个缓存组合/540 个 case；证据 `results.json` / `results-rich.json` |
+| `python -B .../dispatch-probe/probe.py` | exit 1；10,896 个合法组合及相关边界合计 22,230 项检查，22,191 通过、39 个反例，100.269 秒；`summary.json` / `failures.json` / `cases.jsonl` / `run.log`；未以最后成功覆盖失败 |
+| `python -B .../data-probe/probe.py` | 首轮 exit 1，445.233 秒；1,500 组/710,991 条消息产出 106,927 个用例的分组、时间/联系人边界、参考答案隔离与证据检查均通过；另 100,000 条消息构建耗时 5.580 秒，输出 300 回放/150 QA 种子/40 任务。失败来自后续上下文探针的 210 组越界测试夹具，详见下文；`report.json` / `run.log` 原样保留 |
+| `python -B .../data-probe/context-corrected.py` | 仅复跑修正夹具后的上下文阶段，2,000 次纯本地 bridge 请求/1,000 组对照全部通过，987 组有非空检索结果，8.592 秒；`context-corrected.json` / `context-corrected.log`。另 `supplement.py` 的 12 组/24 请求均有命中，改变 query/reference 不改变结果，0.162 秒；`supplement.json` |
+
+首轮上下文失败不是产品缺陷：探针选 `as_of=2**63-1` 时又生成更大的未来时间，超出桥接 i64 输入范围，210/1,000 对收到拒绝，其余 790 对通过。最小复现 `overflow-diagnosis.json` 确认 `invalid_request`；仅把合成未来时间限制到 i64 最大值后重跑上下文，不重跑 433.495 秒的随机数据阶段，不覆盖原失败。该批测不覆盖冲突消息 id、任意畸形输入或语义检索相关性；12 组补充对照复用同一词项布局，只改变时间锚点。
+
+规模样本的 Session 总阶段中位数（毫秒）为：1,000消息/10联系人 414.4978，1,000/100 为 469.4064，10,000/10 为 5744.8117，10,000/100 为 5385.4104；分解事务中位数分别 328.7069、429.4766、4460.5083、4586.8856。两路径用不同库，不相减；Session 总阶段排除开库、fixture生成与清理。测试 profile、同机并行 Python 负载、未控制系统缓存，仅描述本次观测，不作生产性能或优化收益结论。全部样本消息/人物/关系计数及审计校验成立，应排除的研究数据没有混入输出。
+
+**已复现但未修改实现的两类缺口：**
+
+1. 32 个反例属于停止状态跨重启丢失：最多 2 个在途请求的 `d0,d1,fail0,d2,fail1,d3,fail2,success3` 中，第三次连续失败触发停止，迟到成功不解除原实例停止，但新建 `DispatchPolicy` 只看最终连续失败数而放行。`dispatch-probe/minimal_restart.py` exit 1，输出 `minimal-restart-output.json`。当前 paired/context/speaker runner 均同步串行，不能自行产生此交错；不是 EXP-009 已经越过停止条件的证据。若以后启用该策略的并行派发，应先按现有账本事件顺序恢复历史停止条件，不能只取末态或用最终尝试数稀释历史失败率。
+2. 7 个反例属于损坏账本错误归一：错形状 `usage` / `transport_type` 抛出 `AttributeError` / `TypeError`，没有统一成 `DISPATCH_LEDGER_INVALID`。`corrupt_bridge_probe.py` exit 0，7/7 在调用 `Popen` 前报错、进程创建数为 0；未观察到授权绕过。正常 Rust 审计器不会生成这些字段形状，后续可对损坏输入做局部修复。
+
+独立核验：另一 Agent 重新构造最多 2 在途反例并核对三个实际 runner 的串行控制流，结果见 `statistics-probe/review-dispatch.json`；另一个 Agent 检查统计探针的独立数值 oracle、调用次数/缓存字节及适用分母，没有发现阻塞本轮测试交付的错误。主线程的 110/498/3、四组中位数、48库和264,000行又由独立 Agent 从原始日志复算一致。恢复测试为进程内模拟，未验证操作系统崩溃、真实网络稳定性、模型质量或费用结算。EXP-009 真实效果仍只有原 5/40 完整配对；不变更 D126、不清停止、不提交或推送。
+
+### 追加真实诊断：执行前范围（2026-10-27）
+
+作者随后明确“可以进行真的token和数据测试”。先复用 `probe_status.py`，原端点、原生成/裁判模型、Windows 用户级 XHH_API_KEY，串行各 1 次合成探针，任何失败即停止。两次均成功后，才在原 DS-003 同群七天快照中选择最多 3 个此前已完整评测的案例做 V3/C12 默认表示的真实生成与质量裁判复核（每例最多 2 次调用），不取旧 3 个中断或 32 个未派发条件，不恢复/修改原停止 run。整轮最多 8 次调用（含前两次合成探针）、已知累计 tokens 100,000 为下一次派发前停止线；未知 usage 单列且停止继续扩大测试。任何 HTTP/传输/协议/裁判格式失败、401/403 或批准拒绝立即停止，无重试、无凭据/通道切换。仍经生产桥接、脱敏、单次批准与派发前耐久审计；正文仅留仓库外本机目录，主报告仅指标与匿名用例标识。
+
+这是一轮连接与真实材料可运行性诊断，不是原 40 例匿名表示比较的续跑，不将最多 3 例的质量分数用于宣布 D126 增益或统计达标。原始诊断输出位于 `E:/SoulSyntheticLab/bulk-validation-20261027/live-diagnostic/`。具体派发与结果完成后追加，不把计划次数当作实际次数。
+
+第一阶段已运行：仓库外 `live_probe.py` 复用 `probe_status.probe`，增加进程退出码、响应 id/严格布尔、成功/错误矛盾、审计结算、调用数与 budget 的检查；9 个 mock 场景通过，独立只读评审后执行。启动命令显式取 Windows User 级 XHH_API_KEY，仅注入子进程环境并在 finally 恢复；不输出值。实际生成 `gpt-6.1-sol`、裁判 `gpt-5.6-sol` 各 1 次，均 HTTP 200，已知合计 1,551 tokens、usage 2/2，exit 0。证据 `live-diagnostic/p1/dispatch.jsonl`、`p1/summary.json`、`p1.exit.json`；两次成功不能证明长期连接稳定。原 sets 摘要为 `no_name_dictionary`，第二阶段沿用现有脱敏但不声称自然语言姓名完整匿名化。
+
+第二阶段使用仓库外 `live_real.py`，复用生产 Bridge/DispatchPolicy/时间投影与现有质量裁判 rubric；固定 `reply-44 / reply-55 / reply-1`，检查旧状态 completed、source-map、原 117 例集合及联系人一致。控制脚本 7 项 mock 和默认不读真实源的 validate-only 均 exit 0。独立评审发现“执行后摘要写失败却称未外发”，主线程同时发现后置检查失败前未保存已付费草稿；修正为实际执行阶段标志及先保存成功草稿后检查，定向复审通过后才执行。未改产品代码；未新增评分方法或恢复旧 run。
+
+**真实诊断最终停止（不是全部成功）：**两阶段合计 4 次尝试/4 条结果，3 个 HTTP 200，1 次 `transport_failed / other`；已知 2,739 tokens，usage 覆盖 3/4（75%），失败请求 HTTP 与计费未知。第二阶段 exit 1；首次裁判传输失败后即退出，无重试或后续派发。
+
+| 实际次序 | 输入与用途 | HTTP / 结果 | elapsed_ms | 已知 tokens |
+| --- | --- | --- | --- | --- |
+| 1 | 合成生成，gpt-6.1-sol | 200 | 25,343 | 1,171 |
+| 2 | 合成裁判，gpt-5.6-sol | 200 | 12,097 | 380 |
+| 3 | reply-44 真实材料生成，gpt-6.1-sol | 200，非空草稿已保存 | 7,834 | 1,188 |
+| 4 | reply-44 质量裁判，gpt-5.6-sol | HTTP 未知，transport_failed / other | 15,276 | 未知 |
+
+`reply-44` 只有生成成功，没有有效质量分数；`reply-55 / reply-1` 未派发。完整质量评测为 0/3，stance/style/assistant_tone 全部缺测，不能写成 0 分。1 份草稿保存在 `live-diagnostic/real/candidates.private.jsonl`；主线程只核对非空及所属 case/operation，不将正文抄入报告。元数据见 `real/summary.json`、`real/dispatch.jsonl`、`real.console.log`、`real.exit.json` 和 `preparation.json`。合成探针成功后仍发生真实请求传输失败，因此不能据此恢复大批量消耗；`other` 的现有类型信息不足以判定网络、上游或响应读取的具体根因，不凭它归因为数据内容或模型质量。建议下一步只定位这一传输路径，并保留旧实验及新诊断的停止证据；没有更换模型、端点、凭据来源或重试失败请求。
+
+另一 Agent 已从两份真实账本独立复核 4 次/3个200/2,739已知tokens/1次usage缺失及各次耗时，最大同时在途为1，无重试；原EXP-009安全报告仍为5完成/3中断/32未派发。策略快照 `stop_reason=null` 不表示诊断继续：累计策略尚未到阈值，本轮由更严格的“任一失败即停”规则以 `BRIDGE_TRANSPORT_FAILED` / exit 1 结束。最终安全摘要见 `live-diagnostic/final-summary.json`。
+
+### 2026-10-27 传输诊断修复与明确授权的恢复尝试
+
+作者要求继续定位/修复真实裁判传输失败并续测；本轮仍属计划第 5/6 步，目标是复用已付费的 reply-44 草稿，再完成 reply-55/reply-1。候选为 `b772e2c610454b1022fbdd20b890ae31abc95098` 加本轮未提交修改；三名子 Agent 均为 gpt-6.1-sol/high，工具未提供 ultrafast 选择。安全原始输出、恢复脚本及候选 diff 位于 `E:/SoulSyntheticLab/transport-repair-20261027/`。
+
+已复现并修复桥接错误归类缺陷：此前非 HTTP 的 EgressError 均被归为 transport_failed，因此旧 other/unknown 不能定位到传输阶段。现在跨 origin/响应超限保留 generation_refused 和固定 E1 原因，配置/凭据错误保留各自类型；真正传输错误增加 typed hyper/io 的固定 detail。诊断不保留原始错误链、正文或 URL 路径；审计和 Python 停止传播保留白名单。未改变请求模型、origin、超时、HTTP 参数、自动重试或批准/脱敏协议。
+
+当前运行证据：原桥接 loopback 反例的 4 个子场景先失败（`bridge-causes-red.log`，exit 1）；修复后 `cargo test -p soul-egress --locked --offline` 25 项、bridge example 6 项、bridge build、Python discovery 112 项、外部恢复脚本 8 项均 exit 0。根与桌面格式检查、diff check 均 exit 0。桌面 `cargo check --manifest-path apps/desktop/src-tauri/Cargo.toml -p soul-egress --locked --offline` 首次因锁不一致 exit 101；离线 metadata 证实缺少 manifest 已有的 soul-api→soulcore 关系，补齐后原命令 exit 0。两锁无版本升级，新增 egress→既有 hyper 关系。独立只读评审核对最终代码、脚本、锁差异和日志，无新增阻塞。
+
+E0 审计仍为 exit 1：0 禁止依赖路径、0 gateway finding、20 URL literal，全部位于本轮未改的 scripts/s1-http-lab；该目录及检查器相对 HEAD 的 diff 为空。保留失败，未放宽扫描规则，不称全量验收通过。
+
+恢复脚本 `resume_real.py` 经独立评审后，显式读取 User 级 XHH_API_KEY，仅注入本次子进程并恢复原环境；新目录 `real-resume/`，旧账本只读。实际仅新增 1 次 reply-44 的 reply_quality，复用旧草稿：24,497 ms 后 transport_failed/reset/phase=unknown/detail=unknown，HTTP/usage 未知，exit 1 即停。没有重新生成 reply-44，没有发送 reply-55/reply-1。累计到此 5 尝试、3 个 HTTP 200、2,739 已知 tokens、2 次未知 usage；真实完整评分仍 0/3。分类缺陷修复成立，真实连接故障尚未修复；reset 不能定位到具体中间设备或上游服务，也不能证明未处理/未计费。原 EXP-009 不续跑。
