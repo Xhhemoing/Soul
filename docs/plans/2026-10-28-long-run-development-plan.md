@@ -100,7 +100,7 @@ M3、M4 是测量基础设施，M1 的项都在等作者时可以先做；M5 必
 | M1-2 | 完成（5a1aed3） | M1-1 | MCP 遇 403 即停：先写合成反例证明现在 403 后仍会派发，再与 eval_common 共用同一套拒绝分类 | mcp_server.py、test_mcp_server.py；必要时从 eval_common.py 提取共用函数 | 是 |
 | M1-3 | 等作者 #3 | M1-1 | 逐例指标转写：脚本只取白名单字段、遇未知字段即拒绝，按 seed 补算 ai_side；作者运行后补算精确 McNemar 和按 AI 位置拆分的盲判，写进证据复核 | `research/analyses/` 新文件、证据复核 | 是（读真实运行的派生文件） |
 | M1-4 | 等作者 #4 | M0-3 | 2b 接 D117 现有只读加密读取链：只复用现有入口，不新增取钥、注入或调试路径，不接受解密后的明文副本；合成测试加作者私有运行时上的验证回执 | `scripts/qq-readonly/` 新文件 | 是（D117） |
-| M1-5 | 可做 | M1-1 | 裁判校准准备：先登记实验卡（问题、预算、停止条件，status planned）；runner 加换位双判和同位置重判，只复用 EXP-008 已缓存的 40 对草稿、不重新生成；合成/mock 验证；给出作者命令和调用数、tokens 估算 | soul-eval 新模式与测试、`research/experiments/` 新卡片 | 是（改动派发） |
+| M1-5 | 完成（d93a48d；预登记 0e6cd97） | M1-1 | 裁判校准准备：先登记实验卡（问题、预算、停止条件，status planned）；runner 加换位双判和同位置重判，只复用 EXP-008 已缓存的 40 对草稿、不重新生成；合成/mock 验证；给出作者命令和调用数、tokens 估算 | soul-eval 新模式与测试、`research/experiments/` 新卡片 | 是（改动派发） |
 | M1-6 | 等作者 #6 | M1-5 | 校准真实运行与入库：位置偏差和同位置重判一致性的估计写进运行记录与证据复核 | 运行记录、实验卡、证据复核 | 是 |
 | M1-7 | 等作者 #5 | M1-3、M1-4 | EXP-010 真实计数入库，与逐例立场交叉，结论写回卡片 | EXP-010 卡片与运行记录 | 否 |
 | M1-8 | 等依赖 | M1-1～M1-7 | M1 检查点：更新证据复核与 STATUS；起草 M2 的实验卡（只写设计与功效规划，不运行）；按 2.3 停下 | 证据复核、STATUS、新实验卡 | 否 |
@@ -181,6 +181,9 @@ unittest 执行入口为 `E:/Project/Soul-longrun-logs/m0-1-unittest-runner.py`�
   最终完整 unittest 135 项/31.550 秒 exit 0；真实 MCP stdio + 合成 bridge 子进程两消息仅启动 1 进程，依次 HTTP_403/EGRESS_STOPPED 且原因保留；规格与独立安全质量评审无阻塞，差异及暂存检查 exit 0。
   命令、RED/GREEN、进程计数和评审在 `E:/Project/Soul-longrun-logs/m1-2-*`；无真实数据/端点、无 Rust 或阈值改动，不重复 M0 检查；MCP 继续冻结，下一可做项 M1-5（#3/#4 仍待作者），M1 未完成。
 
+- 2026-10-29 M1-5：先以 `0e6cd97` 登记 planned EXP-011，工具提交 `d93a48d`；严格复用 40 对 C12 缓存、三次盲判共 120 调用/0 生成，20A/20B，实际字典内容私有绑定、结果同时耐久保存真实 fatal/stop；作者命令与约 540k tokens 估算/1M 已知 tokens 派发前阈值及限制写入卡片。
+  规格和独立质量各发现一项恢复缺口，均先 RED 后修复并由原 reviewer 定向关闭；最终完整 discover 154 项/73.637 秒 exit 0，生产 Rust+CLI+本机 mock 120 HTTP/40 完整、恢复 0 新调用且缓存/旧报告不变，registry 15 卡/7 项工具测试、暂存差异检查均 exit 0。
+  证据与命令 `E:/Project/Soul-longrun-logs/m1-5-*`（最终 `m1-5-r2-full.log`、`m1-5-r2-loopback-smoke.log`、review/command 摘要）；先前 MCP/bridge 超时保留、原因未定，未改超时/阈值。真实校准未运行，M1-6 等 #6/#7，M1 未完成；下一可做项 M3-1，不读真实数据、不真实外发。
 ## 附录 A：`/goal` 文本
 
 在附录 B 启动的会话里发送：
