@@ -96,11 +96,11 @@ M3、M4 是测量基础设施，M1 的项都在等作者时可以先做；M5 必
 | M0-1 | 完成（55b3956） | — | 环境预检：本沙箱设置下评测桥构建（`cargo build -p soulcore --example soul_eval_bridge --locked`）、soul-eval 全量 unittest、registry 检查能否跑通，cargo 缓存写入被拒时请作者按附录 B 追加 `--add-dir`；记录本会话实际的 PowerShell 版本和 pwsh 是否可用；跑 `e0-audit`、`denylist-audit` 记命中数；结果写进第 6 节 | 本计划第 6、8 节 | 否 |
 | M0-2 | 完成（022e7b2） | M0-1 | 评审并提交本轮框架调整：本计划、AGENTS、PLAN_INDEX、README 与 ARCHITECTURE 的入口行、DECISIONS 的 D127、`.codex/agents/*.toml`。评审核对：与 D123/D124 及安全红线不冲突；子 agent 边界没有比原来宽；入口链接有效 | 上述文件 | 是（子 agent 权限说明） |
 | M0-3 | 完成（b7b7bd8；4967db3；配置 339c67b） | M0-2 | A 组 14 个文件：按实际候选独立重审，不读取旧禁读日志、不以修改时间转签。依 #1 复用已有工具，按附录 B 分项检查并实记公告失败后支持本地提交，不解锁 push/发布；本轮解阻同时最小修复桌面五条 path 依赖缺少版本和 CI 的桌面 deny 配置路径。然后提交 A 组。再单独提交：三线计划“当前执行顺序”指向本计划；STATUS（≤40 行）；证据复核末节“工具轮次交接”压缩进第 8 节，reviewer_a 越界保留；repository-workflow 注明先复用已有工具与绝对配置路径 | A 组 14 个路径；桌面 Cargo.toml、ci.yml；之后 STATUS、两份计划、证据复核、repository-workflow | 是（A 组含 soul-egress） |
-| M1-1 | 可做 | M0-3 | 评测结果可核查：结构化报告带逐例结果（case_id、各条件 fool/stance/assistant_tone、style、断言数、判定编造数、ai_side，不含正文）；盲判 options 显式按 A、B 构造，loopback 测试固定默认请求正文不变；精确 McNemar 与 Newcombe，保留 bootstrap 并加按 as_of 分块的敏感性分析；退化区间不当结论；归因标为“裁判的猜测”；可选 rubric v2，默认仍用旧 rubric | `scripts/soul-eval/` 的 run.py、paired_reply.py、context_eval.py、speaker_eval.py 与新增测试/统计模块；不含 eval_common.py、dispatch_policy.py、mcp_server.py | 否；统计口径和报告是否带出正文交评审核对 |
-| M1-2 | 等依赖 | M1-1 | MCP 遇 403 即停：先写合成反例证明现在 403 后仍会派发，再与 eval_common 共用同一套拒绝分类 | mcp_server.py、test_mcp_server.py；必要时从 eval_common.py 提取共用函数 | 是 |
+| M1-1 | 完成（63b2e97） | M0-3 | 评测结果可核查：结构化报告带逐例结果（case_id、各条件 fool/stance/assistant_tone、style、断言数、判定编造数、ai_side，不含正文）；盲判 options 显式按 A、B 构造，loopback 测试固定默认请求正文不变；精确 McNemar 与 Newcombe，保留 bootstrap 并加按 as_of 分块的敏感性分析；退化区间不当结论；归因标为“裁判的猜测”；可选 rubric v2，默认仍用旧 rubric | `scripts/soul-eval/` 的 run.py、paired_reply.py、context_eval.py、speaker_eval.py 与新增测试/统计模块；不含 eval_common.py、dispatch_policy.py、mcp_server.py | 否；统计口径和报告是否带出正文交评审核对 |
+| M1-2 | 可做 | M1-1 | MCP 遇 403 即停：先写合成反例证明现在 403 后仍会派发，再与 eval_common 共用同一套拒绝分类 | mcp_server.py、test_mcp_server.py；必要时从 eval_common.py 提取共用函数 | 是 |
 | M1-3 | 等作者 #3 | M1-1 | 逐例指标转写：脚本只取白名单字段、遇未知字段即拒绝，按 seed 补算 ai_side；作者运行后补算精确 McNemar 和按 AI 位置拆分的盲判，写进证据复核 | `research/analyses/` 新文件、证据复核 | 是（读真实运行的派生文件） |
 | M1-4 | 等作者 #4 | M0-3 | 2b 接 D117 现有只读加密读取链：只复用现有入口，不新增取钥、注入或调试路径，不接受解密后的明文副本；合成测试加作者私有运行时上的验证回执 | `scripts/qq-readonly/` 新文件 | 是（D117） |
-| M1-5 | 等依赖 | M1-1 | 裁判校准准备：先登记实验卡（问题、预算、停止条件，status planned）；runner 加换位双判和同位置重判，只复用 EXP-008 已缓存的 40 对草稿、不重新生成；合成/mock 验证；给出作者命令和调用数、tokens 估算 | soul-eval 新模式与测试、`research/experiments/` 新卡片 | 是（改动派发） |
+| M1-5 | 可做 | M1-1 | 裁判校准准备：先登记实验卡（问题、预算、停止条件，status planned）；runner 加换位双判和同位置重判，只复用 EXP-008 已缓存的 40 对草稿、不重新生成；合成/mock 验证；给出作者命令和调用数、tokens 估算 | soul-eval 新模式与测试、`research/experiments/` 新卡片 | 是（改动派发） |
 | M1-6 | 等作者 #6 | M1-5 | 校准真实运行与入库：位置偏差和同位置重判一致性的估计写进运行记录与证据复核 | 运行记录、实验卡、证据复核 | 是 |
 | M1-7 | 等作者 #5 | M1-3、M1-4 | EXP-010 真实计数入库，与逐例立场交叉，结论写回卡片 | EXP-010 卡片与运行记录 | 否 |
 | M1-8 | 等依赖 | M1-1～M1-7 | M1 检查点：更新证据复核与 STATUS；起草 M2 的实验卡（只写设计与功效规划，不运行）；按 2.3 停下 | 证据复核、STATUS、新实验卡 | 否 |
@@ -172,6 +172,10 @@ unittest 执行入口为 `E:/Project/Soul-longrun-logs/m0-1-unittest-runner.py`�
 - 2026-10-28 M0-3 自主解阻与业务收口：作者要求自行解决当前问题并调用 subagent；复用已有 cargo-deny 0.18.2，最小配置修复 `339c67b`、独立重审的 A 组 14 文件提交 `b7b7bd8`；无下载/安装/外网，两个锁无第三方包变化。
   根合成 exit 101（1803 passed/2 个既有 audit 失败/29 ignored/3 filtered），桌面过滤合成 exit 0（168 passed/2 filtered）；根/桌面严格 Clippy 与格式、Python 112、registry 14 卡/7 项均 exit 0；audit 20/16 逐条相同、0 新增。根/桌面 bans/licenses/sources 均 exit 0，advisories CVSS 4.0 解析失败保留至 push/发布前补齐。
   `m0_reviewer` 已独立核对当前业务候选及新证据、并定向核验收口文档，无本次新增阻塞；文档与 STATUS 提交 `4967db3`。实际命令和原始结果在 `E:/Project/Soul-longrun-logs/m0-3-*`；M0 按第 3 节收口，保留已知失败与未验范围，下一项 M1-1；未到正式发布或真实效果验收。
+
+- 2026-10-28 M1-1：任务提交 `63b2e97`；四入口增加逐例白名单指标/AI 位置与来源、精确 McNemar/近似配对 Newcombe、UTC 日整块敏感性及退化标记；v1 默认请求不变，v2 显式选择并在缓存/恢复派发前核对。
+  规格审查通过；质量审查发现条件状态携正文和近似标签问题，原实现者以 9 组真实恢复反例修复、同 reviewer 定向复核封闭。最终完整 unittest 130 项/32.373 秒 exit 0，独立全枚举/495 表核算 exit 0，暂存检查 exit 0；4 对合成报告已实际落盘，不作真实效果证据。
+  命令/新旧失败/评审在 `E:/Project/Soul-longrun-logs/m1-1-*`，可看 `m1-1-synthetic-report-fixed/reply-paired.report.json`；最初夹具错误原始日志被覆盖未留存，已记缺口、不补造。无 Rust/research 或真实调用，本轮不重复 M0 检查；下一项 M1-2，M1 整体未完成。
 
 ## 附录 A：`/goal` 文本
 
