@@ -1,0 +1,15 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["status", "item", "commits", "security_paths_touched", "items_added", "summary", "author_action", "reason"],
+  "properties": {
+    "status": { "type": "string", "enum": ["done", "fixed", "planned", "skipped", "queue_empty", "hard_stop"] },
+    "item": { "type": "string" },
+    "commits": { "type": "array", "items": { "type": "string" } },
+    "security_paths_touched": { "type": "boolean" },
+    "items_added": { "type": "integer" },
+    "summary": { "type": "string" },
+    "author_action": { "type": "string" },
+    "reason": { "type": "string" }
+  }
+}

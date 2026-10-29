@@ -1,0 +1,21 @@
+# 改动命中下列任一正则（对 git diff --name-only 的每一行）就触发 Claude 只读评审。
+# 安全底座、授权、遗忘、出网、真实入口相关路径。空行和 # 开头的行忽略。
+^crates/soul-store/
+^crates/soul-store-api/
+^crates/soul-policy/
+^crates/soul-egress/
+^crates/soul-win-dpapi/
+^crates/soul-import/
+^crates/soul-collect/
+^crates/soul-memory/
+^crates/soul-runtime/
+^crates/soulcore/src/commands/
+^crates/xtask/
+^apps/desktop/src-tauri/
+^scripts/qq-readonly/
+^scripts/s1-http-lab/
+^scripts/soul-eval/(eval_common|dispatch_policy|mcp_server|run|run_lock)\.py$
+^research/experiments/EXP-006-auto-replay-eval/.*\.py$
+^docs/(SECURITY|DECISIONS|PRODUCT_LOCK)\.md$
+^deny\.toml$
+^\.github/

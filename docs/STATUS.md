@@ -1,5 +1,5 @@
 # STATUS
-更新：2026-10-29。队列见[长计划](plans/2026-10-28-long-run-development-plan.md)§2.7/第5/8节，本轮证据见[handoff](../handoff.md)。
+更新：2026-10-29。运行方式见 [autodev](operations/autodev.md)（D128），队列见[长计划](plans/2026-10-28-long-run-development-plan.md)第4/5/8节，本轮证据见[handoff](../handoff.md)。
 
 ## 能用什么
 - 本地工作台和起草/单次批准边界保持；M0、M3/M4合成、E-1/E-2/T-1及P-2/P-3已有，MCP冻结。

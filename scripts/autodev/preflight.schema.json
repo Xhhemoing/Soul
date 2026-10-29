@@ -1,0 +1,12 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["git_write", "cargo", "pwsh", "python", "node"],
+  "properties": {
+    "git_write": { "type": "object", "additionalProperties": false, "required": ["exit", "note"], "properties": { "exit": { "type": "integer" }, "note": { "type": "string" } } },
+    "cargo": { "type": "object", "additionalProperties": false, "required": ["exit", "note"], "properties": { "exit": { "type": "integer" }, "note": { "type": "string" } } },
+    "pwsh": { "type": "object", "additionalProperties": false, "required": ["exit", "note"], "properties": { "exit": { "type": "integer" }, "note": { "type": "string" } } },
+    "python": { "type": "object", "additionalProperties": false, "required": ["exit", "note"], "properties": { "exit": { "type": "integer" }, "note": { "type": "string" } } },
+    "node": { "type": "object", "additionalProperties": false, "required": ["exit", "note"], "properties": { "exit": { "type": "integer" }, "note": { "type": "string" } } }
+  }
+}
