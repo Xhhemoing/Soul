@@ -5,7 +5,7 @@ give a generator only what existed before that moment, and compare the draft wit
 what OWNER actually said. No human labels.
 """
 import csv, json, random, re, math, collections, sys, time, concurrent.futures as cf
-import urllib.request, os
+import urllib.request, urllib.error, os, threading
 
 API = os.environ.get("SOUL_EVAL_ENDPOINT", "https://api.xhh.cloudns.be/v1/chat/completions")
 GEN_MODEL = sys.argv[1] if len(sys.argv) > 1 else "gpt-6.1-sol"
@@ -29,20 +29,48 @@ def load_soul_instruction(path=REPO / "crates/soul-policy/src/e1.rs"):
 SOUL_V2 = load_soul_instruction()
 
 
+class CpedDispatchStopped(RuntimeError):
+    """Fixed first-refusal code; never include response text or credentials."""
+
+
+# The worker pool queues jobs, but HTTP attempts are serialized so the first
+# observed refusal is latched before any other worker can begin a request.
+_dispatch_lock = threading.Lock()
+_dispatch_refusal = None
+
+
+def _result_or_stop(future, pending):
+    try:
+        return future.result()
+    except CpedDispatchStopped:
+        for queued in pending:
+            queued.cancel()
+        raise
+
+
 def chat(model, messages, temperature=None, retries=3):
+    global _dispatch_refusal
     body = {"model": model, "messages": messages, "stream": False}
     if temperature is not None:
         body["temperature"] = temperature
     data = json.dumps(body).encode()
     for i in range(retries):
-        try:
-            req = urllib.request.Request(API, data=data, headers={"content-type": "application/json", **({"authorization": "Bearer " + os.environ["SOUL_T3_KEY"]} if os.environ.get("SOUL_T3_KEY") else {})})
-            with urllib.request.urlopen(req, timeout=180) as r:
-                j = json.loads(r.read())
-            return j["choices"][0]["message"]["content"].strip(), j.get("usage", {})
-        except Exception as e:  # noqa
-            err = e
-            time.sleep(2 + 3 * i)
+        with _dispatch_lock:
+            if _dispatch_refusal is not None:
+                raise CpedDispatchStopped(_dispatch_refusal)
+            try:
+                req = urllib.request.Request(API, data=data, headers={"content-type": "application/json", **({"authorization": "Bearer " + os.environ["SOUL_T3_KEY"]} if os.environ.get("SOUL_T3_KEY") else {})})
+                with urllib.request.urlopen(req, timeout=180) as r:
+                    j = json.loads(r.read())
+                return j["choices"][0]["message"]["content"].strip(), j.get("usage", {})
+            except urllib.error.HTTPError as e:
+                if e.code in (401, 403):
+                    _dispatch_refusal = f"HTTP_{e.code}"
+                    raise CpedDispatchStopped(_dispatch_refusal) from None
+                err = e
+            except Exception as e:  # noqa
+                err = e
+        time.sleep(2 + 3 * i)
     return f"<<ERROR {err}>>", {}
 
 
@@ -170,7 +198,7 @@ with cf.ThreadPoolExecutor(12) as ex:
     futs = {ex.submit(chat, GEN_MODEL, m): (i, n) for i, n, m in jobs}
     for f in cf.as_completed(futs):
         i, n = futs[f]
-        txt, u = f.result()
+        txt, u = _result_or_stop(f, futs)
         cases[i].setdefault("gen", {})[n] = txt
         for k in ("prompt_tokens", "completion_tokens"):
             usage_tot[k] += u.get(k, 0) or 0
@@ -221,10 +249,10 @@ with cf.ThreadPoolExecutor(12) as ex:
     d = [ex.submit(disc_job, i, n) for i in range(len(cases)) for n in VARIANTS]
     r = [ex.submit(ref_job, i) for i in range(len(cases))]
     for f in cf.as_completed(d):
-        i, n, fooled, out = f.result()
+        i, n, fooled, out = _result_or_stop(f, d + r)
         cases[i].setdefault("fooled", {})[n] = fooled
     for f in cf.as_completed(r):
-        i, res = f.result()
+        i, res = _result_or_stop(f, d + r)
         cases[i]["ref"] = res
 
 # ---------- aggregate ----------
