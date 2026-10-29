@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { normalizeUsage, summarizeUsage } from "./usage.ts";
+import { normalizeUsage, summarizeUsage } from "../usage.ts";
 
 test("reported usage保留全量prompt与cached子集，不从prompt扣网关4200", () => {
   assert.deepEqual(normalizeUsage({ prompt_tokens: 4500, completion_tokens: 20, cached_tokens: 4200 }), { prompt_tokens: 4500, completion_tokens: 20, cached_tokens: 4200 });

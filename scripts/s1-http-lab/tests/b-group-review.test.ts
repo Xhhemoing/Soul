@@ -5,8 +5,8 @@ import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Script, createContext } from "node:vm";
-import { createReviewer, projectCandidate, readBundle, type ReviewBundle } from "./b-group-review.ts";
-import { reviewPage } from "./b-review-page.ts";
+import { createReviewer, projectCandidate, readBundle, type ReviewBundle } from "../b-group-review.ts";
+import { reviewPage } from "../b-review-page.ts";
 function bundle(): ReviewBundle {
   return { group:"B",synthetic:true,source_kind:"legacy_group",candidate_count:2,
     exclusions:{invalid_time:0,missing_body:0,unavailable_body:0,same_second:0,not_adjacent_owner:0,outside_window:0,reference_length:0,duplicate:0,limit:0},
@@ -79,7 +79,7 @@ test('result前后源重核失败清旧结果，迟到prepare在导航撤销后�
 });
 
 
-import { createGeneration } from "./b-review-generation.ts";
+import { createGeneration } from "../b-review-generation.ts";
 function deferred<T>() { let resolve!: (value:T)=>void; const promise=new Promise<T>(done=>{resolve=done;}); return {promise,resolve}; }
 function controlledGeneration() {
   const data=bundle();let heldPlan:string|null=null;let operation:any;let serial=0;let discardGate:ReturnType<typeof deferred<void>>|null=null;let freshGate:{id:string;gate:ReturnType<typeof deferred<boolean>>}|null=null;
@@ -118,7 +118,7 @@ test('缓存回看恢复实际生成的mode与隐藏词，不把当前B条件冒
   const host=await fakeHost();const viewer=await createReviewer(bundle(),{generationCredentialsPath:host.credentials,verifyFreshness:async()=>true});
   try{for(const [id,mode,name] of [['b-01','context_target','ALPHA'],['b-02','target_only','BETA']]){const p=await(await post(viewer,'/api/generation/prepare',{...preparation,candidate_id:id,mode,names_to_hide:[name]})).json();await post(viewer,'/api/generation/approve',{revision:p.revision});await post(viewer,'/api/generation/status');}const state=await(await post(viewer,'/api/generation/activate',{candidate_id:'b-01'})).json();assert.deepEqual(state.result.generation_conditions,{mode:'context_target',names_to_hide:['ALPHA'],accounts_to_hide:[],intent:{kind:'answer_only',note:''}});}finally{await viewer.close();await host.close();}
 });
-import { executableFreshness } from './b-review-source.ts';
+import { executableFreshness } from '../b-review-source.ts';
 test('source不存在的exe仅固定错误，spawn/exit与stdout共同结算不泄露路径',async()=>{
   const root=await mkdtemp(join(tmpdir(),'b-missing-source-'));const callback=executableFreshness(join(root,'missing-source.exe'),root);await assert.rejects(callback('b-01',projectCandidate(bundle(),'b-01','context_target'),{material_mode:'context_target',target_event_id:'target-1',context_event_ids:['context-1'],reference_event_ids:['reference-1','reference-2']}),error=>error instanceof Error&&error.message==='SOURCE_RECHECK_FAILED');await new Promise(setImmediate);
 });
@@ -153,7 +153,7 @@ test('模板、degraded与BODY_SLOT不计完成草稿，不能评前四档但保
 });
 
 
-import { reviewIntent } from './b-review-generation.ts';
+import { reviewIntent } from '../b-review-generation.ts';
 test('intent协议仅五kind、trim后60 Unicode、custom非空，未知字段不透传',()=>{
   assert.deepEqual(reviewIntent(undefined),{kind:'answer_only',note:''});assert.deepEqual(reviewIntent({kind:'defer',note:'  合成事实  '}),{kind:'defer',note:'合成事实'});assert.equal(Array.from(reviewIntent({kind:'custom',note:'🙂'.repeat(60)}).note).length,60);
   for(const intent of [{kind:'other',note:''},{kind:'custom',note:'  '},{kind:'accept',note:'🙂'.repeat(61)},{kind:'decline',note:42},{kind:'accept',note:'',extra:true}])assert.throws(()=>reviewIntent(intent),/INVALID_REPLY_INTENT/);

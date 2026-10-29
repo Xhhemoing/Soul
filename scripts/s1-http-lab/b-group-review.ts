@@ -80,7 +80,7 @@ export async function createReviewer(input: ReviewBundle | null, options: Review
   server.on("clientError", (_error, socket) => socket.end("HTTP/1.1 400 Bad Request\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"));
   try {
     for (let attempt = 0; ; attempt++) { try { await new Promise<void>((resolve, reject) => { const fail = (error: Error) => reject(error); server.once("error", fail); server.listen(randomInt(49152, 65536), "127.0.0.1", () => { server.off("error", fail); resolve(); }); }); break; } catch (error) { if ((error as NodeJS.ErrnoException).code !== "EADDRINUSE" || attempt >= 7) throw new ReviewError("LOOPBACK_BIND_FAILED"); } }
-    authority = `127.0.0.1:${(server.address() as { port: number }).port}`; origin = `http://${authority}`; const url = `${origin}/#${capability}`;
+    const port = (server.address() as { port: number }).port; authority = `127.0.0.1:${port}`; origin = `http://127.0.0.1:${port}`; const url = `${origin}/#${capability}`;
     if (options.metadataPath) await writeFile(options.metadataPath, JSON.stringify({ group: "B", url, expires_at: expiresAt, ...metadataCounts }, null, 2) + "\n", { encoding: "utf8", flag: "wx", mode: 0o600 });
     timer = setTimeout(() => { void close().catch(() => {}); }, ttlMs); return { origin, url, close, closed, failure: generation.failure };
   } catch (error) { await close(); throw error instanceof ReviewError ? error : new ReviewError("REVIEWER_START_FAILED"); }

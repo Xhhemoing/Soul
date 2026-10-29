@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { cases, importJsonl } from "./cases.ts";
-import { LabClient, startPolicy } from "./client.ts";
+import { cases, importJsonl } from "../cases.ts";
+import { LabClient, startPolicy } from "../client.ts";
 
 test("20合成候选包含独立目标和验收条件，不提供模型参考答案", () => {
   assert.equal(cases.length, 20);
@@ -39,7 +39,7 @@ test("real缺明确模式、单次原文批准、预算或未知费用确认均�
 
 import { createServer } from "node:http";
 import { randomUUID } from "node:crypto";
-import { runSuite, reportMarkdown } from "./runner.ts";
+import { runSuite, reportMarkdown } from "../runner.ts";
 
 async function fakeLab(mode: "fake" | "real" = "fake", faults: { startFails?: boolean; terminalFails?: boolean; existingSources?: boolean; usages?: unknown[]; rawCost?: unknown; fallback?: boolean } = {}) {
   const requests: { path: string; body: any }[] = [];
@@ -176,7 +176,7 @@ test("非空资料库在导入前拒绝，避免扩展到已有资料", async ()
   } finally { await lab.close(); }
 });
 
-import { main, parseCli } from "./cli.ts";
+import { main, parseCli } from "../cli.ts";
 test("CLI拒绝超过20次、缺少显式credentials和重复危险参数", () => {
   assert.throws(() => parseCli(["--output", "E:/Lab/new", "--max-requests", "21"]));
   assert.throws(() => parseCli(["--output", "E:/Lab/new"]));

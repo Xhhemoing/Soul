@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parseStartArgs } from "./b-review-start.ts";
+import { parseStartArgs } from "../b-review-start.ts";
 const paths = ["--source-executable",process.execPath,"--synthetic","--metadata","E:/Synthetic/new-control.json"];
 test("正式入口不默认为无服务或real，纯浏览必须显式",()=>{
   assert.throws(()=>parseStartArgs(paths),/EXPLICIT_START_MODE_REQUIRED/);
@@ -16,8 +16,8 @@ test("真实入口只使用显式源root、hostroot、origin/model/key-env，key
   assert.throws(()=>parseStartArgs(["--fake",...paths,"--host-executable",process.execPath,"--host-root","E:/Synthetic/new-host","--model","explicit-model"]),/FAKE_MODE_CANNOT_CONFIGURE_REAL_ENDPOINT/);
 });
 
-import { startReview, settleReview } from "./b-review-start.ts";
-import { reviewerCliOptions, createReviewer } from "./b-group-review.ts";
+import { startReview, settleReview } from "../b-review-start.ts";
+import { reviewerCliOptions, createReviewer } from "../b-group-review.ts";
 import { mkdtemp, access } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

@@ -6,9 +6,9 @@ import { fileURLToPath } from "node:url";
 import { mkdtemp, writeFile, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createGeneration, generationHost } from "./b-review-generation.ts";
-import { createReviewer } from "./b-group-review.ts";
-import type { ReviewBundle } from "./b-review-model.ts";
+import { createGeneration, generationHost } from "../b-review-generation.ts";
+import { createReviewer } from "../b-group-review.ts";
+import type { ReviewBundle } from "../b-review-model.ts";
 function bundle(): ReviewBundle {
   return { group:"B", synthetic:true, source_kind:"legacy_group", candidate_count:1,
     exclusions:{invalid_time:0,missing_body:0,unavailable_body:0,same_second:0,not_adjacent_owner:0,outside_window:0,reference_length:0,duplicate:0,limit:0},
@@ -92,7 +92,7 @@ test("navigation and prepare racing the refused result cannot clear fatal or dis
 });
 test("stdin reviewer CLI settles and exits 1 with exactly one fixed upstream 401 line",async()=>{
   const host=await refusalHost();const metadata=join(host.root,"control.json"),receipt=join(host.root,"receipt.json");
-  const child=spawn(process.execPath,["--experimental-strip-types",fileURLToPath(new URL("./b-group-review.ts",import.meta.url)),"--generation-credentials",host.credentials,"--metadata",metadata,"--receipt",receipt],{windowsHide:true,stdio:["pipe","pipe","pipe"]});
+  const child=spawn(process.execPath,["--experimental-strip-types",fileURLToPath(new URL("../b-group-review.ts",import.meta.url)),"--generation-credentials",host.credentials,"--metadata",metadata,"--receipt",receipt],{windowsHide:true,stdio:["pipe","pipe","pipe"]});
   let output="",errors="";child.stdout.on("data",chunk=>{output+=chunk;});child.stderr.on("data",chunk=>{errors+=chunk;});const exited=new Promise<number|null>(resolve=>child.once("exit",resolve));child.stdin.end(JSON.stringify(bundle()));
   const timeout=setTimeout(()=>child.kill(),5000);
   try{let control:any;for(let attempt=0;attempt<100;attempt++){try{control=JSON.parse(await readFile(metadata,"utf8"));break;}catch{await new Promise(resolve=>setTimeout(resolve,10));}}assert.ok(control,"synthetic CLI metadata must become ready");const origin=new URL(control.url).origin;

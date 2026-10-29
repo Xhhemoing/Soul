@@ -1,18 +1,44 @@
 ﻿$ErrorActionPreference = 'Stop'
 # Deliberately parse the small public argument set here: param must precede
 # executable statements in PowerShell, while this entry requires Stop first.
+function Get-AuthorOrigin([string]$Value) {
+    $uri = $null
+    if ([string]::IsNullOrWhiteSpace($Value) -or -not [Uri]::TryCreate($Value, [UriKind]::Absolute, [ref]$uri)) { throw 'INVALID_REAL_ORIGIN' }
+    if ($uri.Scheme -ne 'https' -or -not $uri.Host -or $uri.UserInfo -or $uri.AbsolutePath -ne '/' -or $uri.Query -or $uri.Fragment -or $uri.Port -le 0) { throw 'INVALID_REAL_ORIGIN' }
+    $canonical = $uri.GetLeftPart([UriPartial]::Authority)
+    # Compare the original spelling too: Uri parsing alone can hide an empty
+    # query, trailing slash, backslash, whitespace or a normalized path.
+    if ($Value -ne $canonical -and (-not $uri.IsDefaultPort -or $Value -ne ($canonical + ':443'))) { throw 'INVALID_REAL_ORIGIN' }
+    return $canonical
+}
+function Get-LocalHostOrigin([string]$Value) {
+    $uri = $null
+    if ([string]::IsNullOrWhiteSpace($Value) -or -not [Uri]::TryCreate($Value, [UriKind]::Absolute, [ref]$uri)) { throw 'INVALID_LOCAL_HOST' }
+    if ($uri.Scheme -ne 'http' -or $uri.Host -ne '127.0.0.1' -or $uri.UserInfo -or $uri.AbsolutePath -ne '/' -or $uri.Query -or $uri.Fragment -or $uri.Port -le 0) { throw 'INVALID_LOCAL_HOST' }
+    $canonical = "http://127.0.0.1:$($uri.Port)"
+    # Preserve the old explicit positive-port rule and optional root slash;
+    # reject alternative IPv4 spellings and ports with leading zeroes.
+    if ($Value -ne $canonical -and $Value -ne ($canonical + '/')) { throw 'INVALID_LOCAL_HOST' }
+    return $canonical
+}
 $options = @{ Group = ''; Requests = 1; KeyEnv = 'XHH_API_KEY'; Fake = $false }
 try {
     for ($i = 0; $i -lt $args.Count; $i++) {
         $name = [string]$args[$i]
         if ($name -eq '-Fake') { $options.Fake = $true; continue }
-        if ($name -notin @('-Group', '-Requests', '-KeyEnv', '-BudgetUsd', '-SourceRoot') -or $i + 1 -ge $args.Count) { throw 'INVALID_ARGUMENTS' }
+        if ($name -notin @('-Group', '-Requests', '-KeyEnv', '-BudgetUsd', '-SourceRoot', '-Origin') -or $i + 1 -ge $args.Count) { throw 'INVALID_ARGUMENTS' }
         $options[$name.Substring(1)] = $args[++$i]
     }
     if ($options.Group -notin @('A', 'B')) { throw 'GROUP_MUST_BE_A_OR_B' }
     $requestCount = 0
     if (-not [int]::TryParse([string]$options.Requests, [ref]$requestCount) -or $requestCount -lt 1 -or $requestCount -gt 20) { throw 'REQUESTS_MUST_BE_1_TO_20' }
     if ($options.KeyEnv -notmatch '^[A-Za-z_][A-Za-z0-9_]*$') { throw 'INVALID_KEY_ENV' }
+    if ($options.Fake) {
+        if ($options.ContainsKey('Origin')) { throw 'FAKE_MODE_CANNOT_CONFIGURE_REAL_ORIGIN' }
+    } else {
+        if (-not $options.ContainsKey('Origin')) { throw 'REAL_ORIGIN_REQUIRED' }
+        $options.Origin = Get-AuthorOrigin ([string]$options.Origin)
+    }
     # Check presence only. Never print, serialize, or pass the key as an argument.
     if (-not $options.Fake -and [string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($options.KeyEnv))) { throw 'DESIGNATED_KEY_ENV_UNAVAILABLE' }
     $budget = 0.0
@@ -183,7 +209,7 @@ try {
     $node = (Get-Command node -CommandType Application | Select-Object -First 1).Source
     if ($options.Group -eq 'A') {
         $hostArgs = @('--root', $hostRoot, '--serve-seconds', '3600')
-        if (-not $options.Fake) { $hostArgs += @('--real', '--origin', 'https://api.xhh.cloudns.be', '--model', 'gpt-6.1-sol', '--timeout-secs', '120', '--key-env', $options.KeyEnv) }
+        if (-not $options.Fake) { $hostArgs += @('--real', '--origin', $options.Origin, '--model', 'gpt-6.1-sol', '--timeout-secs', '120', '--key-env', $options.KeyEnv) }
         $hostProcess = Start-PrivateProcess $hostExe $hostArgs (-not $options.Fake)
         Wait-NewFile (Join-Path $hostRoot 'credentials.json') $hostProcess.Process
         Write-NewJson $metadata @{ group = 'A'; head = $head; mode = $(if ($options.Fake) { 'fake' } else { 'real' }); requests = $requestCount; budget_usd = $(if ($options.Fake) { $null } else { $budget }) }
@@ -201,11 +227,11 @@ try {
             # The existing /result rejection preserves a fixed upstream status
             # explanation. Inspect it once, in memory, before stopping the host.
             $credentials = Get-Content -LiteralPath (Join-Path $hostRoot 'credentials.json') -Raw -Encoding UTF8 | ConvertFrom-Json
-            if ($credentials.endpoint -notmatch '^http://127\.0\.0\.1:[1-9][0-9]*/?$') { throw 'INVALID_LOCAL_HOST' }
+            $localOrigin = Get-LocalHostOrigin ([string]$credentials.endpoint)
             foreach ($row in $report.rows) {
                 if ($row.operation.state -eq 'failed' -and $row.operation.operation_id -match '^[0-9a-f-]{36}$') {
                     try {
-                        $upstream401 = Read-LocalFailure ($credentials.endpoint.TrimEnd('/') + '/v1/lab/draft/operations/' + $row.operation.operation_id + '/result') $credentials.token
+                        $upstream401 = Read-LocalFailure ($localOrigin + '/v1/lab/draft/operations/' + $row.operation.operation_id + '/result') $credentials.token
                     } catch { } # Preserve the original failed result, never retry generation.
                     break
                 }
@@ -226,7 +252,7 @@ try {
         New-Item -ItemType Directory -Path $reportDir | Out-Null
         $startArgs = @('--experimental-strip-types', (Join-Path $PSScriptRoot 'b-review-start.ts'), '--host-executable', $hostExe, '--host-root', $hostRoot, '--source-executable', $sourceExe, '--metadata', $metadata, '--receipt', $receipt)
         if ($options.Fake) { $startArgs += @('--fake', '--synthetic') }
-        else { $startArgs += @('--real', '--source-root', $options.SourceRoot, '--origin', 'https://api.xhh.cloudns.be', '--model', 'gpt-6.1-sol', '--key-env', $options.KeyEnv) }
+        else { $startArgs += @('--real', '--source-root', $options.SourceRoot, '--origin', $options.Origin, '--model', 'gpt-6.1-sol', '--key-env', $options.KeyEnv) }
         $child = Start-PrivateProcess $node $startArgs (-not $options.Fake)
         Wait-NewFile $metadata $child.Process
         $viewer = Get-Content -LiteralPath $metadata -Raw -Encoding UTF8 | ConvertFrom-Json

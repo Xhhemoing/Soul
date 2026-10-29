@@ -10,9 +10,11 @@ Node需支持TypeScript type stripping；已在Node24.18.0验证。无需安装�
 $ErrorActionPreference = 'Stop'
 node --version
 if ($LASTEXITCODE -ne 0) { throw 'node failed' }
-node --experimental-strip-types --test scripts/s1-http-lab/runner.test.ts
-if ($LASTEXITCODE -ne 0) { throw 'runner tests failed' }
+node --experimental-strip-types --test "scripts/s1-http-lab/tests/*.test.ts"
+if ($LASTEXITCODE -ne 0) { throw 'lab tests failed' }
 ```
+
+五个原有测试文件位于 `tests/`，保留原有 53 项测试。作者入口的新增测试也在该目录，只把 PowerShell 源码作 AST 解析，执行凭据读取前的纯参数检查与纯 URI 校验；不会执行完整作者入口或读取真实来源。自测需本机 `pwsh`，不在 PATH 时可用 `SOUL_TEST_PWSH` 指向其绝对路径。
 
 评分表初始20项的`author_rating`和`author_notes`均为null。五档为“可直接用、轻改、重写、拒绝、未生成”；runner不代作者评分。
 
@@ -121,7 +123,7 @@ if ($LASTEXITCODE -ne 0) { throw 'B review failed' }
 ## 作者本人终端入口（D123）
 
 支持 Windows PowerShell 5.1（`powershell.exe`）和 PowerShell 7；脚本以带 BOM 的 UTF-8 保存，5.1 无需安装 pwsh。从任意目录运行，所有新产物放在 `E:\SoulSyntheticLab\author-runs\时间-GUID\`。
-脚本不会构建或探测真实鉴权；缺 key 只输出 `DESIGNATED_KEY_ENV_UNAVAILABLE` 并退出 1。
+脚本不会构建或探测真实鉴权。real 模式先要求显式 `-Origin`，在任何凭据读取、来源目录检查或进程启动前验证；缺失输出 `REAL_ORIGIN_REQUIRED`，格式不符输出 `INVALID_REAL_ORIGIN`，均退出 1 且不回显输入。之后缺 key 只输出 `DESIGNATED_KEY_ENV_UNAVAILABLE` 并退出 1。
 二进制按各自本地 workspace 依赖闭包，先核相关源码修改时间，再核构建后相关提交；过旧只给一条 `cargo build --locked ...` 命令，由主线程运行。
 复用当前 checkout 的 `target`，缺失时复用既有 `E:\SoulSyntheticLab\project-reset-20261025\current-target`。
 
@@ -139,7 +141,8 @@ powershell.exe -NoProfile -File E:\Project\Soul\scripts\s1-http-lab\author-real-
 if ($LASTEXITCODE -ne 0) { throw 'Author B synthetic self-test failed' }
 ```
 
-作者真实运行：A 另传 `-BudgetUsd`（正数，必填；现有协议接受未知费用，美元预算不能技术强制，只限制请求数）；
+作者真实运行：A、B 均须以 `-Origin` 明确传入本次已授权的 HTTPS origin；脚本不内置真实端点。仅接受规范 authority，不含 userinfo、路径（包括末尾 `/`）、query、fragment 或空白；默认 `:443` 规范化后省略，其他有效端口保留。fake 无需 Origin，传入 Origin 会固定拒绝为 `FAKE_MODE_CANNOT_CONFIGURE_REAL_ORIGIN`。
+A 另传 `-BudgetUsd`（正数，必填；现有协议接受未知费用，美元预算不能技术强制，只限制请求数）；
 B 另传 `-SourceRoot`（已授权的独立测试库绝对目录，必填），在自动打开的浏览器逐条核对本次材料、补隐藏词、批准并评分，最后点关闭。
 `-KeyEnv` 默认 `XHH_API_KEY`。密钥只从作者进程环境传给 host，不在参数、报告或终端输出中出现。
 A 的既有报告含合成材料与模型草稿；控制台及新增 receipt 只投影计数、source、usage覆盖与耗时；B 正文仅在既有 viewer 内存中。
