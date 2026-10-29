@@ -95,8 +95,8 @@ M3、M4 是测量基础设施，M1 的项都在等作者时可以先做；M5 必
 | --- | --- | --- | --- | --- | --- |
 | M0-1 | 完成（55b3956） | — | 环境预检：本沙箱设置下评测桥构建（`cargo build -p soulcore --example soul_eval_bridge --locked`）、soul-eval 全量 unittest、registry 检查能否跑通，cargo 缓存写入被拒时请作者按附录 B 追加 `--add-dir`；记录本会话实际的 PowerShell 版本和 pwsh 是否可用；跑 `e0-audit`、`denylist-audit` 记命中数；结果写进第 6 节 | 本计划第 6、8 节 | 否 |
 | M0-2 | 完成（022e7b2） | M0-1 | 评审并提交本轮框架调整：本计划、AGENTS、PLAN_INDEX、README 与 ARCHITECTURE 的入口行、DECISIONS 的 D127、`.codex/agents/*.toml`。评审核对：与 D123/D124 及安全红线不冲突；子 agent 边界没有比原来宽；入口链接有效 | 上述文件 | 是（子 agent 权限说明） |
-| M0-3 | 可做 | M0-2 | A 组 14 个文件：按实际候选独立重审，不读取旧禁读日志、不以修改时间转签。依 #1 复用已有工具，按附录 B 分项检查并实记公告失败后支持本地提交，不解锁 push/发布；本轮解阻同时最小修复桌面五条 path 依赖缺少版本和 CI 的桌面 deny 配置路径。然后提交 A 组。再单独提交：三线计划“当前执行顺序”指向本计划；STATUS（≤40 行）；证据复核末节“工具轮次交接”压缩进第 8 节，reviewer_a 越界保留；repository-workflow 注明先复用已有工具与绝对配置路径 | A 组 14 个路径；桌面 Cargo.toml、ci.yml；之后 STATUS、两份计划、证据复核、repository-workflow | 是（A 组含 soul-egress） |
-| M1-1 | 等依赖 | M0-3 | 评测结果可核查：结构化报告带逐例结果（case_id、各条件 fool/stance/assistant_tone、style、断言数、判定编造数、ai_side，不含正文）；盲判 options 显式按 A、B 构造，loopback 测试固定默认请求正文不变；精确 McNemar 与 Newcombe，保留 bootstrap 并加按 as_of 分块的敏感性分析；退化区间不当结论；归因标为“裁判的猜测”；可选 rubric v2，默认仍用旧 rubric | `scripts/soul-eval/` 的 run.py、paired_reply.py、context_eval.py、speaker_eval.py 与新增测试/统计模块；不含 eval_common.py、dispatch_policy.py、mcp_server.py | 否；统计口径和报告是否带出正文交评审核对 |
+| M0-3 | 完成（b7b7bd8；4967db3；配置 339c67b） | M0-2 | A 组 14 个文件：按实际候选独立重审，不读取旧禁读日志、不以修改时间转签。依 #1 复用已有工具，按附录 B 分项检查并实记公告失败后支持本地提交，不解锁 push/发布；本轮解阻同时最小修复桌面五条 path 依赖缺少版本和 CI 的桌面 deny 配置路径。然后提交 A 组。再单独提交：三线计划“当前执行顺序”指向本计划；STATUS（≤40 行）；证据复核末节“工具轮次交接”压缩进第 8 节，reviewer_a 越界保留；repository-workflow 注明先复用已有工具与绝对配置路径 | A 组 14 个路径；桌面 Cargo.toml、ci.yml；之后 STATUS、两份计划、证据复核、repository-workflow | 是（A 组含 soul-egress） |
+| M1-1 | 可做 | M0-3 | 评测结果可核查：结构化报告带逐例结果（case_id、各条件 fool/stance/assistant_tone、style、断言数、判定编造数、ai_side，不含正文）；盲判 options 显式按 A、B 构造，loopback 测试固定默认请求正文不变；精确 McNemar 与 Newcombe，保留 bootstrap 并加按 as_of 分块的敏感性分析；退化区间不当结论；归因标为“裁判的猜测”；可选 rubric v2，默认仍用旧 rubric | `scripts/soul-eval/` 的 run.py、paired_reply.py、context_eval.py、speaker_eval.py 与新增测试/统计模块；不含 eval_common.py、dispatch_policy.py、mcp_server.py | 否；统计口径和报告是否带出正文交评审核对 |
 | M1-2 | 等依赖 | M1-1 | MCP 遇 403 即停：先写合成反例证明现在 403 后仍会派发，再与 eval_common 共用同一套拒绝分类 | mcp_server.py、test_mcp_server.py；必要时从 eval_common.py 提取共用函数 | 是 |
 | M1-3 | 等作者 #3 | M1-1 | 逐例指标转写：脚本只取白名单字段、遇未知字段即拒绝，按 seed 补算 ai_side；作者运行后补算精确 McNemar 和按 AI 位置拆分的盲判，写进证据复核 | `research/analyses/` 新文件、证据复核 | 是（读真实运行的派生文件） |
 | M1-4 | 等作者 #4 | M0-3 | 2b 接 D117 现有只读加密读取链：只复用现有入口，不新增取钥、注入或调试路径，不接受解密后的明文副本；合成测试加作者私有运行时上的验证回执 | `scripts/qq-readonly/` 新文件 | 是（D117） |
@@ -104,9 +104,9 @@ M3、M4 是测量基础设施，M1 的项都在等作者时可以先做；M5 必
 | M1-6 | 等作者 #6 | M1-5 | 校准真实运行与入库：位置偏差和同位置重判一致性的估计写进运行记录与证据复核 | 运行记录、实验卡、证据复核 | 是 |
 | M1-7 | 等作者 #5 | M1-3、M1-4 | EXP-010 真实计数入库，与逐例立场交叉，结论写回卡片 | EXP-010 卡片与运行记录 | 否 |
 | M1-8 | 等依赖 | M1-1～M1-7 | M1 检查点：更新证据复核与 STATUS；起草 M2 的实验卡（只写设计与功效规划，不运行）；按 2.3 停下 | 证据复核、STATUS、新实验卡 | 否 |
-| M3-1 | 等依赖 | M0-3 | 本人对话线：先盘点现有合成测试是否覆盖自问 QA 的构造与评分全链，缺什么补什么；不接真实数据 | `scripts/soul-eval/build_sets.py` 与测试、新合成 fixtures | 否 |
+| M3-1 | 可做 | M0-3 | 本人对话线：先盘点现有合成测试是否覆盖自问 QA 的构造与评分全链，缺什么补什么；不接真实数据 | `scripts/soul-eval/build_sets.py` 与测试、新合成 fixtures | 否 |
 | M4-1 | 等依赖 | M3-1 | agent 线：同样盘点合成任务的构造与评分，越权率必须可测；MCP 保持冻结 | soul-eval 的 agent 部分与测试 | 是（只提议、不执行） |
-| E-1 | 等依赖 | M0-3 | STATUS 记录的两处停止账本缺口：并行迟到结果后重启可能丢停止状态；坏账本字段漏归一。先写合成反例再最小修复，不改阈值 | dispatch_policy.py、eval_common.py 及测试（不与 M1-2 同时进行） | 是（停止语义） |
+| E-1 | 可做 | M0-3 | STATUS 记录的两处停止账本缺口：并行迟到结果后重启可能丢停止状态；坏账本字段漏归一。先写合成反例再最小修复，不改阈值 | dispatch_policy.py、eval_common.py 及测试（不与 M1-2 同时进行） | 是（停止语义） |
 | E-2 | 等作者 #7 | M1-1 | 普通 `--track` 模式补派发策略和 tokens 上限 | run.py 及测试 | 是 |
 | E-3 | 等作者 #8 | — | 按作者决定处理 e0-audit 扫描范围和 s1-http-lab 的 URL 命中 | 按作者决定 | 是（检查规则） |
 
@@ -171,7 +171,7 @@ unittest 执行入口为 `E:/Project/Soul-longrun-logs/m0-1-unittest-runner.py`�
   证据复核末节改为指向本节，避免两处维护调度；旧失败和历史输出仍可由 Git 中原文追溯。本轮 A 组改用当前实际候选及允许日志目录中的新检查、独立评审，不借旧日志。
 - 2026-10-28 M0-3 自主解阻与业务收口：作者要求自行解决当前问题并调用 subagent；复用已有 cargo-deny 0.18.2，最小配置修复 `339c67b`、独立重审的 A 组 14 文件提交 `b7b7bd8`；无下载/安装/外网，两个锁无第三方包变化。
   根合成 exit 101（1803 passed/2 个既有 audit 失败/29 ignored/3 filtered），桌面过滤合成 exit 0（168 passed/2 filtered）；根/桌面严格 Clippy 与格式、Python 112、registry 14 卡/7 项均 exit 0；audit 20/16 逐条相同、0 新增。根/桌面 bans/licenses/sources 均 exit 0，advisories CVSS 4.0 解析失败保留至 push/发布前补齐。
-  `m0_reviewer` 已独立核对当前业务候选及新证据，无本次新增阻塞；证据和实际命令 `E:/Project/Soul-longrun-logs/m0-3-*`。STATUS、三线计划和证据复核另行收口，未到正式发布或真实效果验收。
+  `m0_reviewer` 已独立核对当前业务候选及新证据、并定向核验收口文档，无本次新增阻塞；文档与 STATUS 提交 `4967db3`。实际命令和原始结果在 `E:/Project/Soul-longrun-logs/m0-3-*`；M0 按第 3 节收口，保留已知失败与未验范围，下一项 M1-1；未到正式发布或真实效果验收。
 
 ## 附录 A：`/goal` 文本
 
