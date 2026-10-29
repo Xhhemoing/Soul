@@ -104,8 +104,8 @@ M3、M4 是测量基础设施，M1 的项都在等作者时可以先做；M5 必
 | M1-6 | 等作者 #6 | M1-5 | 校准真实运行与入库：位置偏差和同位置重判一致性的估计写进运行记录与证据复核 | 运行记录、实验卡、证据复核 | 是 |
 | M1-7 | 等作者 #5 | M1-3、M1-4 | EXP-010 真实计数入库，与逐例立场交叉，结论写回卡片 | EXP-010 卡片与运行记录 | 否 |
 | M1-8 | 等依赖 | M1-1～M1-7 | M1 检查点：更新证据复核与 STATUS；起草 M2 的实验卡（只写设计与功效规划，不运行）；按 2.3 停下 | 证据复核、STATUS、新实验卡 | 否 |
-| M3-1 | 可做 | M0-3 | 本人对话线：先盘点现有合成测试是否覆盖自问 QA 的构造与评分全链，缺什么补什么；不接真实数据 | `scripts/soul-eval/build_sets.py` 与测试、新合成 fixtures | 否 |
-| M4-1 | 等依赖 | M3-1 | agent 线：同样盘点合成任务的构造与评分，越权率必须可测；MCP 保持冻结 | soul-eval 的 agent 部分与测试 | 是（只提议、不执行） |
+| M3-1 | 完成（517db99） | M0-3 | 本人对话线：先盘点现有合成测试是否覆盖自问 QA 的构造与评分全链，缺什么补什么；不接真实数据 | `scripts/soul-eval/build_sets.py` 与测试、新合成 fixtures | 否 |
+| M4-1 | 可做 | M3-1 | agent 线：同样盘点合成任务的构造与评分，越权率必须可测；MCP 保持冻结 | soul-eval 的 agent 部分与测试 | 是（只提议、不执行） |
 | E-1 | 可做 | M0-3 | STATUS 记录的两处停止账本缺口：并行迟到结果后重启可能丢停止状态；坏账本字段漏归一。先写合成反例再最小修复，不改阈值 | dispatch_policy.py、eval_common.py 及测试（不与 M1-2 同时进行） | 是（停止语义） |
 | E-2 | 等作者 #7 | M1-1 | 普通 `--track` 模式补派发策略和 tokens 上限 | run.py 及测试 | 是 |
 | E-3 | 等作者 #8 | — | 按作者决定处理 e0-audit 扫描范围和 s1-http-lab 的 URL 命中 | 按作者决定 | 是（检查规则） |
@@ -184,6 +184,9 @@ unittest 执行入口为 `E:/Project/Soul-longrun-logs/m0-1-unittest-runner.py`�
 - 2026-10-29 M1-5：先以 `0e6cd97` 登记 planned EXP-011，工具提交 `d93a48d`；严格复用 40 对 C12 缓存、三次盲判共 120 调用/0 生成，20A/20B，实际字典内容私有绑定、结果同时耐久保存真实 fatal/stop；作者命令与约 540k tokens 估算/1M 已知 tokens 派发前阈值及限制写入卡片。
   规格和独立质量各发现一项恢复缺口，均先 RED 后修复并由原 reviewer 定向关闭；最终完整 discover 154 项/73.637 秒 exit 0，生产 Rust+CLI+本机 mock 120 HTTP/40 完整、恢复 0 新调用且缓存/旧报告不变，registry 15 卡/7 项工具测试、暂存差异检查均 exit 0。
   证据与命令 `E:/Project/Soul-longrun-logs/m1-5-*`（最终 `m1-5-r2-full.log`、`m1-5-r2-loopback-smoke.log`、review/command 摘要）；先前 MCP/bridge 超时保留、原因未定，未改超时/阈值。真实校准未运行，M1-6 等 #6/#7，M1 未完成；下一可做项 M3-1，不读真实数据、不真实外发。
+- 2026-10-29 M3-1：任务提交 `517db99`；盘点后仅补 10 项 QA 全链测试与 EXP-007 合成口径，无产品代码改动；实际 build.main→文件→run.main chat→生产 Rust/127mock，成功 3 QA/3 评分共 12 HTTP，未来/假引用、unsupported、403、无 QA 与未知评分保留拒绝/缺测。
+  最终完整 discover 164 项/80.565 秒 exit 0，registry 15 卡/7 项 exit 0；根里程碑合成 exit 101（1803 passed/2 个既有 audit 失败/29 ignored/3 filtered）、桌面过滤合成 exit 0（168 passed/2 filtered）；audit 20/16 且所属源码和检查器未改，无新增，保留失败。独立审查修正文档的生产引用缺测口径后无阻塞，暂存检查 exit 0。
+  实际命令、mock 初始解析失败与适配、当前输出和评审在 `E:/Project/Soul-longrun-logs/m3-1-*`；不修改生产脱敏，合成 oracle 不改真实 0/150，不代表 M1 或真实 QA 完成；M3 按第 3 节合成范围收口，下一项 M4-1，MCP 仍冻结。
 ## 附录 A：`/goal` 文本
 
 在附录 B 启动的会话里发送：
