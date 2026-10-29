@@ -266,6 +266,9 @@ if ($calibrationExit -ne 0) { throw '校准未完整成功：停止，不自动�
 - 2026-10-29 E-2 完成 `69642c2`：普通 reply/chat/agent 增加正整数 --token-limit（默认已知tokens 4,500,000），跨variants/生成/裁判/归因共用生产账本；显式保留首次transport fatal，迟到成功不清锁存，结构化显式limit在I/O前拒绝，原1M/3M/4.5M与冷却不变；仅复用现有RunLock，不改policy/锁模块。
   主线程最终原样完整discover 202项/124.057秒/OK/exit0，受控既有structured回归2项/.389秒/exit0；新10项含真实CLI+生产Rust+127mock，三track阈值5各1HTTP、跨variant20→25共5HTTP、首次断连1dispatch/Popen锁停、未知usage不填零。同reviewer关闭测试临时目录硬编码P2并核对最终日志，无剩余阻塞；暂存检查与help exit0，证据 `E:/Project/Soul-longrun-logs/e-2-r1-main-full.log` 及 `e-2-main-*` / `e-2-r1-*`。
   实现者曾额外跑既有2项但漏设TEMP，可能在系统默认temp创建/清理合成文件，随机完整路径未捕获；记录偏差，不采用 `e-2-structured-regression.log`，不扫描系统temp；主线程在明确受控TEMP下重新取得2项及完整202项证据，按作者“普通工程问题自主解决”继续收口，未扩大边界。预算仅为已知结算usage的派发前阈值，最后请求/在途及未知usage不是硬成本上限；真实端点未运行。
+- 2026-10-29 本轮按§2.3在第8节交接：必需技能/记忆只读例外已记录c08f2db；M1-4准备b7f8932、T-1 bf4ec47、E-2 69642c2均已提交并独立核验，普通工程问题已在本机处理完毕，不留未提交候选；本轮未真实读取、外发、下载/安装或push。
+  当前下一步确需作者按§8.1运行：#3白名单逐例→m1-3-input，#4/#5私有只读2a/2b验证及计数→m1-7-input，#6真实校准→只提供judge-calibration.report.json完整路径；检查时两个获准输入目录均不存在、未收到报告路径。会话不自行读原始来源或private/config，不从mock推导真实结果，#2仍待明确、#8/#9/#10继续暂缓。
+  最新最终Python完整202项/124.057秒exit0及独立安全复核支持本机收口；M0完成，M1-3/4/6/7/8仍缺真实证据，M1与goal未完成。提交本回执并核对工作树干净后停止工具调用；作者交回获准输出后恢复真实证据入库与M1检查点。
 ## 附录 A：`/goal` 文本
 
 在附录 B 启动的会话里发送：
