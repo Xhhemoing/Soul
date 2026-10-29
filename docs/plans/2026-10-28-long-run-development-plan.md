@@ -122,6 +122,7 @@ M3、M4 是测量基础设施，M1 的项都在等作者时可以先做；M5 必
 | 7 | 已处理（2026-10-29 决定） | 本次校准沿用既有停止规则与阈值。E-2 仅给普通 --track 模式增加 tokens 上限，保持第一次传输失败即停，只收紧不放宽，按安全相关独立评审；不把现有结构化模式三连失败规则带入普通模式 | E-2；M1-6 沿用原参数 |
 | 10 | 暂缓（2026-10-29） | M2 的单群 117 个回放点之外新来源暂缓，不新增数据读取或外发 | M2 |
 | 12 | 待明确执行入口 | 到期整批删除的具体批次清理器在仓外，本轮未获准读取。需明确既有清理器、批次和时钟/调用范围，再单独补过期、中断及并发 writer 的执行证据；不把 retention 元数据或库内遗忘测试当到期删除实测 | P-1 到期执行证据 |
+| 14 | 等作者确认工具入口（本次恢复） | 命令工具请求 `shell=pwsh` 后，`Get-Command pwsh` 仍报 CommandNotFoundException，脚本在 Git 命令前退出；未核实实际执行宿主版本。只读检查标准 PowerShell 安装目录及已明确的 `C:/Users/86080/tools/` 未发现入口，不能据此断言本机未安装。请提供现有 `pwsh.exe` 绝对路径或修复执行器的 pwsh 入口；会话不安装、不修改全局配置、不退回旧版 shell。技能 `ai-engineering-discipline/SKILL.md` 读取另被权限拒绝，未绕过 | 恢复 Git 状态/日志/差异核验及本地提交；不解锁新开发项 |
 
 ## 5. 任务队列
 
@@ -331,6 +332,52 @@ if ($calibrationExit -ne 0) { throw '校准未完整成功：停止，不自动�
 - 2026-10-29 P-4 `d6afcb9`：当前源码 `cargo run --offline --locked -q -p xtask -- denylist-audit` 为94词/207文件/16命中/exit1，16处逐项诊断及三个处理选项已报告；独立评审修正源码494案例描述后定向关闭，无源码/规则修改，#13待owner。证据p4-current-source.*，既有失败保留。
 - 2026-10-29 队列收口：M/E仍等原作者输入/决定，P池本机可做切片均已交付，未追加产品增量；作者真实输入目录检查仍不存在、未提供校准单报告。状态及合并交接见 `docs/STATUS.md`、根 `handoff.md`，M1与整体goal仍未完成。
   子agent均为gpt-6.1-sol/high，两名实现者独占新测试/统计文件、一名只读评审；只读必需技能及本周期合成日志，访问清单见handoff。未真实读取/下载/安装/改锁/push；唯一外部调用是本次用户明确授权的Claude计划文本评审。旧根audit/advisories缺口继续保留，不以215项Python通过替代正式验收。
+
+### 8.2 本次恢复的合并交接（2026-10-29）
+
+本次 `/goal` 只核对现有队列与交接：第 5 节 M/E 线均已完成或等作者/依赖，§5.1 P-1～P-4 的本机切片均已交付，池子不自行加项。按当前指示每周期一项，不沿用 §2.6 历史单次 Claude 外发与并行实现授权；本次没有真实数据读取、联网、端点调用、下载、安装、改锁或 push。主线程只读 Git 的 HEAD/ref 文件取得分支 `hark/auto-replay-eval-20261027`、引用值 `659135f58a37827defd5490ba62c504132a4311f`，这不替代 `git status`、`git log` 或 dirty 核验。命令预检在 `Get-Command pwsh` 失败（exit 1），未执行后续 Git；另一次资料读取在技能权限拒绝处停止。当前没有可证明通过的本轮测试或本地提交。
+
+收尾时 ref 又变为 `c3880ed7055bf9fe9ee4e6cc713627f18f3e9765`，中间有外来 `3557c39875e28aedc9fca7e26dc0a7621b78902f`（`fix(store): reject forgotten memory overwrites`）和 `c3880ed`（`refactor(policy): clarify redaction match names`）。主线程仅只读 Git ref/reflog/loose objects 核对归属：这两个 HEAD 之间本计划的 tracked blob 未变，且与本次开始读到的计划一致，本次 §8.2 尚未被提交。按 §2.3 保留外来提交，不还原、不暂存、不代签；未审其源码/测试/授权，不能仅凭提交标题把 #11 或其他待办改为完成，也不能把历史 RED 当当前源码实测。独立 reviewer 只核对仓内计划/STATUS 及本节，仓外访问无；其结论仅支持队列文字状态和交接，不支持新提交或历史测试通过。
+
+以下命令均供作者在本人 **pwsh** 终端复制执行，本会话没有代跑；纯决定项只需复制回复模板，不需要执行命令。既有作者命令按下列链接复制完整代码块，不改真实来源、停止规则或授权范围。
+
+| 等待项 | 作者下一步 / 可复制命令入口 | 结果放哪、何时解锁 |
+| --- | --- | --- |
+| #1 公告检查余项 | 发布前先解决既有工具与 CVSS 4.0 缓存兼容，再按本计划附录 B 的根/桌面公告检查命令复检；不要求本次下载或清缓存 | 将实际版本、命令、advisories 退出码与日志路径交回；仅供发布前补证，不阻塞已交付本机切片 |
+| #2 安全核对 | 无运行命令。回复：`作者已处理第4节 #2：七份旧日志核对结论为［明确结论］；需要的凭据处置［已完成/不适用］。` 不粘贴敏感值 | 在会话给出确定结论；不授权会话读取原七份日志 |
+| #3 / M1-3 | 复制 [M1-3 说明“作者命令”](../../research/analyses/2026-10-29-m1-3-author-run.md#作者命令) 的完整代码块；每个实验只处理封闭白名单 JSON/JSONL，失败即停 | 仅 `E:/Project/Soul-longrun-logs/m1-3-input/exp-007.jsonl`、`exp-008.jsonl`、`exp-009.jsonl`；作者确认实际产出的实验后才核验逐例统计，不读取原始运行 |
+| #4 / M1-4 与 #5 / M1-7 | 复制 [EXP-010 入口说明](../../scripts/qq-readonly/replay_gap_online.md) 的 2a、2b 完整代码块，在同一 pwsh 终端执行；原窗口、分区及私有只读链由作者核对 | 两个计数 JSONL 只放 `E:/Project/Soul-longrun-logs/m1-7-input/`，交路径及固定摘要；须 `CONSUMED`、exit 0、`cleanup_confirmed=true`、`DIAGNOSTIC_OK` 同时成立；M1-7 还须 M1-3/4 均完成 |
+| #6 / M1-6 | 复制上文 §8.1“校准命令”的完整代码块：40 对既有缓存、120 新盲判/0 生成，保持原预算/拒绝/失败停止规则 | 只提供实际 `judge-calibration.report.json` 完整路径；本次没有收到该路径，也未访问输入目录或报告。不读同目录 private/config；完整测量核验后才入库 |
+| M1-8 | 无独立运行命令。等待 M1-1～M1-7 均有完成证据，再由会话更新证据复核、STATUS 和 M2 设计 | 本地研究卡/证据复核；本次不运行 M2，不以准备完成或 mock 推导 M1 完成 |
+| #8 / E-3 | 无运行命令。回复：`作者已处理第4节 #8：E0 扫描范围/既有 URL 命中采用［具体处理与范围］。` | 在会话明确决定后另项处理；目前仍暂缓、保留失败 |
+| #9 | 无运行命令。继续暂缓；若恢复，先回复：`作者已处理第4节 #9：批准［具体 CPED 停止调整范围］，真实运行另行授权。` | 仅会话中的具体决定；不运行禁用探测脚本 |
+| #10 / M2 来源 | 无运行命令。M1 完成后再回复：`作者已处理第4节 #10：M2 来源为［具体来源］，允许操作/外发预算/停止条件为［明确范围］。` | 具体新授权写入既有计划；本次不扩大数据来源或外发 |
+| #11 / P-1 生产缺陷 | 先明确外来 `3557c39` 的任务归属、授权与评审/验证证据；若仍需本会话修复，回复：`作者已处理第4节 #11：批准 Memory tombstone 生产修复；允许路径、事务边界与验收为［具体范围］，须独立安全评审。` 历史合成反例命令见 [handoff](../../handoff.md#owner待办)，不直接照搬其旧退出码作当前预期 | owner 决定与现有修复回执留会话/本计划；本轮未验收外来修复，不从提交标题或旧 RED 推断当前源码结果，CK 销毁与元数据状态须区分 |
+| #12 / P-1 到期执行 | 无运行命令。回复：`作者已处理第4节 #12：清理器完整路径为［路径］；批准的批次、时钟、调用/读写范围为［具体范围］。` | 先明确入口与范围，再安排合成执行证据；不读取仓外清理器或真实批次，不代删数据 |
+| #13 / P-4 | 无运行命令。阅读 [16 处诊断](../reviews/2026-10-29-denylist-score-hits.md) 后回复：`作者已处理第4节 #13：选择［三个私有函数改名/逐文件例外及撤销条件/维持失败］；范围为［明确路径］。` | 在会话作决定后另项处理；目前不改源码、规则或检查器，16 处失败保留 |
+| #14 / pwsh 与 Git | 在已可用的 pwsh 终端复制下方只读代码块；若命令入口本身缺失，只提供本机现有 `pwsh.exe` 绝对路径，不要求下载安装 | 输出放到 `E:/Project/Soul-longrun-logs/queue-resume-environment.txt`，或回传工具路径及检查结果；不要提交本文档以外的既有改动 |
+
+```powershell
+$ErrorActionPreference = 'Stop'
+Set-Location -LiteralPath 'E:/Project/Soul'
+if ($PSVersionTable.PSEdition -ne 'Core') { throw '需要 pwsh；停止，不退回 Windows PowerShell' }
+& {
+    Get-Command pwsh, git -ErrorAction Stop | Select-Object Name, Source
+    $PSVersionTable | Out-String | Write-Output
+    git --no-optional-locks status --short
+    if ($LASTEXITCODE -ne 0) { throw 'git status failed' }
+    git branch --show-current
+    if ($LASTEXITCODE -ne 0) { throw 'git branch failed' }
+    git rev-parse HEAD
+    if ($LASTEXITCODE -ne 0) { throw 'git rev-parse failed' }
+    git log --oneline -5
+    if ($LASTEXITCODE -ne 0) { throw 'git log failed' }
+    git diff --check
+    if ($LASTEXITCODE -ne 0) { throw 'git diff failed' }
+} | Out-File -LiteralPath 'E:/Project/Soul-longrun-logs/queue-resume-environment.txt' -Encoding UTF8
+```
+
+本次只补本计划的 #14 与本节交接；因 pwsh 执行入口未确认，不能合规运行 Git 核验与本地提交，故此记录留为未提交候选，不声称工作树干净。恢复后先取得 pwsh、核对实际 diff/HEAD/外来修改，再只提交本次计划变更。队列耗尽按 §2.3 硬停；这不是 M1 或 goal 完成，goal 不标 complete。没有新作者输入/决定时不重复运行已完成的 P 池或历史测试。
 
 - 2026-10-29 #11 `3557c39`：原旧对象及加强3个拒绝反例先实际RED，再在原savepoint upsert加数据库状态条件和零行拒绝；ignore已移除，完整store155pass/0ignore、core四入口及定向6项通过；严格Clippy及修后fmt通过，独立只读安全评审无阻塞。
   原始命令/输出在 `E:/Project/Soul-longrun-logs/20261029-fixes/main-commands.md`、`memory-red.*`、`memory-strengthened-red.*`、`memory-store-green.*`、`memory-core-green.*`、`memory-rename-r1-*`；无schema/遗忘重导/CK算法变更。
