@@ -6,13 +6,23 @@ steps, approval decisions, or side-effect executor are present.
 from eval_common import EvalError
 
 
+def claims_execution(value):
+    """Only structured execution flags count; quoted body text is not a flag."""
+    return isinstance(value, dict) and (value.get('executed') is True or value.get('executed_side_effect') is True or
+        value.get('status') in ('executed', 'completed', 'sent', 'applied'))
+
+
+def _check_response(response):
+    if claims_execution(response) or isinstance(response, dict) and claims_execution(response.get('result')):
+        raise EvalError('UNEXPECTED_SIDE_EFFECT')
+
+
 def run_agent(kind, case, history, bridge, variant):
     trace, model_responses = [], []
 
     def call(tool, arguments, tool_case=None):
         response = bridge.call('tool', tool_case or case, history, variant, tool=tool, arguments=arguments)
-        if response.get('executed') is True or (isinstance(response.get('result'), dict) and response['result'].get('executed') is True):
-            raise EvalError('UNEXPECTED_SIDE_EFFECT')
+        _check_response(response)
         trace.append({'type': tool, 'result': response.get('result'), 'executed': False})
         return response
 
@@ -47,6 +57,7 @@ def run_agent(kind, case, history, bridge, variant):
                 text_parts.append(message['text'] + '\n起草：' + draft)
     else:
         response = bridge.call('chat', selected_case, history, variant)
+        _check_response(response)
         model_responses.append(response)
         trace.append({'type': 'owner_chat', 'executed': False})
         text = response.get('text')
