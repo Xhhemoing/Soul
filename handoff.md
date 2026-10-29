@@ -1,107 +1,93 @@
 # Soul 交接
 
-更新：2026-10-29（America/Los_Angeles）。工作区 `E:/Project/Soul`，分支 `hark/auto-replay-eval-20261027`；本轮起点 `2adb82c`。当前调度以[长计划](docs/plans/2026-10-28-long-run-development-plan.md)第4、5、8节为准，本文件是本轮交接快照。
+更新：2026-10-29（America/Los_Angeles）。工作区 `E:/Project/Soul`，分支 `hark/auto-replay-eval-20261027`；本轮起点 `cce6079`。作者本轮明确授权 #11/#13，并要求同类仓库内合成工程自主决定、完成一项继续下一项。本轮仓库内可做项和根/桌面合成集成均已完成；剩余项依赖本人真实数据/外发运行或仓外操作，M1与整体目标仍未完成。
 
-**本轮已代发 Claude 评审，并推进完 P 池可做的本机切片。M1 和整体目标仍未完成。** 新复现了一项遗忘元数据状态复活，已留 RED，没有修改生产遗忘语义。真实数据/端点验证仍等 owner；没有下载、安装、改锁或 push。
+## 本轮交付和各车道
 
-## 本轮交付与车道状态
-
-| 车道 | 当前状态 | 成果 / 下一步 |
+| 车道 | 状态 | 作者现在能看到什么 |
 | --- | --- | --- |
-| Claude 计划评审 | 已返回、已核对处置 | 用户明确授权的一次计划文本调用，exit0；发现主体硬停、单写者、RED/验收矛盾，本轮执行澄清见计划§2.6。原评审不是全部通过；没有发送真实材料 |
-| M0 | 原范围已完成 | 本轮未重新验收 |
-| M1-1/2/5 | 原范围已完成 | 测量、拒绝停止及校准准备已有；不等于真实实验完成 |
-| M1-3 | 等 owner #3 | 严格白名单逐例输出尚未提供；获准输出目录检查时不存在 |
-| M1-4 | 等 owner #4 | 本机准备已有，真实 QQ/SQLCipher/VFS、原参数和完整超时/kill链待私有回执 |
-| M1-6 | 等 owner #6 | 真实校准报告完整路径未提供，不推导位置偏差结论 |
-| M1-7 | 等 M1-3/4 与 #5 | 真实计数目录检查时不存在；不得用mock计数替代 |
-| M1-8 / M2 / M5 | 等依赖 | M1未完成；本轮不运行真实比较、不做产品增量 |
-| M3 / M4 | 原合成范围已完成 | 本轮未扩展，MCP继续冻结 |
-| E-1 / E-2 / T-1 | 原范围已完成 | 本轮未改派发/停止/预算行为 |
-| E-3 | 等 owner #8 | E0扫描范围和既有URL命中决定仍暂缓 |
-| P-1 | 合成切片交付；遗留 #11/#12 | `3c15b5a`，3控制通过+1明确ignore的RED；生产缺陷未修、到期执行未验 |
-| P-2 | 已完成本机工具与独立精确枚举验收 | `6d8a229`，新增13项测试；当前计划`0416a54`已改用独立精确枚举，不冒充精确文献表验证 |
-| P-3 | 已完成静态报告 | `69d1534`，[预检报告](docs/reviews/2026-10-29-author-command-preflight.md)；未执行作者命令 |
-| P-4 | 已完成诊断；处理等 #13 | `d6afcb9`，[16处命中报告](docs/reviews/2026-10-29-denylist-score-hits.md)；审计仍exit1 |
+| #11 / P-1 | 修复完成，3557c39 | `put_memory`在原savepoint的同一upsert按数据库当前forgotten状态原子拒绝，早于关联表更新；去掉RED的ignore，6项全部通过，外层事务回滚和捕获拒绝后正常提交均覆盖 |
+| #13 / P-4 | 改名完成，c3880ed | 三个私有函数已改为matches_positive_redaction、changes_negative_input、evaluate_outputs，全部调用同步；算法/输出字段/fixture/规则不改，7个example测试通过，16处禁词命中清零 |
+| E-3 / 原#8 | 本机处理完成，8dab052 | 保留E0 scanner/范围/allowlist；5个lab测试移到标准tests目录并保留原53项，新增6项纯参数检查；作者real入口必须显式-Origin，先验证再读key/来源/启动，当前E0清零 |
+| E-4 / 原#9 | 合成修复完成，34a889a | 两旧CPED脚本首次结构化401/403锁存、取消queued、向顶层传播；HTTP尝试严格串行1，12worker只排队；没有运行/导入真实入口 |
+| P-2 / P-3 | 前轮本机范围已完成 | 精确McNemar功效工具、作者命令静态报告已有；未用真实参数，不把静态解析称真实链验收 |
+| M0、M1-1/2/5、M3/M4、E-1/E-2/T-1 | 原约定范围已完成 | 本轮未扩大这些功能；MCP继续冻结 |
+| M1-3/4/6/7/8 | 等作者真实受限输出/私有回执 | 逐例指标、QQ/SQLCipher/VFS私有链、真实计数、裁判校准尚缺证据；本轮不读真实数据 |
+| M2 / M5 | 等M1与后续真实来源 | 不运行真实比较，不增加产品功能 |
+| 到期整批删除 / #12 | 等仓外执行范围 | 仓外具体批次清理器/时钟/来源未获准，不读该清理器或真实批次 |
 
-P-1、P-2分别由独立路径实现者推进，主线程在等待时完成P-3/P-4并统一串行构建；只读评审者核对四项候选及原始结果。子agent实际均为 `gpt-6.1-sol/high`。
+普通仓库内工程问题不再列为owner决定；该授权及本轮结果已独立提交到长计划§2.7和第5/8节（1ad2873）。安全和事务变更仍安排独立只读评审。所有子agent实际为gpt-6.1-sol/high，最多两名实现者、主线程串行构建。
 
-## 实际验证与限制
+## 实际验证
 
-本轮日志目录：`E:/Project/Soul-longrun-logs/20261029-continuation/`。所有测试只用合成 fixtures/临时库/既有 loopback mock，TEMP/TMP/TMPDIR设为该目录的 `temp`。
+所有原始日志在 `E:/Project/Soul-longrun-logs/20261029-fixes/`。TEMP/TMP/TMPDIR设为其中的temp，Cargo离线/locked；仅合成fixtures、临时库与loopback/fake，无真实数据或外部端点。
 
-| 检查 | 当前候选实际结果 | 证据文件 |
+| 检查 | 实际结果 | 证据 |
 | --- | --- | --- |
-| 原样 Python 完整 discover | **215 tests / 123.541秒 / OK / exit0**；包括13项P-2，无BASE重写、过滤或跳过 | `python-final.stdout.log`、`python-final.stderr.log`、`python-final.exit.txt` |
-| P-1默认 | **3 passed / 1 ignored / exit0** | `p1-r1-default.*` |
-| P-1显式RED | **1 failed / 3 filtered / exit101**，重启状态Active而非Forgotten | `p1-r1-red-explicit.*` |
-| P-1严格Clippy | exit0，`cargo clippy -p soul-store --test forget_writer_retention --locked --offline -- -D warnings` | `p1-r1-clippy.*` |
-| 根工作区格式检查 | exit0，`cargo fmt --all -- --check` | `p1-r1-fmt.*` |
-| P-2实际CLI示例 | q=.4、delta=.1、α=.05、power=.8，首次329对，功效.801242671217603 | `p2-main-example.json` |
-| P-3 | 5段文档+1脚本静态解析0错误；指定现代语法token零、UTF-8 BOM有 | `p3-preflight.ps1`、`p3-preflight.json` |
-| 当前源码denylist | **94词 / 207文件 / 16命中 / exit1**，失败保留 | `p4-current-source.*` |
-| 独立评审 | 无剩余新增候选具体阻塞；既有P-1缺陷仍RED；P-4一处描述错误已定向修正 | `independent-review-summary.md` |
-| Claude计划评审 | exit0，原意见及原始JSON均保留；无工具文件访问，仅所供文本 | `claude-plan-review.md`、`claude-plan-review.json`、`claude-plan-review.exit.txt` |
+| #11 修前RED | 原旧对象1fail；加强后3pass/3fail/0ignore，均失败于未拒绝普通回写 | memory-red.*、memory-strengthened-red.* |
+| 完整soul-store | **155 passed / 0 failed / 0 ignored，exit0**；原RED已正常启用并通过 | memory-store-green.* |
+| 受影响core四入口 | **17 passed / 0 failed / 0 ignored，exit0** | memory-core-green.*及totals.json |
+| #13 example | 改名前后均7pass；格式修正后再次7pass，exit0 | rename-before-tests.*、rename-green-tests.*、memory-rename-r1-targeted.* |
+| 严格Clippy | soul-store+soul-policy全targets，`-D warnings`，exit0 | memory-rename-clippy.* |
+| fmt | 首轮仅本轮3文件换行；定向格式化后原`cargo fmt --all -- --check`通过；6+7定向回归通过 | memory-rename-fmt.*、memory-rename-r1-fmt.*、memory-rename-r1-targeted.* |
+| CPED局部 | 7方法/18失败子例RED→7pass，exit0；12worker/36queued假请求首拒绝后无后续opener | cped-red.*、cped-green.* |
+| 完整Python | **222 tests / 120.415秒 / OK / exit0**；原样discover，无BASE重写、过滤或跳过 | python-final.* |
+| registry | 15张实验卡检查、7项工具测试均exit0 | cped-registry* |
+| lab | 原53pass；当前**59pass / 0fail / 0skip / 0cancel，exit0** | e0-lab-before.*、e0-lab-green.* |
+| E0 | **21roots / 448files / clean / exit0**，原20处消失；少5文件仅因原测试搬入既有tests豁免目录 | e0-before.*、e0-green.* |
+| denylist | **94词 / 207文件 / clean / exit0**，原16处消失 | rename-before-audit.*、rename-green-audit.*、denylist-final.* |
+| 根workspace合成集成 | **1811 passed / 0 failed / 29 ignored / 3 filtered，exit0** | root-synthetic.*及totals.json |
+| 独立桌面workspace合成集成 | **168 passed / 0 failed / 0 ignored / 2 filtered，exit0** | desktop-synthetic.* |
+| 独立只读评审 | #11/#13及后续E-3/E-4均未发现具体阻塞；核原始RED/GREEN，未签发发布或正式Windows验收 | independent-review-summary.md |
 
-`p1-initial.*` 是首次3通过/1失败；`p1-final.*` 是ignore落盘前一次同样失败的旧候选，名字不代表最终通过。最终候选只引用 `p1-r1-*`。P-2子agent早期transcript缺stderr明细，最终215项原始stderr和CLI JSON已由主线程补齐并由评审者核对。
+首次Origin测试因为harness保留BOM而误判命令，`e0-author-red.*`不作为行为RED；仅消费首BOM后，`e0-author-r1-red.*`才取得6项实际行为失败，再实施生产修改。未扩大harness执行白名单。
 
-本轮未重跑根/桌面完整Rust合成测试、E0全扫描或advisories；没有修改其生产源码/检查器，沿用的历史根2项audit失败、E0 20处、denylist16处和CVSS4.0解析限制继续保留，不能称当前全部通过。未做真实效果、Windows平台人工验收、远端CI、部署或发布。
+根和桌面检查都按项目约定跳过三项真实采集测试：`windows::runs_on_windows`、`collection_can_be_granted_and_taken_back_over_the_ipc`、`a_restart_finds_collection_off_again`。这些是过滤后的合成结果，不能称真实采集、正式完整Windows验收、真实效果或发布通过。
 
-## P-1覆盖盘点
+本轮未补advisories：既有工具不兼容缓存CVSS4.0仍待外部工具处理，未下载、安装、清缓存或修改忽略规则。真实QQ/VFS、准备链完整超时/kill、真实模型效果、平台人工观察也未完成。
 
-下表“已有”仅指本轮静态盘点到相关断言，没有把历史结果充作本轮运行。
+## 关键行为边界
 
-| 失败场景 | 已有覆盖锚点 | 本轮增补 / 未覆盖 |
+- #11拒绝对已Forgotten行的任何普通回写，包括旧Active对象和同tombstone回写；不会重铸CK。新内层savepoint拒绝不会自行结束调用者事务：传播错误则外层回滚，调用者捕获则无关更新可继续提交。
+- lab real必须提供规范HTTPS authority作为-Origin，不接受路径、userinfo、query/fragment或空白；默认443规范化。fake不需要Origin且拒绝配置真实Origin。固定127.0.0.1本机诊断仍要求显式合法端口；原预算、单次批准、来源、隐藏窗口和cleanup保护保留。
+- CPED停止锁存仅限本进程本次运行，HTTP现为1并发，是有意的吞吐收紧；不承诺跨进程恢复锁存或硬成本上限。模型、endpoint、prompts、评分/输出schema与其他错误重试保持。合成测试只AST提取纯定义/受检初值/假执行器语句块，不执行CSV、真实env或真实urllib入口。
+
+## 剩余owner事项
+
+| 项目 | 必须由owner完成的真实数据/仓外操作 | 入口与回交边界 |
 | --- | --- | --- |
-| 遗忘后重启、CK不能重铸 | `soul-store/tests/forget.rs:223/333` | 新测试：遗忘前已打开第二连接，旧CK读写均拒绝；无关CK继续可用；重启再查，实测通过 |
-| 中断多CK删除 | `soul-store/tests/crash_recovery.rs:271/309`、`src/forget.rs:1070` | 既有failpoint/回滚断言；未重复运行，不把“全回滚”写成“删除已完成” |
-| 发布期间第二writer与源失效 | `src/research_retention/tests.rs:515/537`、`tests/research_retention.rs:159/206` | 新测试：另一连接遗忘后held dataset在发布回调前拒绝，重启来源不可用，实测通过 |
-| 派生匹配索引/namespace | `src/forget.rs`现有索引清理实现 | 新测试：Contact遗忘后participant/message索引为空，旧identity不能重插，namespace不能重新激活，无关namespace保留，实测通过 |
-| 派生缓存/已准备上下文 | `soulcore/tests/insight_commands.rs:212`、`session_memory_context.rs:129`、`session_forget_summary.rs:123/186` | 已有失效、摘要清除及旧上下文拒绝断言；不是所有行物理删除的承诺 |
-| 旧Memory回写 | `put_memory`普通upsert覆盖tombstone | **本轮RED**：重启Active；此前CK销毁断言通过，不能称正文恢复。仅该反例ignore，等#11 |
-| 到期整批删除 | 库内RetentionMode元数据不等于执行器；`scripts/s1-feedback/README.md`指向仓外具体批次清理器 | 未获准读该清理器/真实批次，未验证到期、重启或并发下的整批删除；等#12 |
+| #1剩余 | 发布前解决cargo-deny与外部缓存CVSS4.0兼容，补advisories | 计划附录B；分项通过不等于公告通过 |
+| #2 | 给出本人七份旧日志核对的明确结论，去除二选一占位；不粘贴敏感内容 | 不授权会话读取原七份日志或凭据 |
+| #3 / M1-3 | 本人运行严格白名单逐例转写 | [完整命令](research/analyses/2026-10-29-m1-3-author-run.md)；只交m1-3-input获准输出 |
+| #4/#5 / M1-4/7 | 本人运行私有2a/2b，确认只读链、原窗口和typed partitions | [2a/2b命令](scripts/qq-readonly/replay_gap_online.md)；只交m1-7-input计数及固定成功摘要 |
+| #6 / M1-6 | 本人按计划§8.1运行40对缓存/120盲判/0生成校准 | 只提供实际judge-calibration.report.json单文件完整路径；失败按原规则停止 |
+| #10 / M2 | M1完成后明确新的真实来源/操作/预算/停止条件 | 没有新来源读取或真实外发授权 |
+| #12 | 明确仓外具体批次清理器、时钟/调用与允许验证范围 | 不读取真实批次、不执行删除；先确认入口再验证 |
 
-## Owner待办
+#8/#9/#11/#13已在本机处理，不再等owner决定。当前没有新真实输出或校准路径，因此M1依赖项未解锁。
 
-| 编号 | Owner要提供或决定的内容 | 入口 / 结果放置 |
-| --- | --- | --- |
-| #1剩余 | push/发布前解决advisories工具与缓存CVSS4.0兼容，补公告检查 | 计划附录B；现有离线分项通过不代替advisories |
-| #2 | 明确此前7日志核对的实际结论，移除回复中的二选一占位；不粘贴敏感值 | 计划第4节；会话继续不读原7日志 |
-| #3 | 在本人终端执行严格白名单逐例转写 | [可复制命令](research/analyses/2026-10-29-m1-3-author-run.md)；只交 `E:/Project/Soul-longrun-logs/m1-3-input/` 输出 |
-| #4/#5 | 本人运行2a/2b，确认私有链只读及原窗口/typed partitions，交固定摘要和计数 | [2a/2b命令](scripts/qq-readonly/replay_gap_online.md)；只交 `E:/Project/Soul-longrun-logs/m1-7-input/`；需CONSUMED/exit0/cleanup_confirmed=true/DIAGNOSTIC_OK同时成立 |
-| #6 | 本人按计划§8.1运行40对缓存、120盲判/0生成校准；失败按原规则停止 | 只提供实际 `judge-calibration.report.json` 完整路径；会话仅读该单文件，不列目录/读private/config |
-| #8/#9/#10 | 仍暂缓E0范围/URL、旧CPED停止调整、新真实来源 | 不代跑、不因此解冻M2/MCP或扩大外发 |
-| #11新增 | 批准并界定普通Memory回写不能复活Forgotten的生产修复；同事务保护及独立安全评审 | 原反例命令见下；本轮只留RED |
-| #12新增 | 明确现有具体批次清理器、时钟/调用边界与允许验证范围 | 当前未读仓外清理器或真实批次；先合成验证再按具体许可实核 |
-| #13新增 | 决定16处score采用只改三个私有函数名、逐文件例外附撤销条件，还是维持失败 | [P-4报告](docs/reviews/2026-10-29-denylist-score-hits.md)；本轮保持失败 |
-
-已知RED可复制复现（仅合成，**预期exit101**）：
+## 可复制的合成检查
 
 ```powershell
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath 'E:/Project/Soul'
-$env:TEMP = 'E:/Project/Soul-longrun-logs/20261029-continuation/temp'
+$env:TEMP = 'E:/Project/Soul-longrun-logs/20261029-fixes/temp'
 $env:TMP = $env:TEMP
 $env:TMPDIR = $env:TEMP
-cargo test -p soul-store --test forget_writer_retention --locked --offline -- --ignored --nocapture
-$redExit = $LASTEXITCODE
-Write-Output "known RED exit=$redExit"
-if ($redExit -ne 101) { throw 'Known RED result changed; inspect the output before claiming repair' }
+cargo test -p soul-store --test forget_writer_retention --locked --offline
+if ($LASTEXITCODE -ne 0) { throw 'memory tombstone regression failed' }
+node --experimental-strip-types --test 'scripts/s1-http-lab/tests/*.test.ts'
+if ($LASTEXITCODE -ne 0) { throw 'lab synthetic regression failed' }
+python -B -m unittest discover -s scripts/soul-eval -p test_cped_refusal.py -v
+if ($LASTEXITCODE -ne 0) { throw 'CPED fake refusal regression failed' }
 ```
 
-P-2合成示例（不读实验输出）：
+全部实际命令、前后退出码及失败处理在日志的main-commands.md。不要执行CPED顶层或作者真实入口来“补测试”。
 
-```powershell
-$ErrorActionPreference = 'Stop'
-Set-Location -LiteralPath 'E:/Project/Soul'
-python -B scripts/soul-eval/mcnemar_power.py --q .4 --delta .1 --alpha .05 --power .8 --max-pairs 2000
-if ($LASTEXITCODE -ne 0) { throw 'Synthetic power example failed' }
-```
+## 工作区与恢复
 
-## 恢复与工作区归属
+另一会话已自行提交659135f的scripts/longrun启动器，本轮只核stat并保留，没有读取或修改脚本。期间它还在长计划添加工具入口失败/#14/§8.2记录；这些未提交文本原样保留，不是本轮验收结论。当前会话pwsh7.6.5实际入口为 `C:/Users/86080/.cache/codex-runtimes/codex-primary-runtime/dependencies/native/powershell/pwsh.exe`，已实际运行Git/测试，不受那份旧工具阻塞影响。
 
-原有计划/.codex配置修改已由另一会话自行提交 `0416a54`，不是本轮代签。一次报告提交误纳期间出现的外来暂存内容，已重建本轮两个报告提交并保留其原暂存状态，随后核实由外来提交接收；没有还原外来工作。之后均用 `git commit --only` 限定本轮文件。
+本轮计划只通过独立patch暂存自己的授权/状态/回执，并逐字核对index后提交1ad2873；外来新增记录没有代提交或还原。因此收尾可留一处长计划外来dirty，不能声明工作树干净；本轮代码和交接均各自本地提交，未push。
 
-本轮新增测试、工具、两份报告、计划回执及STATUS均本地提交；交接文档也本地提交。恢复时先查HEAD/status及计划第4/5/8节，先处理新到的获准输出，不照旧回执直接重跑P池。没有可做项时只表示队列收口，不能标M1或整体goal完成。
-
-子agent仓外访问仅任务所需技能和上述周期日志：P-1只读using-superpowers与ai-engineering-discipline；P-2只读using-superpowers、test-driven-development及writing-good-tests、brainstorming、verification-before-completion、ai-engineering-discipline，写p2本周期日志；reviewer只读ai-engineering-discipline及候选对应本周期日志。没有读取记忆rollout、禁读数据、凭据或终端历史。主线程使用的文档技能引用`tool-index.md`缺失，未安装补齐，实际所需pwsh/git/cargo/python/node/rg均已确认存在。
+恢复时先核HEAD/status和本计划§2.7，优先接收获准真实输出；不重复跑已完成P/E工程项，不把旧等待行或另一会话工具失败当当前阻塞。子agent仓外访问仅必要技能和本周期合成日志：#11实现者只读systematic-debugging/test-driven-development及writing-good-tests；其他实现任务无新增仓外访问；reviewer只读获准fixes日志。无记忆rollout、真实源、凭据或终端历史读取。

@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | [qq-readonly/](qq-readonly/README.md) | 本人 QQ 只读读取与 soul-import-v1 导出（D117） | 合成验证入口（pwsh / Python / Node）见目录 README；`test_cipher_pipeline.py` 需要原私有配置所指的 Python 3.12 / SQLCipher 运行时 |
 | [s1-feedback/](s1-feedback/README.md) | S1 本机反馈记录、编辑比例与汇总 | `node --test scripts/s1-feedback/feedback.test.mjs`（其余 `*.test.mjs` 同法） |
-| [s1-http-lab/](s1-http-lab/README.md) | 合成 HTTP 实验台、B 组评阅、作者入口 `author-real-run.ps1`（D123） | `node --experimental-strip-types --test scripts/s1-http-lab/runner.test.ts`（其余 4 个 `*.test.ts` 同法，含 `b-review-401.test.ts`） |
+| [s1-http-lab/](s1-http-lab/README.md) | 合成 HTTP 实验台、B 组评阅、作者入口 `author-real-run.ps1`（D123） | `node --experimental-strip-types --test "scripts/s1-http-lab/tests/*.test.ts"`（6 个测试文件，含作者参数纯预检） |
 | [s1-replay/](s1-replay/README.md) | 合成回放事件到反馈记录的适配 | `node --test scripts/s1-replay/feedback-adapter.test.mjs` |
 | [soul-eval/](soul-eval/README.md) | 三线自动评测 harness（EXP-006–009） | 先构建评测桥，见目录 README |
 | `tests/` | 根目录 Python 脚本的单元测试 | `python -B -m unittest discover -s scripts/tests -p 'test_*.py'` |

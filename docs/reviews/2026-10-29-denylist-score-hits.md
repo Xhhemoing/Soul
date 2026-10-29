@@ -1,6 +1,6 @@
 # denylist 的 score 命中诊断（P-4）
 
-2026-10-29，起点 `2adb82c`。当前源码审计读取 94 个词、扫描 207 个 Rust 文件，实际命中 **16 处**，退出码 **1**。所有命中均在 `crates/soul-policy/examples/identifier_discovery_compare.rs`。本项未修改规则、源码、检查器或例外，失败继续保留。
+2026-10-29，起点 `2adb82c`。诊断当时的源码审计读取 94 个词、扫描 207 个 Rust 文件，实际命中 **16 处**，退出码 **1**。后续用户授权改名已实施并清零，见文末执行回执。所有命中均在 `crates/soul-policy/examples/identifier_discovery_compare.rs`。初期诊断切片未修改规则、源码、检查器或例外；修前失败证据继续保留，当前结果见文末。
 
 ## 规则与实际含义
 
@@ -47,3 +47,11 @@ Write-Output "denylist-audit exit=$auditExit"
 ```
 
 当前源码命令 stdout/stderr/退出码分别保存在 `E:/Project/Soul-longrun-logs/20261029-continuation/p4-current-source.stdout.log`、`p4-current-source.stderr.log`、`p4-current-source.exit.txt`。另一次已有二进制检查得到同样 16 处；以当前源码命令的结果作为本报告主要证据。未执行该合成实验入口，未读取真实批次或更改审计规则。
+
+## 后续执行回执（2026-10-29）
+
+用户随后明确授权 #13，不再等待处理选择。`c3880ed` 将三个私有函数依次改名为 `matches_positive_redaction`、`changes_negative_input`、`evaluate_outputs`，同步全部13个调用点，仅增加必要的rustfmt换行；算法、序列化输出字段、夹具与断言不变。
+
+主线程实际运行该example的7项测试通过，严格Clippy与格式检查通过；原denylist命令得到 **94词 / 207文件 / clean / exit0**，原16处消失且没有新命中。E0后续独立修复也通过，未修改任何审计规则或allowlist。原诊断失败作为修前证据保留，不再是当前候选状态。
+
+证据位于 `E:/Project/Soul-longrun-logs/20261029-fixes/` 的 `rename-before-tests.*`、`rename-green-tests.*`、`rename-before-audit.*`、`rename-green-audit.*`、`denylist-final.*`、`memory-rename-clippy.*`、`memory-rename-r1-fmt.*`。本轮已独立只读评审，无剩余具体阻塞；未运行真实数据或端点。
