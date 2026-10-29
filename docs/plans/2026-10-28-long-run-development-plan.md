@@ -93,7 +93,7 @@ M3、M4 是测量基础设施，M1 的项都在等作者时可以先做；M5 必
 
 | ID | 状态 | 依赖 | 内容与完成证据 | 允许修改 | 安全相关 |
 | --- | --- | --- | --- | --- | --- |
-| M0-1 | 可做 | — | 环境预检：本沙箱设置下评测桥构建（`cargo build -p soulcore --example soul_eval_bridge --locked`）、soul-eval 全量 unittest、registry 检查能否跑通，cargo 缓存写入被拒时请作者按附录 B 追加 `--add-dir`；记录本会话实际的 PowerShell 版本和 pwsh 是否可用；跑 `e0-audit`、`denylist-audit` 记命中数；结果写进第 6 节 | 本计划第 6、8 节 | 否 |
+| M0-1 | 完成（55b3956） | — | 环境预检：本沙箱设置下评测桥构建（`cargo build -p soulcore --example soul_eval_bridge --locked`）、soul-eval 全量 unittest、registry 检查能否跑通，cargo 缓存写入被拒时请作者按附录 B 追加 `--add-dir`；记录本会话实际的 PowerShell 版本和 pwsh 是否可用；跑 `e0-audit`、`denylist-audit` 记命中数；结果写进第 6 节 | 本计划第 6、8 节 | 否 |
 | M0-2 | 可做 | M0-1 | 评审并提交本轮框架调整：本计划、AGENTS、PLAN_INDEX、README 与 ARCHITECTURE 的入口行、DECISIONS 的 D127、`.codex/agents/*.toml`。评审核对：与 D123/D124 及安全红线不冲突；子 agent 边界没有比原来宽；入口链接有效 | 上述文件 | 是（子 agent 权限说明） |
 | M0-3 | 等作者 #1 | M0-2 | A 组 14 个文件：上一轮 reviewer-A 与 reviewer-diagnostic 的独立评审无阻塞，前提是这 14 个文件的修改时间仍为 2026-10-27 23:44，否则重新评审。deny 两条通过或作者书面决定跳过并注明，然后提交 A 组。再单独提交：三线计划“当前执行顺序”改为指向本计划；STATUS（≤40 行）；证据复核末节“工具轮次交接”压缩进本计划第 8 节，reviewer_a 越界一事保留；repository-workflow 依赖策略一行注明本机需先按 ci.yml 下载 cargo-deny | A 组 14 个路径；之后 STATUS、两份计划、证据复核、repository-workflow | 是（A 组含 soul-egress） |
 | M1-1 | 等依赖 | M0-3 | 评测结果可核查：结构化报告带逐例结果（case_id、各条件 fool/stance/assistant_tone、style、断言数、判定编造数、ai_side，不含正文）；盲判 options 显式按 A、B 构造，loopback 测试固定默认请求正文不变；精确 McNemar 与 Newcombe，保留 bootstrap 并加按 as_of 分块的敏感性分析；退化区间不当结论；归因标为“裁判的猜测”；可选 rubric v2，默认仍用旧 rubric | `scripts/soul-eval/` 的 run.py、paired_reply.py、context_eval.py、speaker_eval.py 与新增测试/统计模块；不含 eval_common.py、dispatch_policy.py、mcp_server.py | 否；统计口径和报告是否带出正文交评审核对 |
@@ -156,6 +156,9 @@ unittest 执行入口为 `E:/Project/Soul-longrun-logs/m0-1-unittest-runner.py`�
 ## 8. 回执
 
 - 2026-10-28 建立本计划：起点 HEAD `23cec58`，工作树另有 A 组 14 个未提交文件。本计划、AGENTS、PLAN_INDEX、README、ARCHITECTURE、DECISIONS 与 `.codex/agents/*.toml` 的改动尚未评审、未提交，按 M0-2 处理。
+- 2026-10-28 M0-1：任务提交 `55b3956`；桥离线构建、112 项全量 discovery（仅临时目录重定位）、registry 14 卡/7 项测试均 exit 0；E0 20/denylist 16 个既有命中均 exit 1，未消除或豁免。
+  证据在 `E:/Project/Soul-longrun-logs/m0-1-*` 及第 6 节；`m0_reviewer` 独立只读核对无阻塞，暂存计划后的 `git diff --cached --check` exit 0；首次提交带入原未跟踪计划，余下框架按 M0-2 审查。
+  本轮未使用附录 B 沙箱，主线程模型/强度读数不可得；cargo-deny 与根/桌面里程碑检查未运行，M0 未完成；下一项 M0-2，A 组仍等作者 #1。
 
 ## 附录 A：`/goal` 文本
 
