@@ -1160,16 +1160,26 @@ impl MemoryStore for SqlCipherStore {
         );
 
         let tx = self.conn.savepoint().map_err(backend)?;
-        tx.execute(
-            "INSERT INTO memories (memory_id, content_key_id, forget_state, doc)
+        let written = tx
+            .execute(
+                "INSERT INTO memories (memory_id, content_key_id, forget_state, doc)
              VALUES (?1, ?2, ?3, ?4)
              ON CONFLICT (memory_id) DO UPDATE SET
                  content_key_id = excluded.content_key_id,
                  forget_state   = excluded.forget_state,
-                 doc            = excluded.doc",
-            rusqlite::params![row.0, row.1, row.2, row.3],
-        )
-        .map_err(backend)?;
+                 doc            = excluded.doc
+             WHERE memories.forget_state <> 'forgotten'",
+                rusqlite::params![row.0, row.1, row.2, row.3],
+            )
+            .map_err(backend)?;
+        // Decide against the stored state in the write itself: another
+        // connection may have forgotten a caller's previously read object.
+        // Refuse before touching any key, evidence or derived associations.
+        if written == 0 {
+            return Err(StoreError::ContractViolation(
+                "a forgotten memory cannot be overwritten".into(),
+            ));
+        }
         tx.execute(
             "DELETE FROM memory_content_keys WHERE memory_id = ?1",
             [id.to_string()],

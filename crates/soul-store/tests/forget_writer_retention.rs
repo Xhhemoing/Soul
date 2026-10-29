@@ -89,7 +89,6 @@ fn an_already_open_writer_cannot_reseal_a_destroyed_key_and_preserves_an_unrelat
 }
 
 #[test]
-#[ignore = "RED P-1 / owner #11: stale memory upsert restores Active metadata"]
 fn a_stale_memory_write_cannot_restore_the_active_state_of_a_forgotten_memory() {
     let (dir, mut owner, mut writer) = setup();
     let memory_id = Uuid::now_v7();
@@ -121,10 +120,18 @@ fn a_stale_memory_write_cannot_restore_the_active_state_of_a_forgotten_memory() 
         ForgetState::Forgotten
     );
 
-    // Either refuse the stale write or retain the tombstone. No assertion
-    // prescribes a new error code or changes the existing forgetting policy.
-    let _write_result = writer.put_memory(stale);
     assert!(matches!(writer.open(&summary), Err(StoreError::ContentKeyDestroyed(id)) if id == key));
+    let tombstone = writer.get_memory(memory_id).unwrap();
+    assert!(matches!(
+        writer.put_memory(stale),
+        Err(StoreError::ContractViolation(_))
+    ));
+    assert!(matches!(
+        writer.put_memory(tombstone.clone()),
+        Err(StoreError::ContractViolation(_))
+    ));
+    assert_eq!(writer.get_memory(memory_id).unwrap(), tombstone);
+    assert!(!writer.transaction_in_progress());
     drop(writer);
     drop(owner);
     let reopened = SqlCipherStore::open(
@@ -137,6 +144,84 @@ fn a_stale_memory_write_cannot_restore_the_active_state_of_a_forgotten_memory() 
         reopened.get_memory(memory_id).unwrap().forget_state,
         ForgetState::Forgotten,
         "a stale writer must not restore an active memory after forgetting and restart"
+    );
+}
+
+fn synthetic_memory(store: &mut SqlCipherStore) -> soul_schema::memory::SoulMemory {
+    let id = Uuid::now_v7();
+    let key = Uuid::now_v7();
+    let summary = store
+        .seal(common::owner_seal(
+            key,
+            id,
+            "summary_ref",
+            "synthetic memory",
+        ))
+        .unwrap();
+    let memory = common::memory(id, key, None, Some(summary), &[]);
+    store.put_memory(memory.clone()).unwrap();
+    memory
+}
+
+#[test]
+fn refused_forgotten_write_rolls_back_prior_memory_write_in_outer_transaction() {
+    let (_dir, mut owner, mut writer) = setup();
+    let stale = synthetic_memory(&mut owner);
+    let retained = synthetic_memory(&mut owner);
+    owner
+        .execute_forget_outcome(ForgetUnit::Memory(stale.memory_id))
+        .unwrap();
+    let tombstone = writer.get_memory(stale.memory_id).unwrap();
+    let mut changed = retained.clone();
+    changed.third_party_content_present = Some(true);
+    let result: Result<(), StoreError> = writer.transact(|store| {
+        store.put_memory(changed)?;
+        store.put_memory(stale.clone())?;
+        Ok(())
+    });
+    assert!(matches!(result, Err(StoreError::ContractViolation(_))));
+    assert!(!writer.transaction_in_progress());
+    assert_eq!(writer.get_memory(retained.memory_id).unwrap(), retained);
+    assert_eq!(writer.get_memory(stale.memory_id).unwrap(), tombstone);
+    assert!(writer.content_key_destroyed(stale.content_key_id).unwrap());
+}
+
+#[test]
+fn caught_forgotten_write_refusal_allows_unrelated_memory_insert_and_update_to_commit() {
+    let (dir, mut owner, mut writer) = setup();
+    let stale = synthetic_memory(&mut owner);
+    let retained = synthetic_memory(&mut owner);
+    owner
+        .execute_forget_outcome(ForgetUnit::Memory(stale.memory_id))
+        .unwrap();
+    let tombstone = writer.get_memory(stale.memory_id).unwrap();
+    let mut changed = retained.clone();
+    changed.third_party_content_present = Some(true);
+    let inserted: Result<_, StoreError> = writer.transact(|store| {
+        assert!(matches!(
+            store.put_memory(stale.clone()),
+            Err(StoreError::ContractViolation(_))
+        ));
+        store.put_memory(changed.clone())?;
+        Ok(synthetic_memory(store))
+    });
+    let inserted = inserted.unwrap();
+    assert!(!writer.transaction_in_progress());
+    drop(writer);
+    drop(owner);
+    let reopened = SqlCipherStore::open(
+        dir.path().join("synthetic.db"),
+        &TestKeyProvider::from_seed(SEED),
+    )
+    .unwrap();
+    assert_eq!(reopened.get_memory(stale.memory_id).unwrap(), tombstone);
+    assert_eq!(reopened.get_memory(retained.memory_id).unwrap(), changed);
+    assert_eq!(reopened.get_memory(inserted.memory_id).unwrap(), inserted);
+    assert_eq!(
+        reopened
+            .open(inserted.summary_ref.as_ref().unwrap())
+            .unwrap(),
+        b"synthetic memory"
     );
 }
 
