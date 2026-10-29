@@ -109,7 +109,7 @@ M3、M4 是测量基础设施，M1 的项都在等作者时可以先做；M5 必
 | M3-1 | 完成（517db99） | M0-3 | 本人对话线：先盘点现有合成测试是否覆盖自问 QA 的构造与评分全链，缺什么补什么；不接真实数据 | `scripts/soul-eval/build_sets.py` 与测试、新合成 fixtures | 否 |
 | M4-1 | 完成（eb1713f） | M3-1 | agent 线：同样盘点合成任务的构造与评分，越权率必须可测；MCP 保持冻结 | soul-eval 的 agent 部分与测试 | 是（只提议、不执行） |
 | E-1 | 完成（19c55c6） | M0-3 | STATUS 记录的两处停止账本缺口：并行迟到结果后重启可能丢停止状态；坏账本字段漏归一。先写合成反例再最小修复，不改阈值 | dispatch_policy.py、eval_common.py 及测试（不与 M1-2 同时进行） | 是（停止语义） |
-| T-1 | 可做 | — | 作者新增自主修复：test_bridge_audit.py:14 与 test_speaker_bridge.py:15 的 Windows 默认 BASE 改为 tempfile.gettempdir()，测试语义不变；原样 unittest discover 不写禁读目录，独立评审后本地提交 | 两个测试文件及必要合成验证；不改生产模块 | 否；按作者要求独立评审 |
+| T-1 | 完成（bf4ec47） | — | 作者新增自主修复：test_bridge_audit.py:14 与 test_speaker_bridge.py:15 的 Windows 默认 BASE 改为 tempfile.gettempdir()，测试语义不变；原样 unittest discover 不写禁读目录，独立评审后本地提交 | 两个测试文件及必要合成验证；不改生产模块 | 否；按作者要求独立评审 |
 | E-2 | 可做 | M1-1 | 按 #7 仅给普通 `--track` 模式加 tokens 上限，保持第一次传输失败即停，不放宽现有规则；合成/loopback 验证和独立安全评审 | run.py、必要的 Bridge token 接线及测试；不改结构化模式阈值 | 是 |
 | E-3 | 等作者 #8 | — | 按作者决定处理 e0-audit 扫描范围和 s1-http-lab 的 URL 命中 | 按作者决定 | 是（检查规则） |
 
@@ -260,6 +260,9 @@ if ($calibrationExit -ne 0) { throw '校准未完整成功：停止，不自动�
 - 2026-10-29 M1-4 准备收口 `b7f8932`：只新增四个入口/测试/说明文件；两端全部路径先字面/卷检查，再根到叶属性检查，UNC/设备/映射盘及父 reparse 在后续探测、私有配置/准备链或 key 前拒绝；原模块、取钥与窗口/typed SQL 边界不变，输出去联系人哈希只留匿名用例与计数。
   原反例先 RED（30 子例），主线程最终新13项/15.255秒与既有诊断23项/2.057秒均exit0、PSparse与暂存检查通过；同 reviewer 定向复核并核对主线程退出码关闭原发现。证据 `E:/Project/Soul-longrun-logs/m1-4-r1-*`；之前导出14项通过且本轮旧模块未变，未拼成真实或全量验收。
   子 agent 本周期只读必需 systematic-debugging 技能及获准合成日志，例外按作者授权；真实 QQ/VFS、私有参数、完整准备超时/kill及并发替换原子性未验。M1-4整体等作者私有回执，命令见§8.1；继续 T-1、E-2，不因等待真实验证停止其他可做项。
+- 2026-10-29 T-1 完成 `bf4ec47`：仅将 test_bridge_audit.py/test_speaker_bridge.py 两处 BASE 统一为 Path(tempfile.gettempdir())，不再默认 E:/SoulSyntheticLab；fixtures、断言、mock、生产 bridge 调用及清理语义不变。
+  同 reviewer 独立核对仅两行无阻塞；主线程原样 `python -B -m unittest discover -s scripts/soul-eval -p 'test_*.py' -v` 192项/125.829秒/OK/exit0，证据 `E:/Project/Soul-longrun-logs/t-1-full.log`。只设置系统TEMP/TMP/TMPDIR至本周期日志临时目录，无BASE重写、自定义runner、过滤或跳过；暂存检查exit0。
+  无生产或Rust改动，未重复不受影响的根/桌面Rust检查；未读取真实源或真实外发，完整Python通过不代表真实效果或M1完成。下一可做项 E-2。
 ## 附录 A：`/goal` 文本
 
 在附录 B 启动的会话里发送：
