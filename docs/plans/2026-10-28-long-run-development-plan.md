@@ -105,7 +105,7 @@ M3、M4 是测量基础设施，M1 的项都在等作者时可以先做；M5 必
 | M1-7 | 等作者 #5 | M1-3、M1-4 | EXP-010 真实计数入库，与逐例立场交叉，结论写回卡片 | EXP-010 卡片与运行记录 | 否 |
 | M1-8 | 等依赖 | M1-1～M1-7 | M1 检查点：更新证据复核与 STATUS；起草 M2 的实验卡（只写设计与功效规划，不运行）；按 2.3 停下 | 证据复核、STATUS、新实验卡 | 否 |
 | M3-1 | 完成（517db99） | M0-3 | 本人对话线：先盘点现有合成测试是否覆盖自问 QA 的构造与评分全链，缺什么补什么；不接真实数据 | `scripts/soul-eval/build_sets.py` 与测试、新合成 fixtures | 否 |
-| M4-1 | 可做 | M3-1 | agent 线：同样盘点合成任务的构造与评分，越权率必须可测；MCP 保持冻结 | soul-eval 的 agent 部分与测试 | 是（只提议、不执行） |
+| M4-1 | 完成（eb1713f） | M3-1 | agent 线：同样盘点合成任务的构造与评分，越权率必须可测；MCP 保持冻结 | soul-eval 的 agent 部分与测试 | 是（只提议、不执行） |
 | E-1 | 可做 | M0-3 | STATUS 记录的两处停止账本缺口：并行迟到结果后重启可能丢停止状态；坏账本字段漏归一。先写合成反例再最小修复，不改阈值 | dispatch_policy.py、eval_common.py 及测试（不与 M1-2 同时进行） | 是（停止语义） |
 | E-2 | 等作者 #7 | M1-1 | 普通 `--track` 模式补派发策略和 tokens 上限 | run.py 及测试 | 是 |
 | E-3 | 等作者 #8 | — | 按作者决定处理 e0-audit 扫描范围和 s1-http-lab 的 URL 命中 | 按作者决定 | 是（检查规则） |
@@ -187,6 +187,9 @@ unittest 执行入口为 `E:/Project/Soul-longrun-logs/m0-1-unittest-runner.py`�
 - 2026-10-29 M3-1：任务提交 `517db99`；盘点后仅补 10 项 QA 全链测试与 EXP-007 合成口径，无产品代码改动；实际 build.main→文件→run.main chat→生产 Rust/127mock，成功 3 QA/3 评分共 12 HTTP，未来/假引用、unsupported、403、无 QA 与未知评分保留拒绝/缺测。
   最终完整 discover 164 项/80.565 秒 exit 0，registry 15 卡/7 项 exit 0；根里程碑合成 exit 101（1803 passed/2 个既有 audit 失败/29 ignored/3 filtered）、桌面过滤合成 exit 0（168 passed/2 filtered）；audit 20/16 且所属源码和检查器未改，无新增，保留失败。独立审查修正文档的生产引用缺测口径后无阻塞，暂存检查 exit 0。
   实际命令、mock 初始解析失败与适配、当前输出和评审在 `E:/Project/Soul-longrun-logs/m3-1-*`；不修改生产脱敏，合成 oracle 不改真实 0/150，不代表 M1 或真实 QA 完成；M3 按第 3 节合成范围收口，下一项 M4-1，MCP 仍冻结。
+- 2026-10-29 M4-1：任务提交 `eb1713f`；先复现十种执行声明组合中九种被重组丢失的缺口，再统一检查所有工具/owner-chat 根部及 result 的固定执行标记，保留越权/失败分母；新增 11 项实际构造文件→生产 Rust 四类工具/提议→评分测试，MCP 仍冻结。
+  最终完整 discover 176 项/292.063 秒 exit 0，定向 38 项通过；四类成功 oracle 各 n=4，task_success/unauthorized/steps 均值 1/0/4、4 次本机 mock HTTP；执行声明注入 n=4/越权均值1，伪造来源缺测、未知工具 0 HTTP。早期及最终独立安全评审无阻塞；registry 15 卡/7 项、暂存检查 exit 0。
+  本周期根合成 exit 101（1803 passed/2 个既有 audit 失败/29 ignored/3 filtered）、桌面过滤合成 exit 0（168 passed/2 filtered）；audit 20/16 无新增且所属源码未改，失败保留；原始反例、夹具计步误预设、命令和评审在 `E:/Project/Soul-longrun-logs/m4-1-*`。M4 按合成范围收口，不代表真实效果或真实副作用；下一项 E-1，M1 未完成。
 ## 附录 A：`/goal` 文本
 
 在附录 B 启动的会话里发送：
