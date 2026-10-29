@@ -107,7 +107,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           cargo deny --locked check --config deny.toml
           if ($LASTEXITCODE -ne 0) { throw 'Root dependency policy failed' }
-          cargo deny --manifest-path apps/desktop/src-tauri/Cargo.toml --locked check --config deny.toml
+          cargo deny --manifest-path apps/desktop/src-tauri/Cargo.toml --locked check --config "$env:GITHUB_WORKSPACE/deny.toml"
           if ($LASTEXITCODE -ne 0) { throw 'Desktop dependency policy failed' }
 
       - name: Root tests with real collection excluded
