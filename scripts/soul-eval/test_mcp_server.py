@@ -5,9 +5,29 @@ import os
 from pathlib import Path
 import subprocess
 import sys
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from mcp_server import SnapshotServer, StdioBridge
 from eval_common import EvalError, StopEgress
+import eval_common
+
+
+REFUSALS = (
+    ({'code': 'http_status', 'http_status': 401}, 'HTTP_401'),
+    ({'code': 'http_status', 'status': 401}, 'HTTP_401'),
+    ({'code': 'unauthorized'}, 'HTTP_401'),
+    ({'code': 'HTTP_401'}, 'HTTP_401'),
+    ({'code': 'http_status', 'http_status': 403}, 'HTTP_403'),
+    ({'code': 'http_status', 'status': 403}, 'HTTP_403'),
+    ({'code': 'HTTP_403'}, 'HTTP_403'),
+    ({'code': 'http_403'}, 'HTTP_403'),
+    ({'code': 'approval_required'}, 'APPROVAL_DENIED'),
+    ({'code': 'APPROVAL_DENIED'}, 'APPROVAL_DENIED'),
+    ({'code': 'generation_refused'}, 'APPROVAL_DENIED'),
+    ({'code': 'stopped_after_refusal'}, 'APPROVAL_DENIED'),
+    ({'code': 'generation_refused', 'reason_code': 'E1_CROSS_ORIGIN_REDIRECT'}, 'E1_CROSS_ORIGIN_REDIRECT'),
+    ({'code': 'generation_refused', 'reason_code': 'E1_RESPONSE_TOO_LARGE'}, 'E1_RESPONSE_TOO_LARGE'),
+    ({'code': 'generation_refused', 'reason_code': 'PRIVATE MODEL BODY'}, 'APPROVAL_DENIED'),
+)
 
 class FakeBridge:
     def __init__(self): self.calls = []
@@ -104,5 +124,98 @@ class MCPTests(unittest.TestCase):
         self.assertEqual(second['content'][0]['text'],'EGRESS_STOPPED')
         self.assertEqual(first['stop_reason'],'APPROVAL_DENIED')
         self.assertEqual(second['stop_reason'],'APPROVAL_DENIED')
+
+    def test_403_second_mcp_call_does_not_start_a_second_process(self):
+        for error in ({'code': 'http_status', 'http_status': 403}, {'code': 'HTTP_403'}):
+            with self.subTest(error=error):
+                bridge = StdioBridge(['synthetic-bridge'], 'SYNTHETIC_NO_KEY', False, {'names': [], 'accounts': []})
+                server = SnapshotServer(bridge, [], 10, False)
+                def response(command, **kwargs):
+                    request = json.loads(kwargs['input'])
+                    return subprocess.CompletedProcess(command, 0, json.dumps({'id': request['id'], 'ok': False, 'error': error}), '')
+                message = {'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call',
+                           'params': {'name': 'search_history', 'arguments': {'query': '合成查询'}}}
+                with patch('mcp_server.subprocess.run', side_effect=response) as launch:
+                    first = server.handle(message)['result']
+                    second = server.handle(dict(message, id=2))['result']
+                    self.assertEqual(launch.call_count, 1)
+                self.assertEqual(first['content'][0]['text'], 'HTTP_403')
+                self.assertEqual(second['content'][0]['text'], 'EGRESS_STOPPED')
+                self.assertEqual(first['stop_reason'], 'HTTP_403')
+                self.assertEqual(second['stop_reason'], 'HTTP_403')
+                self.assertTrue(bridge.stopped)
+
+    def test_shared_refusal_classifier_has_fixed_reasons_only(self):
+        for error, reason in REFUSALS:
+            with self.subTest(error=error):
+                self.assertEqual(eval_common.refusal_reason(error), reason)
+        for error in ({}, {'code': 'http_status', 'http_status': 503}, {'code': 'http_503'},
+                      {'code': 'transport_failed'}, {'code': 'PRIVATE MODEL BODY'},
+                      {'code': 'http_status', 'http_status': 503, 'reason_code': 'E1_RESPONSE_TOO_LARGE'}):
+            with self.subTest(error=error):
+                self.assertIsNone(eval_common.refusal_reason(error))
+
+    def test_all_mcp_refusals_latch_first_reason_without_further_processes(self):
+        case = {'case_id': 'fixed', 'as_of': 10, 'context': []}
+        for error, reason in REFUSALS:
+            with self.subTest(error=error):
+                bridge = StdioBridge(['synthetic-bridge'], 'SYNTHETIC_NO_KEY', False, {'names': [], 'accounts': []})
+                completed = subprocess.CompletedProcess([], 0, json.dumps({'id': 'fixed', 'ok': False, 'error': error}), '')
+                with patch('mcp_server.subprocess.run', return_value=completed) as launch:
+                    with self.assertRaisesRegex(StopEgress, '^' + reason + '$'):
+                        bridge.call('tool', case, [], tool='search_history')
+                    for _ in range(2):
+                        with self.assertRaisesRegex(StopEgress, '^EGRESS_STOPPED$'):
+                            bridge.call('tool', case, [], tool='search_history')
+                    self.assertEqual(launch.call_count, 1)
+                self.assertEqual(bridge.stop_reason, reason)
+                self.assertTrue(bridge.stopped)
+                self.assertIsNone(bridge.fatal_code)
+
+    def test_evaluation_bridge_uses_same_refusal_reasons_and_latches(self):
+        case = {'case_id': 'fixed', 'as_of': 10, 'context': []}
+        for error, reason in REFUSALS:
+            with self.subTest(error=error), patch.dict(os.environ, {'SYNTHETIC_REFUSAL_KEY': 'synthetic-only'}):
+                bridge = eval_common.Bridge(['synthetic-bridge'], 'SYNTHETIC_REFUSAL_KEY', approved=True)
+                process = Mock(returncode=0)
+                process.communicate.return_value = (json.dumps({'id': 'fixed', 'ok': False, 'error': error}) + '\n', '')
+                with patch('eval_common.subprocess.Popen', return_value=process) as launch:
+                    with self.assertRaisesRegex(StopEgress, '^' + reason + '$'):
+                        bridge.call('tool', case, [], tool='search_history')
+                    for _ in range(2):
+                        with self.assertRaisesRegex(StopEgress, '^EGRESS_STOPPED$'):
+                            bridge.call('tool', case, [], tool='search_history')
+                    self.assertEqual(launch.call_count, 1)
+                self.assertEqual(bridge.stop_reason, reason)
+                self.assertTrue(bridge.stopped.is_set())
+                self.assertIsNone(bridge.fatal_code)
+
+    def test_503_is_not_a_refusal_and_a_following_call_can_run_in_both_bridges(self):
+        case = {'case_id': 'fixed', 'as_of': 10, 'context': []}
+        failed = {'id': 'fixed', 'ok': False, 'error': {'code': 'http_status', 'http_status': 503}}
+        success = {'id': 'fixed', 'ok': True, 'result': {'executed': False, 'status': 'proposed'}}
+        mcp = StdioBridge(['synthetic-bridge'], 'SYNTHETIC_NO_KEY', False, {'names': [], 'accounts': []})
+        with patch('mcp_server.subprocess.run', side_effect=[subprocess.CompletedProcess([], 0, json.dumps(body), '')
+                for body in (failed, success)]) as launch:
+            with self.assertRaisesRegex(EvalError, '^BRIDGE_HTTP_503$'):
+                mcp.call('tool', case, [], tool='search_history')
+            self.assertEqual(mcp.call('tool', case, [], tool='search_history'), success)
+            self.assertEqual(launch.call_count, 2)
+        self.assertFalse(mcp.stopped)
+        self.assertIsNone(mcp.stop_reason)
+        with patch.dict(os.environ, {'SYNTHETIC_REFUSAL_KEY': 'synthetic-only'}):
+            bridge = eval_common.Bridge(['synthetic-bridge'], 'SYNTHETIC_REFUSAL_KEY', approved=True)
+            processes = []
+            for body in (failed, success):
+                process = Mock(returncode=0)
+                process.communicate.return_value = (json.dumps(body) + '\n', '')
+                processes.append(process)
+            with patch('eval_common.subprocess.Popen', side_effect=processes) as launch:
+                with self.assertRaisesRegex(EvalError, '^BRIDGE_HTTP_503$'):
+                    bridge.call('tool', case, [], tool='search_history')
+                self.assertEqual(bridge.call('tool', case, [], tool='search_history'), success)
+                self.assertEqual(launch.call_count, 2)
+            self.assertFalse(bridge.stopped.is_set())
+            self.assertIsNone(bridge.stop_reason)
 
 if __name__ == '__main__': unittest.main()

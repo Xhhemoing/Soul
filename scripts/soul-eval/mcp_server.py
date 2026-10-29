@@ -12,7 +12,7 @@ import sys
 
 sys.dont_write_bytecode = True
 from eval_common import (ENDPOINT, GENERATOR, EvalError, StopEgress, FIXED_BRIDGE_ERRORS,
-                         FATAL_BRIDGE_ERRORS, bridge_message, read_export)
+                         FATAL_BRIDGE_ERRORS, bridge_message, read_export, refusal_reason)
 
 TOOLS = [
     {'name': 'search_history', 'description': 'Read relevant history strictly before the snapshot cutoff.',
@@ -58,11 +58,11 @@ class StdioBridge:
         failure = response.get('error') or {}
         status = failure.get('http_status',failure.get('status'))
         code = str(failure.get('code','')).upper()
-        if status == 401 or code in ('UNAUTHORIZED','HTTP_401','APPROVAL_DENIED',
-                'APPROVAL_REQUIRED','GENERATION_REFUSED','STOPPED_AFTER_REFUSAL'):
+        reason = refusal_reason(failure)
+        if reason is not None:
             self.stopped = True
             if self.stop_reason is None:
-                self.stop_reason = 'HTTP_401' if status == 401 or '401' in code or code == 'UNAUTHORIZED' else 'APPROVAL_DENIED'
+                self.stop_reason = reason
             raise StopEgress(self.stop_reason)
         if not response.get('ok'):
             fixed = 'BRIDGE_' + code if code in FIXED_BRIDGE_ERRORS else (

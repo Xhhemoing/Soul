@@ -33,6 +33,25 @@ class StopEgress(EvalError):
     pass
 
 
+def refusal_reason(error):
+    """Classify bridge refusal metadata into a fixed stop reason, or None.
+
+    Keep status/alias precedence identical for the evaluation and MCP adapters.
+    Only the two existing E1 reason codes may refine an approval refusal.
+    """
+    status = error.get('http_status', error.get('status'))
+    code = str(error.get('code', '')).upper()
+    if status == 401 or code in ('HTTP_401', 'UNAUTHORIZED'):
+        return 'HTTP_401'
+    if status == 403 or code == 'HTTP_403':
+        return 'HTTP_403'
+    if code in ('APPROVAL_DENIED', 'APPROVAL_REQUIRED', 'GENERATION_REFUSED', 'STOPPED_AFTER_REFUSAL'):
+        if code == 'GENERATION_REFUSED' and error.get('reason_code') in ('E1_CROSS_ORIGIN_REDIRECT', 'E1_RESPONSE_TOO_LARGE'):
+            return error['reason_code']
+        return 'APPROVAL_DENIED'
+    return None
+
+
 def message_timestamp(message):
     value = message['occurred_at']
     parsed = datetime.fromisoformat(value.replace('Z', '+00:00'))
@@ -259,10 +278,8 @@ class Bridge:
         error = response.get('error') or {}
         status = error.get('http_status', error.get('status'))
         code = str(error.get('code', '')).upper()
-        if status in (401, 403) or code in ('UNAUTHORIZED', 'HTTP_401', 'HTTP_403', 'APPROVAL_DENIED', 'APPROVAL_REQUIRED', 'GENERATION_REFUSED', 'STOPPED_AFTER_REFUSAL'):
-            reason = 'HTTP_401' if status == 401 or code in ('HTTP_401', 'UNAUTHORIZED') else 'HTTP_403' if status == 403 or code == 'HTTP_403' else 'APPROVAL_DENIED'
-            if reason == 'APPROVAL_DENIED' and code == 'GENERATION_REFUSED' and error.get('reason_code') in ('E1_CROSS_ORIGIN_REDIRECT', 'E1_RESPONSE_TOO_LARGE'):
-                reason = error['reason_code']
+        reason = refusal_reason(error)
+        if reason is not None:
             with self._start_lock:
                 if self.stop_reason is None:
                     self.stop_reason = reason
