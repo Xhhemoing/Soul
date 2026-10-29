@@ -94,7 +94,7 @@ M3、M4 是测量基础设施，M1 的项都在等作者时可以先做；M5 必
 | ID | 状态 | 依赖 | 内容与完成证据 | 允许修改 | 安全相关 |
 | --- | --- | --- | --- | --- | --- |
 | M0-1 | 完成（55b3956） | — | 环境预检：本沙箱设置下评测桥构建（`cargo build -p soulcore --example soul_eval_bridge --locked`）、soul-eval 全量 unittest、registry 检查能否跑通，cargo 缓存写入被拒时请作者按附录 B 追加 `--add-dir`；记录本会话实际的 PowerShell 版本和 pwsh 是否可用；跑 `e0-audit`、`denylist-audit` 记命中数；结果写进第 6 节 | 本计划第 6、8 节 | 否 |
-| M0-2 | 可做 | M0-1 | 评审并提交本轮框架调整：本计划、AGENTS、PLAN_INDEX、README 与 ARCHITECTURE 的入口行、DECISIONS 的 D127、`.codex/agents/*.toml`。评审核对：与 D123/D124 及安全红线不冲突；子 agent 边界没有比原来宽；入口链接有效 | 上述文件 | 是（子 agent 权限说明） |
+| M0-2 | 完成（022e7b2） | M0-1 | 评审并提交本轮框架调整：本计划、AGENTS、PLAN_INDEX、README 与 ARCHITECTURE 的入口行、DECISIONS 的 D127、`.codex/agents/*.toml`。评审核对：与 D123/D124 及安全红线不冲突；子 agent 边界没有比原来宽；入口链接有效 | 上述文件 | 是（子 agent 权限说明） |
 | M0-3 | 等作者 #1 | M0-2 | A 组 14 个文件：上一轮 reviewer-A 与 reviewer-diagnostic 的无阻塞结论，只有核对评审所对应的 Git 起点、候选路径和相关 diff，能证明当前候选在已审范围内相同时才可复用；修改时间不能作为相同证明。记录缺失、无法证明相同或相关 diff 已变化的部分，提交前安排独立定向重审，不读取旧禁读日志。deny 两条通过或作者书面决定跳过并注明，然后提交 A 组。再单独提交：三线计划“当前执行顺序”改为指向本计划；STATUS（≤40 行）；证据复核末节“工具轮次交接”压缩进本计划第 8 节，reviewer_a 越界一事保留；repository-workflow 依赖策略一行注明本机需先按 ci.yml 下载 cargo-deny | A 组 14 个路径；之后 STATUS、两份计划、证据复核、repository-workflow | 是（A 组含 soul-egress） |
 | M1-1 | 等依赖 | M0-3 | 评测结果可核查：结构化报告带逐例结果（case_id、各条件 fool/stance/assistant_tone、style、断言数、判定编造数、ai_side，不含正文）；盲判 options 显式按 A、B 构造，loopback 测试固定默认请求正文不变；精确 McNemar 与 Newcombe，保留 bootstrap 并加按 as_of 分块的敏感性分析；退化区间不当结论；归因标为“裁判的猜测”；可选 rubric v2，默认仍用旧 rubric | `scripts/soul-eval/` 的 run.py、paired_reply.py、context_eval.py、speaker_eval.py 与新增测试/统计模块；不含 eval_common.py、dispatch_policy.py、mcp_server.py | 否；统计口径和报告是否带出正文交评审核对 |
 | M1-2 | 等依赖 | M1-1 | MCP 遇 403 即停：先写合成反例证明现在 403 后仍会派发，再与 eval_common 共用同一套拒绝分类 | mcp_server.py、test_mcp_server.py；必要时从 eval_common.py 提取共用函数 | 是 |
@@ -159,6 +159,12 @@ unittest 执行入口为 `E:/Project/Soul-longrun-logs/m0-1-unittest-runner.py`�
 - 2026-10-28 M0-1：任务提交 `55b3956`；桥离线构建、112 项全量 discovery（仅临时目录重定位）、registry 14 卡/7 项测试均 exit 0；E0 20/denylist 16 个既有命中均 exit 1，未消除或豁免。
   证据在 `E:/Project/Soul-longrun-logs/m0-1-*` 及第 6 节；`m0_reviewer` 独立只读核对无阻塞，暂存计划后的 `git diff --cached --check` exit 0；首次提交带入原未跟踪计划，余下框架按 M0-2 审查。
   本轮未使用附录 B 沙箱，主线程模型/强度读数不可得；cargo-deny 与根/桌面里程碑检查未运行，M0 未完成；下一项 M0-2，A 组仍等作者 #1。
+- 2026-10-28 M0-2：任务提交 `022e7b2`；8 个框架文件已由 `m0_reviewer` 独立只读评审，无阻塞；统一 pwsh 要求与禁读边界，旧评审改按 Git 候选和相关 diff 核对，不以修改时间转签。
+  两份 TOML 解析、41 个新增本地链接（含标题锚点）、`git diff --check` 与暂存候选检查均 exit 0；证据 `E:/Project/Soul-longrun-logs/m0-2-*`，未重复未受影响的业务测试，未证明配置运行时强制执行。
+  本周期只提交框架与计划，未到 M0 里程碑，未改 STATUS 或 A 组 14 文件；M0-3 仍等作者 #1。
+- 2026-10-28 按 §2.3 停止：下一项 M0-3 需要作者 #1 的两条 cargo-deny 退出码，或书面决定本次本地提交跳过；本会话不下载、安装或改锁，未越过该依赖。
+  停止证据及暂留的 A 组 14 路径见 `E:/Project/Soul-longrun-logs/m0-stop-receipt.log`，环境与评审证据见第 6 节和 `m0-1-*` / `m0-2-*`；工作树仅剩这些既有修改，暂存区在收尾提交后应为空。
+  作者按附录 B 处理 #1 后回传结果，或书面给出本次本地提交的跳过决定；恢复后从 M0-3 的候选核对/定向重审继续。M1、M3、M4、E-1 均受 M0-3 依赖阻塞，其余 E 项等作者决定；M0/M1 未完成，goal 不标完成。
 
 ## 附录 A：`/goal` 文本
 
