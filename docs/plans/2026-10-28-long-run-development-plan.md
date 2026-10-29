@@ -193,6 +193,9 @@ unittest 执行入口为 `E:/Project/Soul-longrun-logs/m0-1-unittest-runner.py`�
 - 2026-10-29 E-1：任务提交 `19c55c6`；逐事件前缀重建首次停止，迟到结果/意图不能清除；坏账本消费字段统一固定错误，保留合法缺省/null、partial/details-only usage、独行 refused、跨 ledger 和有限小数时间。Bridge 保留账本首因、晚成功返回、已知拒绝与坏尾组合也不会重新启动。
   原始 RED、桥接顺序反例与独立审查发现的“已验证停止前缀＋晚 auth＋坏尾”组合均先复现后最小修复，同 reviewer 定向关闭 P2；最终完整 discover 192 项/115.500 秒 exit 0，定向 31 项通过，52 坏字段子例固定错误/0 Popen、生产 Rust 6 次本机 mock/100 已知 tokens/2 known＋4 missing/恢复零进程；暂存检查 exit 0。
   命令/失败/当前结果和独立兼容调查/评审在 `E:/Project/Soul-longrun-logs/e-1-*`（最终 `e-1-r1-full.log`、`e-1-r1-green-targeted-02.log`、command/review 摘要）。阈值、冷却、Rust、锁与 MCP 未改，未知用量未填零；旧 191 项不替代修后证明。本机可做队列已清空，M1 真实项及 E-2/E-3 仍等作者，按 §2.3 准备收尾。
+- 2026-10-29 按 §2.3 收尾停止：M0、M3、M4 及 M1-1/2/5、E-1 均有本地任务提交与回执，STATUS `9724d8a` 已同步，工作树在本回执前干净；第 5 节没有可做项。原工具阻塞已自主解开，未把已知失败改写为通过。
+  M1-3 等作者 #3、M1-4 等 #4、M1-6 等 #6（#7 影响参数）、M1-7 等 #5，M1-8 等上述依赖；E-2/E-3 等 #7/#8。M1 所需真实逐例转写、私有读取链验证、EXP-010 真实计数和裁判校准均缺证据，本轮明确禁止的真实数据/外发不由“自主解决工程问题”代替授权。
+  停止核对与提交清单 `E:/Project/Soul-longrun-logs/local-queue-stop-receipt.log`；最新实际完整合成 192 项 exit 0，根两项既有 audit 失败和 advisories 兼容限制继续保留。goal 未完成，不标完成；作者处理第 4 节对应决定/结果后恢复依赖项，本轮至此不再调用工作工具。
 ## 附录 A：`/goal` 文本
 
 在附录 B 启动的会话里发送：
