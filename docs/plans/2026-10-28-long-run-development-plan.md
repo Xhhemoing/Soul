@@ -81,7 +81,7 @@ M3、M4 是测量基础设施，M1 的项都在等作者时可以先做；M5 必
 | 1 | 已处理（本机离线分项；公告待补） | 2026-10-28 作者要求自主解决当前阻塞并调用 subagent。复用已有 `C:/Users/86080/tools/cargo-deny-0.18.2/cargo-deny-0.18.2-x86_64-pc-windows-msvc/cargo-deny.exe`，根与桌面按绝对配置运行 bans/licenses/sources 均 exit 0；按附录 B 分项方案继续本地提交。advisories 因工具不支持缓存 CVSS 4.0 失败，不算通过，push 或发布前解决兼容并补检；不下载、不安装、不改公告或忽略规则 | M0-3；不解锁 push/发布 |
 | 2 | 待明确（作者已报告核对） | 2026-10-29 作者报告已核对 7 个日志，但回复仍含“只是合成测试与构建输出 / 发现……，已更换……”选项占位，未据此认定核对结果或凭据处置完成；待作者明确结论，不粘贴敏感内容。会话仍不读原 7 个日志 | 安全核对；不阻塞已独立重审的本机准备项 |
 | 3 | 已处理（2026-10-29 授权；待作者运行） | 授权 M1-3 准备白名单转写脚本：只取 case_id、条件、各指标 0/1 和 ai_side，遇正文或未知字段即拒绝。脚本由作者在本人终端运行，输出放到 `E:/Project/Soul-longrun-logs/m1-3-input/`；会话只读该目录的获批输出，不读原始私有运行 | M1-3 脚本/合成验证；真实转写与分析等作者输出 |
-| 4 | 已处理（2026-10-29 授权；待作者验证） | 允许 M1-4 仅新增 `scripts/qq-readonly/` 下文件，复用现有只读加密读取链；不改取钥、注入、调试路径和现有模块，不产生解密后的明文副本。若必须改现有模块，停止该项并问作者；私有运行时验证由作者执行，D117 独立评审保留 | M1-4 本机新增文件与合成验证；私有验证回执待补 |
+| 4 | 已处理（2026-10-29 授权；待作者验证） | 允许 M1-4 仅新增 `scripts/qq-readonly/` 下文件，复用现有只读加密读取链；不改取钥、注入、调试路径和现有模块，不产生解密后的明文副本。若必须改现有模块，停止该项并问作者；私有运行时验证由作者执行，D117 独立评审保留。当前保留四个新增未提交候选 replay_gap_online.py、run_replay_gap.ps1、test_replay_gap_online.py、replay_gap_online.md，均在 scripts/qq-readonly/；本轮按 §2.3 停止，远程输出路径前置检查待恢复修复，暂勿运行 | M1-4 本机新增文件与合成验证；私有验证回执待补 |
 | 5 | 已决定（2026-10-29；待 M1-4） | M1-4 完成后，作者按 EXP-010 卡片运行 2a/2b；仅含计数的输出放到 `E:/Project/Soul-longrun-logs/m1-7-input/`，会话只读该目录，不读私有源、明文导出或旧运行 | M1-7 真实计数入库，依赖 M1-3/M1-4 与作者输出 |
 | 6 | 已决定（2026-10-29；待作者运行/路径） | 校准由作者在本人终端按 EXP-011 卡片运行，--out 用 `E:/SoulSyntheticLab/` 下全新目录，--key-env 用作者实际设置的变量。作者完成后给出 judge-calibration.report.json 完整路径，会话仅只读该文件，禁止读同目录 private/config 或列举目录。传输失败停止只记连接问题，不出位置偏差结论 | M1-6 报告验收/入库；未授权会话真实外发 |
 | 7 | 已处理（2026-10-29 决定） | 本次校准沿用既有停止规则与阈值。E-2 仅给普通 --track 模式增加 tokens 上限，保持第一次传输失败即停，只收紧不放宽，按安全相关独立评审；不把现有结构化模式三连失败规则带入普通模式 | E-2；M1-6 沿用原参数 |
@@ -101,7 +101,7 @@ M3、M4 是测量基础设施，M1 的项都在等作者时可以先做；M5 必
 | M1-1 | 完成（63b2e97） | M0-3 | 评测结果可核查：结构化报告带逐例结果（case_id、各条件 fool/stance/assistant_tone、style、断言数、判定编造数、ai_side，不含正文）；盲判 options 显式按 A、B 构造，loopback 测试固定默认请求正文不变；精确 McNemar 与 Newcombe，保留 bootstrap 并加按 as_of 分块的敏感性分析；退化区间不当结论；归因标为“裁判的猜测”；可选 rubric v2，默认仍用旧 rubric | `scripts/soul-eval/` 的 run.py、paired_reply.py、context_eval.py、speaker_eval.py 与新增测试/统计模块；不含 eval_common.py、dispatch_policy.py、mcp_server.py | 否；统计口径和报告是否带出正文交评审核对 |
 | M1-2 | 完成（5a1aed3） | M1-1 | MCP 遇 403 即停：先写合成反例证明现在 403 后仍会派发，再与 eval_common 共用同一套拒绝分类 | mcp_server.py、test_mcp_server.py；必要时从 eval_common.py 提取共用函数 | 是 |
 | M1-3 | 等作者运行 #3（准备 3ddc33b） | M1-1 | 逐例指标转写准备：按 #3 只接收 case_id、条件、各指标 0/1 与 ai_side，正文/未知字段即拒绝，按既有 seed 补算缺失 ai_side；作者运行后会话仅读 m1-3-input 输出，补精确 McNemar/按 AI 位置拆分并写证据复核，未有真实输出前只记准备完成 | `research/analyses/` 新文件、证据复核 | 是（读真实运行的派生文件） |
-| M1-4 | 可做 | M0-3 | 2b 接 D117 现有只读加密读取链：只复用现有入口，不新增取钥、注入或调试路径，不接受解密后的明文副本；合成测试加作者私有运行时上的验证回执 | `scripts/qq-readonly/` 新文件 | 是（D117） |
+| M1-4 | 停止（候选未提交；§8 边界事件） | M0-3 | 2b 接 D117 现有只读加密读取链：只复用现有入口，不新增取钥、注入或调试路径，不接受解密后的明文副本；合成测试加作者私有运行时上的验证回执 | `scripts/qq-readonly/` 新文件 | 是（D117） |
 | M1-5 | 完成（d93a48d；预登记 0e6cd97） | M1-1 | 裁判校准准备：先登记实验卡（问题、预算、停止条件，status planned）；runner 加换位双判和同位置重判，只复用 EXP-008 已缓存的 40 对草稿、不重新生成；合成/mock 验证；给出作者命令和调用数、tokens 估算 | soul-eval 新模式与测试、`research/experiments/` 新卡片 | 是（改动派发） |
 | M1-6 | 等作者运行/报告路径 #6 | M1-5 | 校准真实运行与入库：位置偏差和同位置重判一致性的估计写进运行记录与证据复核 | 运行记录、实验卡、证据复核 | 是 |
 | M1-7 | 等依赖/作者计数 #5 | M1-3、M1-4 | EXP-010 真实计数入库，与逐例立场交叉，结论写回卡片 | EXP-010 卡片与运行记录 | 否 |
@@ -207,6 +207,53 @@ unittest 执行入口为 `E:/Project/Soul-longrun-logs/m0-1-unittest-runner.py`�
 - 2026-10-29 M1-3 准备：工具与作者命令提交 `3ddc33b`；严格 JSON/JSONL 白名单、未知/正文整份拒绝、不覆盖输出，缺失位置仅按历史 seed 假设补算；真实旧结构未提供，不猜 wrapper，真实分析未完成。
   主线程 17 项/2.674 秒、registry 15 卡/7 项均 exit 0；独立 `m13_review` 无阻塞，暂存检查 exit 0。证据 `E:/Project/Soul-longrun-logs/m1-3-prep-*`，未读私有源或实际输出；本轮开始时两个获准输入目录尚不存在。
   作者命令见 [M1-3 运行说明](../../research/analyses/2026-10-29-m1-3-author-run.md)；等作者输出再补精确检验/AI 位置拆分与证据复核，M1-3/M1 不标完成。下一可做项 M1-4。
+- 2026-10-29 M1-4 候选未提交：仅新增 `scripts/qq-readonly/` 下 replay_gap_online.py、run_replay_gap.ps1、test_replay_gap_online.py、replay_gap_online.md；主线程实际新 9 项/6.253 秒、既有诊断 23 项/1.779 秒、导出 14 项/0.177 秒均 exit 0，PS parse 通过，原始记录 `E:/Project/Soul-longrun-logs/m1-4-main-tests.log`、`m1-4-existing-diagnostic.log`、`m1-4-existing-export.log`。
+  独立 reviewer 初审无阻塞，收尾定向核对修正为：新 PS 在拒绝 UNC/远程映射盘前先 Test-Path，可能提前联网；须在新文件内先做无目标 I/O 的本地卷/设备路径/reparse 拒绝并补合成反例。既有 Python local_path 对映射盘也晚检查是依赖限制，不擅改旧模块；真实 QQ/VFS、PS 超时 kill 等未验证，不把局部通过算候选安全收口。
+  实现者报告访问任务卡外 `C:/Users/86080/.codex/memories/MEMORY.md` 与 `C:/Users/86080/.agents/skills/test-driven-development/SKILL.md`（未报告其他额外仓外文件）；触发 §2.3，范围外材料不作证据。四文件原样保留，M1-4/M1 均未完成，作者暂勿运行该候选。
+
+### 8.1 本轮作者命令与交接
+
+M1-3 已提交准备工具：复制[严格白名单运行说明](../../research/analyses/2026-10-29-m1-3-author-run.md)中的整段命令，交互输入每个实验的 JSON/JSONL 路径。只接收该文档说明的封闭逐例结构；未知旧包装结构会整份拒绝，不是自动支持所有历史报告。输出只能交到 `E:/Project/Soul-longrun-logs/m1-3-input/`；会话不读原始路径或私有材料。真实输出未到，M1-3 仍等作者运行。
+
+M1-4/EXP-010 2a、2b：未提交候选说明在 `scripts/qq-readonly/replay_gap_online.md`，**当前不得运行**。先修复上述前置远程路径问题、定向回归、独立复核并本地提交，再提供已收口版本命令；之后作者才按 #4/#5 验证私有链并把计数放到 `E:/Project/Soul-longrun-logs/m1-7-input/`。本轮未产生真实计数。
+
+M1-6/EXP-011 校准命令：以下整段供作者在本人 **pwsh** 终端执行，会真实调用已批准的裁判链；会话不代跑。按卡片固定 40 例缓存、120 次新盲判/0 生成、v1、seed 20261027、串行，沿用卡片原有阈值（默认派发前已知 tokens 1,000,000），不以 E-2 普通 track 的规则替换它。路径与环境变量名交互输入，不输入或回显 key 值；原评测若使用脱敏字典，必须提供相同实际字典。源不匹配、拒绝或失败按既有规则停止，不自动重试或恢复。
+
+```powershell
+$ErrorActionPreference = 'Stop'
+Set-Location -LiteralPath 'E:/Project/Soul'
+$env:PYTHONUTF8 = '1'
+Get-Command python -ErrorAction Stop | Out-Null
+$calibrationSets = Read-Host '原回放集目录完整路径'
+$calibrationHistory = Read-Host '作者指定的原 export JSONL 完整路径'
+$calibrationCache = Read-Host 'EXP-008 严格 40 例 C12 缓存目录完整路径'
+$calibrationKeyEnv = Read-Host '已在本终端设置的 API key 环境变量名称（只填变量名，不填 key）'
+if ($calibrationKeyEnv -cnotmatch '^[A-Za-z_][A-Za-z0-9_]*$') { throw '环境变量名格式错误，未运行校准' }
+$calibrationIdentifiers = Read-Host '原评测注册姓名/账号脱敏字典完整路径（原评测未使用才直接回车）'
+$calibrationRunName = 'judge-calibration-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + [guid]::NewGuid().ToString('N')
+$calibrationOut = Join-Path 'E:/SoulSyntheticLab' $calibrationRunName
+if (Test-Path -LiteralPath $calibrationOut) { throw '校准必须使用全新输出目录' }
+$calibrationArgs = @('-B', 'scripts/soul-eval/run.py', '--judge-calibration', '--track', 'reply',
+    '--sets', $calibrationSets, '--history', $calibrationHistory, '--c12-cache', $calibrationCache,
+    '--out', $calibrationOut, '--variants', 'V3', '--concurrency', '1', '--rubric-version', 'v1',
+    '--seed', '20261027', '--bridge-command', '["E:/Project/Soul/target/debug/examples/soul_eval_bridge.exe"]',
+    '--key-env', $calibrationKeyEnv, '--approved-egress')
+if (![string]::IsNullOrWhiteSpace($calibrationIdentifiers)) {
+    $calibrationArgs += @('--identifiers-json', $calibrationIdentifiers)
+}
+& python @calibrationArgs
+$calibrationExit = $LASTEXITCODE
+$calibrationReport = Join-Path $calibrationOut 'judge-calibration.report.json'
+Write-Output "校准退出码：$calibrationExit"
+Write-Output "若报告已生成，只向会话提供这一个完整路径：$calibrationReport"
+if ($calibrationExit -ne 0) { throw '校准未完整成功：停止，不自动重试、恢复或更换参数；保留失败' }
+```
+
+作者完成后只告知这一个实际报告完整路径；会话只读该文件，不列举目录、不读 private/config。若因传输失败中止，只记连接问题、缺测及实际完成分母，不出位置偏差结论。成功退出也仍需核对完整报告，不能由命令退出码单独推导测量已完成。
+
+- 2026-10-29 按 §2.3 收尾停止：已提交作者决定 `fb3b43e`、M1-3 准备 `3ddc33b` 及回执 `64df4fb`；实现子 agent 的上述范围外读取触发强制停止，M1-4 四候选及新增 UNC/映射盘反例留待恢复；没有真实源、端点、下载/安装或 push。
+  T-1、E-2 仍可做但本轮未开始，不能把此次停止写成“队列已清空”；M1-3 等获准逐例输出，M1-4 等修复/复核及作者私有验证，M1-6 等作者单报告路径，M1-7/8 等真实证据；#2 的选项占位仍未明确，#8/#9/#10 暂缓。
+  下一次恢复先核对此处候选与 HEAD，使用自包含任务卡并避免范围外资料读取，修复新增路径前置检查；随后 T-1/E-2，最后补作者输出。M0 已按原范围收口，M1 与 goal 均未完成；本轮回执提交后不再调用工具。
 ## 附录 A：`/goal` 文本
 
 在附录 B 启动的会话里发送：
