@@ -338,6 +338,10 @@ if ($calibrationExit -ne 0) { throw '校准未完整成功：停止，不自动�
 - 2026-10-29 E-4 `34a889a`：CPED AST-only7方法18失败子例先RED，修后7pass；222项原样完整Python/120.415秒/exit0，registry15卡及7工具测试exit0，独立只读评审核原始记录无阻塞。
   HTTP尝试现为1并发，首次结构化401/403后queued取消/后续无派发；只改停止传播，不改prompts/统计/endpoint/输出。未执行CPED顶层或读取CSV/真实env；本周期cped-red/green、python-final、cped-registry.*为证。
 
+- 2026-10-29 最终集成：根 `cargo test --workspace --all-targets --locked --offline` 加指定三项真实采集skip，1811pass/0fail/29ignore/3filtered exit0；桌面独立workspace同样过滤，168pass/0fail/0ignore/2filtered exit0。原根两项audit失败已由当前E0/denylist修复解除，不以规则豁免替代。
+  原始命令/退出码/分组汇总在本周期 `main-commands.md`、`root-synthetic.*`、`desktop-synthetic.*`；Python222、lab59、store155/core17/example7及严格Clippy/fmt证据见各回执。正式Windows、真实效果、advisories仍未完成，M1与整体goal未完成。
+  本轮仓内可做项收口，owner仅剩真实受限输出/私有运行/新来源/仓外清理器或工具；`handoff.md`和STATUS已更新，普通工程不再列owner决定。另一会话47行计划记录原样留dirty，本轮仅提交自己的hunks，不代签其工具失败或旧等待结论。
+
 ## 附录 A：`/goal` 文本
 
 在附录 B 启动的会话里发送：
