@@ -187,7 +187,8 @@ def parse_json_text(text):
 
 
 class Bridge:
-    def __init__(self, command, key_env, approved=False, timeout=240, identifiers=None, audit_path=None, dispatch_policy=None):
+    def __init__(self, command, key_env, approved=False, timeout=240, identifiers=None, audit_path=None, dispatch_policy=None,
+                 stop_on_first_transport_failure=False):
         if not approved:
             raise EvalError('EGRESS_APPROVAL_REQUIRED')
         if not command or not all(isinstance(part, str) for part in command):
@@ -197,6 +198,7 @@ class Bridge:
         self.command, self.key_env, self.timeout = command, key_env, timeout
         self.audit_path = str(audit_path) if audit_path is not None else ''
         self.dispatch_policy = dispatch_policy
+        self.stop_on_first_transport_failure = stop_on_first_transport_failure
         self.identifiers = identifiers or {'names': [], 'accounts': []}
         if not isinstance(self.identifiers, dict) or any(not isinstance(self.identifiers.get(key), list) or
                 any(not isinstance(value, str) or not value for value in self.identifiers[key]) for key in ('names', 'accounts')):
@@ -302,7 +304,8 @@ class Bridge:
             raise StopEgress(reason)
         if not response.get('ok'):
             fixed = 'BRIDGE_' + code if code in FIXED_BRIDGE_ERRORS else ('BRIDGE_HTTP_' + str(status) if type(status) is int and 400 <= status <= 599 else 'BRIDGE_REQUEST_FAILED')
-            if fixed in FATAL_BRIDGE_ERRORS and not (fixed == 'BRIDGE_TRANSPORT_FAILED' and self.dispatch_policy is not None):
+            if fixed in FATAL_BRIDGE_ERRORS and not (fixed == 'BRIDGE_TRANSPORT_FAILED' and self.dispatch_policy is not None
+                                                     and not self.stop_on_first_transport_failure):
                 with self._start_lock:
                     self.fatal_code = fixed
             raise EvalError(fixed)

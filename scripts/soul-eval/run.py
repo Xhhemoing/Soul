@@ -361,6 +361,53 @@ def _run_structured(args, out, cases, rows, identifiers):
         return 2 if bridge.stopped.is_set() else 0 if successful and cases else 1
 
 
+def positive_token_limit(value):
+    if not re.fullmatch(r'[1-9][0-9]*', value):
+        raise argparse.ArgumentTypeError('token limit must be a positive integer')
+    return int(value)
+
+
+def _run_ordinary(args, out, cases, rows, identifiers):
+    from run_lock import RunLock
+    with RunLock(out):
+        # Recheck while holding the shared output lock; ordinary runs do not resume.
+        if (out / 'dispatch.jsonl').exists() or any(
+                (out / f'{args.track}-{variant}.{suffix}').exists()
+                for variant in args.variants for suffix in ('private.jsonl', 'report.json')):
+            raise EvalError('OUTPUT_EXISTS')
+        policy = DispatchPolicy([out / 'dispatch.jsonl'],
+                                token_limit=args.token_limit if args.token_limit is not None else 4500000)
+        bridge = Bridge(json.loads(args.bridge_command), args.key_env, args.approved_egress, identifiers=identifiers,
+                        audit_path=out / 'dispatch.jsonl', dispatch_policy=policy,
+                        stop_on_first_transport_failure=True)
+        reports = []
+        missing = False
+        for variant in args.variants:
+            records = run_cases(cases, rows, bridge, args.track, variant, args.seed, args.concurrency, args.rubric_version)
+            report = aggregate(records, args.track, variant, args.seed)
+            report['rubric_version'] = args.rubric_version
+            report['bridge_fatal_code'] = bridge.fatal_code
+            report['stop_reason'] = bridge.stop_reason
+            report['stopped_after_refusal'] = bridge.stopped.is_set()
+            stats = policy.snapshot()
+            report['dispatch_budget'] = {
+                'token_limit': policy.token_limit,
+                'known_tokens': stats['known_tokens'] if stats['usage_known'] else None,
+                **{key: stats[key] for key in ('attempts', 'results', 'usage_known', 'usage_missing')},
+                'scope': 'cumulative across all variants and ledger dispatches: generation, judges, attribution and model-backed tools',
+                'limit_scope': 'admission uses settled known usage; missing and in-flight usage are unknown; the final request can exceed the limit',
+            }
+            report['natural_language_name_redaction'] = 'registered_dictionary' if args.identifiers_json else 'no_name_dictionary'
+            write_jsonl(out / f'{args.track}-{variant}.private.jsonl', records)
+            write_json(out / f'{args.track}-{variant}.report.json', report)
+            reports.append({key: value for key, value in report.items() if key != 'cases_detail'})
+            missing = missing or report['completed'] != len(cases) or not cases
+            if bridge.stopped.is_set() or bridge.fatal_code:
+                break
+        print(json.dumps(reports, ensure_ascii=True))
+        return 2 if bridge.stopped.is_set() else 1 if missing else 0
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--track', choices=('reply', 'chat', 'agent'), required=True)
@@ -369,6 +416,8 @@ def main(argv=None):
     parser.add_argument('--out', required=True)
     parser.add_argument('--variants', nargs='+', choices=('V2', 'V2+voice', 'V3', 'V3+voice'))
     parser.add_argument('--concurrency', type=int)
+    parser.add_argument('--token-limit', type=positive_token_limit,
+                        help='ordinary tracks only: shared known-token dispatch threshold; default 4500000; unknown/in-flight usage is not a hard cost cap')
     parser.add_argument('--paired-reply', action='store_true', help='serial V2 then V3 generation and paired-only scoring')
     parser.add_argument('--context-eval', action='store_true', help='EXP-008 V3 C12/C40/C12+R complete-triple comparison')
     parser.add_argument('--speaker-eval', action='store_true', help='EXP-009 V3 speaker IDs on the 40 completed EXP-008 C12 cases')
@@ -387,6 +436,8 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         structured = args.paired_reply or args.context_eval or args.speaker_eval or args.judge_calibration
+        if structured and args.token_limit is not None:
+            raise EvalError('TOKEN_LIMIT_REQUIRES_ORDINARY_TRACK')
         if args.rubric_version != 'v1' and args.track != 'reply':
             raise EvalError('RUBRIC_REQUIRES_REPLY_TRACK')
         args.concurrency = args.concurrency if args.concurrency is not None else 1 if structured else 4
@@ -429,26 +480,7 @@ def main(argv=None):
         identifiers = json.loads(Path(args.identifiers_json).read_text(encoding='utf-8-sig')) if args.identifiers_json else None
         if structured:
             return _run_structured(args, out, cases, rows, identifiers)
-        bridge = Bridge(json.loads(args.bridge_command), args.key_env, args.approved_egress, identifiers=identifiers,
-                        audit_path=out / 'dispatch.jsonl')
-        reports = []
-        missing = False
-        for variant in args.variants:
-            records = run_cases(cases, rows, bridge, args.track, variant, args.seed, args.concurrency, args.rubric_version)
-            report = aggregate(records, args.track, variant, args.seed)
-            report['rubric_version'] = args.rubric_version
-            report['bridge_fatal_code'] = bridge.fatal_code
-            report['stop_reason'] = bridge.stop_reason
-            report['stopped_after_refusal'] = bridge.stopped.is_set()
-            report['natural_language_name_redaction'] = 'registered_dictionary' if args.identifiers_json else 'no_name_dictionary'
-            write_jsonl(out / f'{args.track}-{variant}.private.jsonl', records)
-            write_json(out / f'{args.track}-{variant}.report.json', report)
-            reports.append({key: value for key, value in report.items() if key != 'cases_detail'})
-            missing = missing or report['completed'] != len(cases) or not cases
-            if bridge.stopped.is_set() or getattr(bridge, 'fatal_code', None):
-                break
-        print(json.dumps(reports, ensure_ascii=True))
-        return 2 if bridge.stopped.is_set() else 1 if missing else 0
+        return _run_ordinary(args, out, cases, rows, identifiers)
     except EvalError as error:
         print('EVAL_FAILED ' + str(error), file=sys.stderr)
         return 1
