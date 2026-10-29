@@ -100,7 +100,7 @@ M3、M4 是测量基础设施，M1 的项都在等作者时可以先做；M5 必
 | M0-3 | 完成（b7b7bd8；4967db3；配置 339c67b） | M0-2 | A 组 14 个文件：按实际候选独立重审，不读取旧禁读日志、不以修改时间转签。依 #1 复用已有工具，按附录 B 分项检查并实记公告失败后支持本地提交，不解锁 push/发布；本轮解阻同时最小修复桌面五条 path 依赖缺少版本和 CI 的桌面 deny 配置路径。然后提交 A 组。再单独提交：三线计划“当前执行顺序”指向本计划；STATUS（≤40 行）；证据复核末节“工具轮次交接”压缩进第 8 节，reviewer_a 越界保留；repository-workflow 注明先复用已有工具与绝对配置路径 | A 组 14 个路径；桌面 Cargo.toml、ci.yml；之后 STATUS、两份计划、证据复核、repository-workflow | 是（A 组含 soul-egress） |
 | M1-1 | 完成（63b2e97） | M0-3 | 评测结果可核查：结构化报告带逐例结果（case_id、各条件 fool/stance/assistant_tone、style、断言数、判定编造数、ai_side，不含正文）；盲判 options 显式按 A、B 构造，loopback 测试固定默认请求正文不变；精确 McNemar 与 Newcombe，保留 bootstrap 并加按 as_of 分块的敏感性分析；退化区间不当结论；归因标为“裁判的猜测”；可选 rubric v2，默认仍用旧 rubric | `scripts/soul-eval/` 的 run.py、paired_reply.py、context_eval.py、speaker_eval.py 与新增测试/统计模块；不含 eval_common.py、dispatch_policy.py、mcp_server.py | 否；统计口径和报告是否带出正文交评审核对 |
 | M1-2 | 完成（5a1aed3） | M1-1 | MCP 遇 403 即停：先写合成反例证明现在 403 后仍会派发，再与 eval_common 共用同一套拒绝分类 | mcp_server.py、test_mcp_server.py；必要时从 eval_common.py 提取共用函数 | 是 |
-| M1-3 | 可做 | M1-1 | 逐例指标转写准备：按 #3 只接收 case_id、条件、各指标 0/1 与 ai_side，正文/未知字段即拒绝，按既有 seed 补算缺失 ai_side；作者运行后会话仅读 m1-3-input 输出，补精确 McNemar/按 AI 位置拆分并写证据复核，未有真实输出前只记准备完成 | `research/analyses/` 新文件、证据复核 | 是（读真实运行的派生文件） |
+| M1-3 | 等作者运行 #3（准备 3ddc33b） | M1-1 | 逐例指标转写准备：按 #3 只接收 case_id、条件、各指标 0/1 与 ai_side，正文/未知字段即拒绝，按既有 seed 补算缺失 ai_side；作者运行后会话仅读 m1-3-input 输出，补精确 McNemar/按 AI 位置拆分并写证据复核，未有真实输出前只记准备完成 | `research/analyses/` 新文件、证据复核 | 是（读真实运行的派生文件） |
 | M1-4 | 可做 | M0-3 | 2b 接 D117 现有只读加密读取链：只复用现有入口，不新增取钥、注入或调试路径，不接受解密后的明文副本；合成测试加作者私有运行时上的验证回执 | `scripts/qq-readonly/` 新文件 | 是（D117） |
 | M1-5 | 完成（d93a48d；预登记 0e6cd97） | M1-1 | 裁判校准准备：先登记实验卡（问题、预算、停止条件，status planned）；runner 加换位双判和同位置重判，只复用 EXP-008 已缓存的 40 对草稿、不重新生成；合成/mock 验证；给出作者命令和调用数、tokens 估算 | soul-eval 新模式与测试、`research/experiments/` 新卡片 | 是（改动派发） |
 | M1-6 | 等作者运行/报告路径 #6 | M1-5 | 校准真实运行与入库：位置偏差和同位置重判一致性的估计写进运行记录与证据复核 | 运行记录、实验卡、证据复核 | 是 |
@@ -204,6 +204,9 @@ unittest 执行入口为 `E:/Project/Soul-longrun-logs/m0-1-unittest-runner.py`�
 - 2026-10-29 收到作者第 4 节回复：解锁 M1-3 白名单脚本准备、M1-4 仅新增文件及 E-2 tokens 上限；新增 T-1 原样 unittest 临时目录修复，逐项开发与独立评审后本地提交。
   作者本人运行转写/私有链/诊断/校准，会话仅只读 #3/#5 两个输出目录与 #6 将来指定的单份报告，不读原始私有运行/private/config；校准传输停止不作偏差结论。#2 仍含选项占位，未认定安全核对结果，#8/#9/#10 暂缓。
   本轮从干净 a637297 恢复，授权记录不等于任务或真实验证完成；先按队列准备 M1-3，再推进独立可做项，最终在本节交付作者命令与待运行回执，不联网、不下载/安装、不 push。
+- 2026-10-29 M1-3 准备：工具与作者命令提交 `3ddc33b`；严格 JSON/JSONL 白名单、未知/正文整份拒绝、不覆盖输出，缺失位置仅按历史 seed 假设补算；真实旧结构未提供，不猜 wrapper，真实分析未完成。
+  主线程 17 项/2.674 秒、registry 15 卡/7 项均 exit 0；独立 `m13_review` 无阻塞，暂存检查 exit 0。证据 `E:/Project/Soul-longrun-logs/m1-3-prep-*`，未读私有源或实际输出；本轮开始时两个获准输入目录尚不存在。
+  作者命令见 [M1-3 运行说明](../../research/analyses/2026-10-29-m1-3-author-run.md)；等作者输出再补精确检验/AI 位置拆分与证据复核，M1-3/M1 不标完成。下一可做项 M1-4。
 ## 附录 A：`/goal` 文本
 
 在附录 B 启动的会话里发送：
