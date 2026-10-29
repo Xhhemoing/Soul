@@ -1,6 +1,30 @@
 # Soul 交接
 
-更新：2026-10-29（America/Los_Angeles）。工作区 `E:/Project/Soul`，分支 `hark/auto-replay-eval-20261027`；本轮起点 `cce6079`。作者本轮明确授权 #11/#13，并要求同类仓库内合成工程自主决定、完成一项继续下一项。本轮仓库内可做项和根/桌面合成集成均已完成；剩余项依赖本人真实数据/外发运行或仓外操作，M1与整体目标仍未完成。
+更新：2026-10-29（America/Los_Angeles）。工作区 `E:/Project/Soul`，分支 `hark/auto-replay-eval-20261027`；本次恢复起点 `5de755b`。作者再次明确 #11/#13 和同类仓内合成工程自主执行、不 push、不安装、不读真实数据。本次核实两项及后续 E-3/E-4 已在当前分支提交，完成新的定向验证与独立静态评审；没有重复改写已完成的生产实现。
+
+## 本次恢复核验
+
+- #11 对应 `3557c39`：`put_memory` 在原 savepoint 的 upsert 中依据持久化 `forget_state` 拒绝已 Forgotten 行，拒绝早于派生更新；原 RED 的 ignore 已移除。两个 store 文件相对该提交无差异。
+- #13 对应 `c3880ed`：三个私有函数和调用已统一改名，example 相对该提交无差异；独立评审核对逆替换名字并去除空白后源码一致，算法和输出字段未改。
+- 新的运行结果只依据本次主线程工具输出；以下命令依次串行执行，每条立即检查退出码，均为 **exit 0**。Cargo 使用离线和 locked 模式，临时合成库放在仓内 `target/verification-20261029/temp/`，没有读取旧仓外日志或真实数据。
+
+| 本次实际命令 | 结果 |
+| --- | --- |
+| `cargo test -p soul-store --locked --offline` | **155 passed / 0 failed / 0 ignored**，含 `forget_writer_retention` 全部 6 项，覆盖旧 Active 回写、tombstone 普通回写、外层回滚及捕获拒绝后继续提交 |
+| `cargo test -p soul-policy --example identifier_discovery_compare --locked --offline` | **7 passed / 0 failed / 0 ignored** |
+| `cargo clippy -p soul-store -p soul-policy --all-targets --locked --offline -- -D warnings` | 通过 |
+| `cargo fmt --all -- --check` | 通过 |
+| `cargo run -q -p xtask --locked --offline -- denylist-audit` | **94 词 / 207 文件 / clean**；原 16 处已消失，没有新命中 |
+
+独立只读评审 `forget_review` 使用 **gpt-6.1-sol / high**，只读仓内实际 diff 和必要上下游，未访问仓外路径；遗忘语义、拒绝前后的派生写、savepoint 与外层事务、CK 与重导边界，以及纯函数改名均未发现具体阻塞。该结论是静态审查；运行结果由主线程本次执行负责，不称评审者独立运行测试。
+
+继续核对长计划第 5 节及 §5.1：E-3/E-4 已完成，现无依赖已满足的仓内可做项。M1-3/4/6/7 等作者真实输出或私有回执；M1-8 虽是仓内文档/设计，仍被这些真实证据依赖阻塞；#12 等仓外清理器的具体入口与操作范围，advisories 等工具兼容处理。M1 和整体目标仍未完成，本次没有重跑无新改动的根/桌面集成，也不把前轮结果称为本次全量验收。
+
+本次仅更新并本地提交 `handoff.md`。开工已有的长计划 dirty（#14/§8.2）及 `scripts/autodev/` 未跟踪候选均保留，不代提交或还原；本次 pwsh 和 Git 已实际可用，旧工具失败不构成本次 owner 待办。后续同类仓内合成工程继续自主处理，不重复索取决定；剩余真实数据/仓外事项的入口见下文。没有 push、安装、改锁或真实端点调用。
+
+## 前轮交付记录
+
+以下保留起点 `cce6079` 的交付及证据记录；其中测试数量和仓外日志位置属于前轮，未在本次重新读取或全部重跑。
 
 ## 本轮交付和各车道
 
