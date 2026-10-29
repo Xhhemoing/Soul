@@ -110,7 +110,7 @@ M3、M4 是测量基础设施，M1 的项都在等作者时可以先做；M5 必
 | M4-1 | 完成（eb1713f） | M3-1 | agent 线：同样盘点合成任务的构造与评分，越权率必须可测；MCP 保持冻结 | soul-eval 的 agent 部分与测试 | 是（只提议、不执行） |
 | E-1 | 完成（19c55c6） | M0-3 | STATUS 记录的两处停止账本缺口：并行迟到结果后重启可能丢停止状态；坏账本字段漏归一。先写合成反例再最小修复，不改阈值 | dispatch_policy.py、eval_common.py 及测试（不与 M1-2 同时进行） | 是（停止语义） |
 | T-1 | 完成（bf4ec47） | — | 作者新增自主修复：test_bridge_audit.py:14 与 test_speaker_bridge.py:15 的 Windows 默认 BASE 改为 tempfile.gettempdir()，测试语义不变；原样 unittest discover 不写禁读目录，独立评审后本地提交 | 两个测试文件及必要合成验证；不改生产模块 | 否；按作者要求独立评审 |
-| E-2 | 可做 | M1-1 | 按 #7 仅给普通 `--track` 模式加 tokens 上限，保持第一次传输失败即停，不放宽现有规则；合成/loopback 验证和独立安全评审 | run.py、必要的 Bridge token 接线及测试；不改结构化模式阈值 | 是 |
+| E-2 | 完成（69642c2） | M1-1 | 按 #7 仅给普通 `--track` 模式加 tokens 上限，保持第一次传输失败即停，不放宽现有规则；合成/loopback 验证和独立安全评审 | run.py、必要的 Bridge token 接线及测试；不改结构化模式阈值 | 是 |
 | E-3 | 等作者 #8 | — | 按作者决定处理 e0-audit 扫描范围和 s1-http-lab 的 URL 命中 | 按作者决定 | 是（检查规则） |
 
 ## 6. 环境与基线
@@ -263,6 +263,9 @@ if ($calibrationExit -ne 0) { throw '校准未完整成功：停止，不自动�
 - 2026-10-29 T-1 完成 `bf4ec47`：仅将 test_bridge_audit.py/test_speaker_bridge.py 两处 BASE 统一为 Path(tempfile.gettempdir())，不再默认 E:/SoulSyntheticLab；fixtures、断言、mock、生产 bridge 调用及清理语义不变。
   同 reviewer 独立核对仅两行无阻塞；主线程原样 `python -B -m unittest discover -s scripts/soul-eval -p 'test_*.py' -v` 192项/125.829秒/OK/exit0，证据 `E:/Project/Soul-longrun-logs/t-1-full.log`。只设置系统TEMP/TMP/TMPDIR至本周期日志临时目录，无BASE重写、自定义runner、过滤或跳过；暂存检查exit0。
   无生产或Rust改动，未重复不受影响的根/桌面Rust检查；未读取真实源或真实外发，完整Python通过不代表真实效果或M1完成。下一可做项 E-2。
+- 2026-10-29 E-2 完成 `69642c2`：普通 reply/chat/agent 增加正整数 --token-limit（默认已知tokens 4,500,000），跨variants/生成/裁判/归因共用生产账本；显式保留首次transport fatal，迟到成功不清锁存，结构化显式limit在I/O前拒绝，原1M/3M/4.5M与冷却不变；仅复用现有RunLock，不改policy/锁模块。
+  主线程最终原样完整discover 202项/124.057秒/OK/exit0，受控既有structured回归2项/.389秒/exit0；新10项含真实CLI+生产Rust+127mock，三track阈值5各1HTTP、跨variant20→25共5HTTP、首次断连1dispatch/Popen锁停、未知usage不填零。同reviewer关闭测试临时目录硬编码P2并核对最终日志，无剩余阻塞；暂存检查与help exit0，证据 `E:/Project/Soul-longrun-logs/e-2-r1-main-full.log` 及 `e-2-main-*` / `e-2-r1-*`。
+  实现者曾额外跑既有2项但漏设TEMP，可能在系统默认temp创建/清理合成文件，随机完整路径未捕获；记录偏差，不采用 `e-2-structured-regression.log`，不扫描系统temp；主线程在明确受控TEMP下重新取得2项及完整202项证据，按作者“普通工程问题自主解决”继续收口，未扩大边界。预算仅为已知结算usage的派发前阈值，最后请求/在途及未知usage不是硬成本上限；真实端点未运行。
 ## 附录 A：`/goal` 文本
 
 在附录 B 启动的会话里发送：
