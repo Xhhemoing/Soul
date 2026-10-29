@@ -16,6 +16,8 @@ import time
 from eval_common import EvalError, StopEgress, private_directory, safe_history, write_json
 from run import aggregate, attribution, bootstrap_ci, evaluate_reply, generation_case, token_count
 from run_lock import LOCK_NAME, exclusive_run
+from measurement import (ATTRIBUTION_SCOPE, check_rubric, conditions_projection, enrich_differences,
+                         require_rubric, require_conditions_rubric)
 
 SEED = 20261027
 VARIANTS = ('V2', 'V3')
@@ -109,7 +111,7 @@ def resume_ledger_paths(directory):
         raise EvalError('INVALID_RESUME_DISPATCH_METADATA') from None
 
 
-def _load_resume(directory, cases, seed):
+def _load_resume(directory, cases, seed, rubric_version='v1'):
     indexed = {case['case_id']: case for case in cases}
     saved = {}
     checkpoint = directory / CHECKPOINT
@@ -138,6 +140,7 @@ def _load_resume(directory, cases, seed):
         for record in saved.values():
             if all(_valid_condition(record['conditions'].get(variant), variant, seed) for variant in VARIANTS):
                 record.update(status='completed', reason=None, stage=None)
+        require_conditions_rubric(saved.values(), rubric_version)
         return saved
 
     try:
@@ -146,6 +149,7 @@ def _load_resume(directory, cases, seed):
         raise EvalError('INVALID_RESUME_REPORT') from None
     if report.get('track') != 'reply' or report.get('variant') != 'V2' or report.get('seed') != seed:
         raise EvalError('RESUME_SEED_OR_VARIANT_MISMATCH')
+    require_rubric(report, rubric_version)
     report_cases = {}
     for item in report.get('cases_detail', []):
         if item.get('case_id') in report_cases:
@@ -165,7 +169,8 @@ def _load_resume(directory, cases, seed):
             continue
         case, metadata = indexed[case_id], report_cases.get(case_id, {})
         condition = {key: copy.deepcopy(old[key]) for key in ('status', 'metrics', 'details', 'attribution') if key in old}
-        condition['source'] = {'variant': 'V2', 'seed': seed, 'kind': 'legacy_complete'}
+        require_rubric(old.get('source', {}), rubric_version)
+        condition['source'] = {'variant': 'V2', 'seed': seed, 'kind': 'legacy_complete', 'rubric_version': rubric_version}
         if old.get('contact_id') != case['contact_id'] or metadata.get('contact_hash') != _contact_hash(case['contact_id']):
             raise EvalError('RESUME_CASE_SOURCE_MISMATCH')
         if metadata.get('status') != 'ok' or metadata.get('metrics') != condition.get('metrics') or not _valid_condition(condition, 'V2', seed):
@@ -174,6 +179,7 @@ def _load_resume(directory, cases, seed):
     for case_id in LEGACY_INTERRUPTED & indexed.keys():
         saved[case_id] = _initial_record(indexed[case_id], seed) | {
             'status': 'interrupted_unknown', 'reason': 'LEGACY_TRANSPORT_OUTCOME_UNKNOWN'}
+    require_conditions_rubric(saved.values(), rubric_version)
     return saved
 
 
@@ -215,6 +221,8 @@ def run_configuration(path, expected, resume):
         return expected
     try:
         actual = json.loads(Path(path).read_text(encoding='utf-8'))
+        actual.setdefault('rubric_version', 'v1')
+        expected = {'rubric_version': 'v1', **expected}
         if {key: value for key, value in actual.items() if key not in ('case_order', 'source_revision')} != {
                 key: value for key, value in expected.items() if key not in ('case_order', 'source_revision')}:
             raise ValueError()
@@ -277,7 +285,8 @@ def _ratio_difference(records, seed, repetitions=2000, variants=VARIANTS):
     return result
 
 
-def paired_report(records, seed=SEED):
+def paired_report(records, seed=SEED, rubric_version='v1'):
+    require_conditions_rubric(records, rubric_version)
     complete = [record for record in records if record['status'] == 'completed' and
                 all(_valid_condition(record['conditions'].get(variant), variant, seed) for variant in VARIANTS)]
     variants = {}
@@ -294,6 +303,7 @@ def paired_report(records, seed=SEED):
     for metric in differences.values():
         metric['bootstrap_unit'] = 'paired_case'
     differences['fabricated_assertion_rate'] = _ratio_difference(complete, seed)
+    enrich_differences(differences, complete, VARIANTS, seed)
     contacts = Counter(record['contact_id'] for record in records)
     paired_contacts = Counter(record['contact_id'] for record in complete)
     states = Counter(record['status'] for record in records)
@@ -302,10 +312,12 @@ def paired_report(records, seed=SEED):
             'reused_v2': sum(record['conditions'].get('V2', {}).get('source', {}).get('kind') == 'legacy_complete' for record in records),
             'anonymous_contacts': len(contacts), 'max_cases_per_contact': max(contacts.values(), default=0),
             'paired_anonymous_contacts': len(paired_contacts), 'paired_max_cases_per_contact': max(paired_contacts.values(), default=0),
-            'variants': variants, 'paired_differences': differences,
+            'variants': variants, 'paired_differences': differences, 'rubric_version': rubric_version,
+            'failure_attribution_scope': ATTRIBUTION_SCOPE,
             'confidence_interval_scope': 'case bootstrap; overlapping contexts/contact correlation are not adjusted',
             'cases_detail': [{'case_id': record['case_id'], 'contact_hash': _contact_hash(record['contact_id']),
-                              'status': record['status'], 'reason': record.get('reason')} for record in records]}
+                              'status': record['status'], 'reason': record.get('reason'),
+                              'conditions': conditions_projection(record, VARIANTS, seed)} for record in records]}
 
 
 class _CheckpointJudge:
@@ -324,7 +336,8 @@ class _CheckpointJudge:
 
 
 @exclusive_run
-def run_paired(cases, rows, bridge, out, seed=SEED, resume_from=None, resume=False, source_revision=None):
+def run_paired(cases, rows, bridge, out, seed=SEED, resume_from=None, resume=False, source_revision=None, rubric_version='v1'):
+    check_rubric(rubric_version)
     if seed != SEED:
         raise EvalError('PAIRED_REQUIRES_SEED_20261027')
     if len({case['case_id'] for case in cases}) != len(cases):
@@ -340,7 +353,7 @@ def run_paired(cases, rows, bridge, out, seed=SEED, resume_from=None, resume=Fal
     if target.exists() and any(path.name != LOCK_NAME for path in target.iterdir()) and not resume:
         raise EvalError('OUTPUT_EXISTS')
     resume_directory = target if resume else prior_directory
-    saved = _load_resume(resume_directory, cases, seed) if resume_directory else {}
+    saved = _load_resume(resume_directory, cases, seed, rubric_version) if resume_directory else {}
     output = private_directory(out)
     policy = getattr(bridge, 'dispatch_policy', None)
     ensure_run_ledger(output, resume, policy)
@@ -353,7 +366,7 @@ def run_paired(cases, rows, bridge, out, seed=SEED, resume_from=None, resume=Fal
         raise EvalError('TORN_CHECKPOINT_REQUIRES_SEPARATE_OUTPUT')
     ordered = list(cases)
     random.Random(seed).shuffle(ordered)
-    expected = {'format': 'soul-paired-run-v1', 'seed': seed, 'variants': list(VARIANTS),
+    expected = {'format': 'soul-paired-run-v1', 'seed': seed, 'variants': list(VARIANTS), 'rubric_version': rubric_version,
                 'source_revision': source_revision, 'case_order': [case['case_id'] for case in ordered],
                 'case_sources': {case['case_id']: case_identity(case) for case in cases},
                 'dispatch_ledger_paths': [str(path) for path in policy.paths] if policy is not None else [str(output / 'dispatch.jsonl')]}
@@ -387,7 +400,7 @@ def run_paired(cases, rows, bridge, out, seed=SEED, resume_from=None, resume=Fal
                     continue
                 started = time.monotonic()
                 condition = {'status': 'generating', 'metrics': {}, 'details': {},
-                             'source': {'variant': variant, 'seed': seed, 'kind': 'new'}}
+                             'source': {'variant': variant, 'seed': seed, 'kind': 'new', 'rubric_version': rubric_version}}
                 record['conditions'][variant] = condition
                 record['stage'] = variant + ':draft'
                 _append_checkpoint(checkpoint, record)
@@ -403,7 +416,7 @@ def run_paired(cases, rows, bridge, out, seed=SEED, resume_from=None, resume=Fal
                 started = time.monotonic()
                 judge = _CheckpointJudge(bridge, record, condition, variant, checkpoint)
                 response = condition['details']['generation']
-                metrics, judgement = evaluate_reply(response, case, safe, history, judge, seed)
+                metrics, judgement = evaluate_reply(response, case, safe, history, judge, seed, rubric_version)
                 metrics['latency_ms'] = condition['generation_latency_ms'] + (time.monotonic() - started) * 1000
                 metrics['tokens'] = token_count(response)
                 condition['details']['judgement'] = judgement
@@ -425,7 +438,7 @@ def run_paired(cases, rows, bridge, out, seed=SEED, resume_from=None, resume=Fal
         except Exception:
             record['reason'] = 'EVALUATION_ERROR'
         _append_checkpoint(checkpoint, record)
-    report = paired_report(records, seed)
+    report = paired_report(records, seed, rubric_version)
     report['bridge_fatal_code'] = getattr(bridge, 'fatal_code', None)
     report['stop_reason'] = getattr(bridge, 'stop_reason', None)
     report['stopped'] = bridge.stopped.is_set()

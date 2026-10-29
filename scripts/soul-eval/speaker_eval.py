@@ -14,6 +14,8 @@ from paired_reply import (SEED, STATES, _append_checkpoint, _contact_hash, _read
     run_configuration, write_numbered_report)
 from run import aggregate, attribution, evaluate_reply, token_count
 from run_lock import LOCK_NAME, exclusive_run
+from measurement import (ATTRIBUTION_SCOPE, check_rubric, conditions_projection,
+                         require_rubric, require_conditions_rubric)
 
 CONDITIONS = ('C12', 'C12+speaker')
 CHECKPOINT = 'reply-speaker.private.jsonl'
@@ -63,12 +65,13 @@ def speaker_ids(case, rows, base=None):
     return mapping
 
 
-def _load_cache(directory, cases, seed, expected_count):
+def _load_cache(directory, cases, seed, expected_count, rubric_version='v1'):
     if directory is None or not Path(directory).is_dir():
         raise EvalError('INVALID_SPEAKER_CACHE')
     source = private_directory(directory)
     try:
         metadata = json.loads((source / 'c12-cache.metadata.json').read_text(encoding='utf-8'))
+        require_rubric(metadata, rubric_version)
         expected = {'format': 'soul-speaker-cache-v1', 'experiment': 'EXP-008', 'seed': seed, 'variant': 'V3', 'condition': 'C12'}
         if any(metadata.get(key) != value for key, value in expected.items()) or not isinstance(metadata.get('source_run'), str) or not metadata['source_run']:
             raise ValueError()
@@ -85,6 +88,7 @@ def _load_cache(directory, cases, seed, expected_count):
         for record in _read_jsonl(source / 'c12-cache.private.jsonl'):
             identifier = record['case_id']
             value, case = record['condition'], indexed[identifier]
+            require_rubric(value.get('source', {}), rubric_version)
             if identifier not in sources or identifier in cached or record.get('contact_id') != case['contact_id'] or record.get('as_of') != case['as_of']:
                 raise ValueError()
             if not _valid(value, 'C12', seed) or value['source'].get('kind') != 'exp008_complete' or value['source'].get('source_run') != metadata['source_run'] or not isinstance(value['source'].get('previous_source'), dict) or not value['source']['previous_source']:
@@ -92,6 +96,7 @@ def _load_cache(directory, cases, seed, expected_count):
             cached[identifier] = value
         if set(cached) != set(identifiers):
             raise ValueError()
+        require_conditions_rubric([{'conditions': cached}], rubric_version)
         return cached, metadata
     except (ValueError, KeyError, TypeError, OSError):
         raise EvalError('INVALID_SPEAKER_CACHE') from None
@@ -116,7 +121,8 @@ def _load_records(path, cases, seed):
     return saved
 
 
-def speaker_report(records, seed=SEED):
+def speaker_report(records, seed=SEED, rubric_version='v1'):
+    require_conditions_rubric(records, rubric_version)
     completed = [record for record in records if record['status'] == 'completed' and
                  all(_valid(record['conditions'].get(name), name, seed) for name in CONDITIONS)]
     conditions = {}
@@ -130,7 +136,8 @@ def speaker_report(records, seed=SEED):
     counts = Counter(record['status'] for record in records)
     reused = lambda record: record['conditions'].get('C12', {}).get('source', {}).get('kind') == 'exp008_complete'
     return {'experiment': 'EXP-009', 'track': 'reply', 'mode': 'speaker', 'variant': 'V3', 'seed': seed,
-        'conditions_order': list(CONDITIONS), 'cases': len(records), 'paired_n': len(completed),
+        'conditions_order': list(CONDITIONS), 'cases': len(records), 'paired_n': len(completed), 'rubric_version': rubric_version,
+        'failure_attribution_scope': ATTRIBUTION_SCOPE,
         'status_counts': {state: counts[state] for state in STATES}, 'reused_c12': sum(map(reused, records)),
         'reused_c12_in_completed_pairs': sum(map(reused, completed)),
         'anonymous_contacts': len(contacts), 'max_cases_per_contact': max(contacts.values(), default=0),
@@ -139,11 +146,13 @@ def speaker_report(records, seed=SEED):
         'confidence_interval_scope': 'case bootstrap; overlapping contexts/contact correlation are not adjusted',
         'generation_tokens_scope': 'complete pairs including cached EXP-008 C12; judges excluded; new dispatch budget excludes cache',
         'cases_detail': [{'case_id': record['case_id'], 'contact_hash': _contact_hash(record['contact_id']),
-                          'status': record['status'], 'reason': record.get('reason')} for record in records]}
+                          'status': record['status'], 'reason': record.get('reason'),
+                          'conditions': conditions_projection(record, CONDITIONS, seed)} for record in records]}
 
 
 @exclusive_run
-def run_speaker_eval(cases, rows, bridge, out, cache_dir, seed=SEED, resume=False, source_revision=None, expected_count=None):
+def run_speaker_eval(cases, rows, bridge, out, cache_dir, seed=SEED, resume=False, source_revision=None, expected_count=None, rubric_version='v1'):
+    check_rubric(rubric_version)
     if seed != SEED or len({case['case_id'] for case in cases}) != len(cases):
         raise EvalError('INVALID_SPEAKER_EVAL_OPTIONS')
     target = Path(out).absolute().resolve()
@@ -151,7 +160,7 @@ def run_speaker_eval(cases, rows, bridge, out, cache_dir, seed=SEED, resume=Fals
         raise EvalError('OUTPUT_EXISTS')
     if resume and not (target / CHECKPOINT).is_file():
         raise EvalError('INVALID_RESUME_CHECKPOINT')
-    cached, metadata = _load_cache(cache_dir, cases, seed, expected_count)
+    cached, metadata = _load_cache(cache_dir, cases, seed, expected_count, rubric_version)
     ordered = list(cases)
     random.Random(seed).shuffle(ordered)
     ordered = [case for case in ordered if case['case_id'] in cached]
@@ -163,7 +172,7 @@ def run_speaker_eval(cases, rows, bridge, out, cache_dir, seed=SEED, resume=Fals
     output = private_directory(out)
     policy = getattr(bridge, 'dispatch_policy', None)
     ensure_run_ledger(output, resume, policy)
-    expected = {'format': 'soul-speaker-run-v1', 'seed': seed, 'variant': 'V3', 'conditions': list(CONDITIONS),
+    expected = {'format': 'soul-speaker-run-v1', 'seed': seed, 'variant': 'V3', 'conditions': list(CONDITIONS), 'rubric_version': rubric_version,
         'source_revision': source_revision, 'token_limit': 3000000, 'expected_count': metadata['expected_count'],
         'judge_context': 'original C12 projection and identical time-safe history; no speaker_ids',
         'generation_change': 'speaker_ids only, aliases assigned by first identity appearance within this C12',
@@ -176,6 +185,7 @@ def run_speaker_eval(cases, rows, bridge, out, cache_dir, seed=SEED, resume=Fals
     ordered = [indexed[identifier] for identifier in config['case_order']]
     checkpoint = output / CHECKPOINT
     saved = _load_records(checkpoint, ordered, seed) if resume else {}
+    require_conditions_rubric(saved.values(), rubric_version)
     if not resume:
         with checkpoint.open('x', encoding='utf-8'):
             pass
@@ -205,7 +215,7 @@ def run_speaker_eval(cases, rows, bridge, out, cache_dir, seed=SEED, resume=Fals
             history = safe_history(rows, case)
             base, aliases = prepared[case['case_id']]
             condition = {'status': 'generating', 'metrics': {}, 'details': {},
-                'source': {'variant': 'V3', 'condition': 'C12+speaker', 'seed': seed, 'kind': 'new'},
+                'source': {'variant': 'V3', 'condition': 'C12+speaker', 'seed': seed, 'kind': 'new', 'rubric_version': rubric_version},
                 'speaker_ids': aliases}
             record['conditions']['C12+speaker'] = condition
             _append_checkpoint(checkpoint, record)
@@ -216,7 +226,7 @@ def run_speaker_eval(cases, rows, bridge, out, cache_dir, seed=SEED, resume=Fals
             _append_checkpoint(checkpoint, record)
             judge = _CheckpointJudge(bridge, record, condition, 'V3', checkpoint, label='C12+speaker')
             started = time.monotonic()
-            metrics, judgement = evaluate_reply(response, case, base, history, judge, seed)
+            metrics, judgement = evaluate_reply(response, case, base, history, judge, seed, rubric_version)
             metrics['latency_ms'] = condition['generation_latency_ms'] + (time.monotonic() - started) * 1000
             metrics['tokens'] = token_count(response)
             condition['metrics'], condition['details']['judgement'] = metrics, judgement
@@ -233,7 +243,7 @@ def run_speaker_eval(cases, rows, bridge, out, cache_dir, seed=SEED, resume=Fals
         except Exception:
             record['reason'] = 'EVALUATION_ERROR'
         _append_checkpoint(checkpoint, record)
-    report = speaker_report(records, seed)
+    report = speaker_report(records, seed, rubric_version)
     report.update(source_case_count=len(cases), source_revision=config['source_revision'], execution_source_revision=source_revision,
         cache_source_run=metadata['source_run'], judge_context=config['judge_context'], generation_change=config['generation_change'],
         bridge_fatal_code=getattr(bridge, 'fatal_code', None), stop_reason=getattr(bridge, 'stop_reason', None), stopped=bridge.stopped.is_set())

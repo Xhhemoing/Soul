@@ -13,6 +13,8 @@ from paired_reply import (SEED, STATES, EFFECTS, _append_checkpoint, _contact_ha
     run_configuration, write_numbered_report, ensure_run_ledger)
 from run import aggregate, attribution, bootstrap_ci, evaluate_reply, token_count
 from run_lock import LOCK_NAME, exclusive_run
+from measurement import (ATTRIBUTION_SCOPE, check_rubric, conditions_projection, enrich_differences,
+                         require_rubric, require_conditions_rubric)
 
 CONDITIONS = ('C12', 'C40', 'C12+R')
 CHECKPOINT = 'reply-context.private.jsonl'
@@ -54,7 +56,7 @@ def _retrieval_case(base, history, bridge):
     return base | {'context': context}, retrieved
 
 
-def _load_cache(directory, cases, seed):
+def _load_cache(directory, cases, seed, rubric_version='v1'):
     if directory is None:
         return {}, set(), None
     if not Path(directory).is_dir():
@@ -62,6 +64,7 @@ def _load_cache(directory, cases, seed):
     source = private_directory(directory)
     try:
         metadata = json.loads((source / 'c12-cache.metadata.json').read_text(encoding='utf-8'))
+        require_rubric(metadata, rubric_version)
         expected = {'format': 'soul-context-cache-v1', 'experiment': 'EXP-007', 'seed': seed, 'variant': 'V3', 'condition': 'C12'}
         if any(metadata.get(key) != value for key, value in expected.items()) or not isinstance(metadata.get('source_run'), str):
             raise ValueError()
@@ -78,6 +81,7 @@ def _load_cache(directory, cases, seed):
         for record in _read_jsonl(source / 'c12-cache.private.jsonl'):
             identifier = record['case_id']
             value = record['condition']
+            require_rubric(value.get('source', {}), rubric_version)
             case = indexed[identifier]
             if identifier not in completed or identifier in cached or record.get('contact_id') != case['contact_id'] or record.get('as_of') != case['as_of']:
                 raise ValueError()
@@ -86,6 +90,7 @@ def _load_cache(directory, cases, seed):
             cached[identifier] = value
         if set(cached) != set(completed):
             raise ValueError()
+        require_conditions_rubric([{'conditions': cached}], rubric_version)
         return cached, set(unknown), metadata
     except (ValueError, KeyError, TypeError, OSError):
         raise EvalError('INVALID_C12_CACHE') from None
@@ -129,10 +134,11 @@ def _differences(records, alternative, seed):
     for metric in metrics.values():
         metric['bootstrap_unit'] = 'paired_case'
     metrics['fabricated_assertion_rate'] = _ratio_difference(records, seed, variants=('C12', alternative))
-    return metrics
+    return enrich_differences(metrics, records, ('C12', alternative), seed)
 
 
-def context_report(records, seed=SEED):
+def context_report(records, seed=SEED, rubric_version='v1'):
+    require_conditions_rubric(records, rubric_version)
     completed = [record for record in records if record['status'] == 'completed' and
                  all(_valid(record['conditions'].get(name), name, seed) for name in CONDITIONS)]
     conditions = {}
@@ -146,7 +152,8 @@ def context_report(records, seed=SEED):
     counts = Counter(record['status'] for record in records)
     reused = lambda record: record['conditions'].get('C12', {}).get('source', {}).get('kind') == 'exp007_complete'
     return {'experiment': 'EXP-008', 'track': 'reply', 'mode': 'context', 'variant': 'V3', 'seed': seed,
-        'conditions_order': list(CONDITIONS), 'cases': len(records), 'triple_n': len(completed),
+        'conditions_order': list(CONDITIONS), 'cases': len(records), 'triple_n': len(completed), 'rubric_version': rubric_version,
+        'failure_attribution_scope': ATTRIBUTION_SCOPE,
         'status_counts': {state: counts[state] for state in STATES}, 'reused_c12': sum(map(reused, records)),
         'reused_c12_in_completed_triples': sum(map(reused, completed)),
         'inherited_interrupted_unknown': sum(record.get('inherited_interrupted_unknown', False) for record in records),
@@ -157,11 +164,13 @@ def context_report(records, seed=SEED):
         'generation_tokens_scope': 'complete triples including cached EXP-007 C12; judges excluded; fresh dispatch budget excludes cache',
         'cases_detail': [{'case_id': record['case_id'], 'contact_hash': _contact_hash(record['contact_id']),
             'status': record['status'], 'reason': record.get('reason'),
+            'conditions': conditions_projection(record, CONDITIONS, seed),
             'retrieved_ids': record['conditions'].get('C12+R', {}).get('selection', {}).get('retrieved_ids', [])} for record in records]}
 
 
 @exclusive_run
-def run_context_eval(cases, rows, bridge, out, cache_dir=None, seed=SEED, resume=False, max_completed=40, source_revision=None):
+def run_context_eval(cases, rows, bridge, out, cache_dir=None, seed=SEED, resume=False, max_completed=40, source_revision=None, rubric_version='v1'):
+    check_rubric(rubric_version)
     if seed != SEED or type(max_completed) is not int or not 1 <= max_completed <= 40:
         raise EvalError('INVALID_CONTEXT_EVAL_OPTIONS')
     if len({case['case_id'] for case in cases}) != len(cases):
@@ -175,13 +184,13 @@ def run_context_eval(cases, rows, bridge, out, cache_dir=None, seed=SEED, resume
         raise EvalError('OUTPUT_EXISTS')
     if resume and not (target / CHECKPOINT).is_file():
         raise EvalError('INVALID_RESUME_CHECKPOINT')
-    cached, unknown, cache_metadata = _load_cache(cache_dir, cases, seed)
+    cached, unknown, cache_metadata = _load_cache(cache_dir, cases, seed, rubric_version)
     output = private_directory(out)
     policy = getattr(bridge, 'dispatch_policy', None)
     ensure_run_ledger(output, resume, policy)
     ordered = list(cases)
     random.Random(seed).shuffle(ordered)
-    expected = {'format': 'soul-context-run-v1', 'seed': seed, 'variant': 'V3', 'conditions': list(CONDITIONS),
+    expected = {'format': 'soul-context-run-v1', 'seed': seed, 'variant': 'V3', 'conditions': list(CONDITIONS), 'rubric_version': rubric_version,
         'source_revision': source_revision, 'max_completed': max_completed, 'token_limit': 3000000,
         'judge_context': 'original C12 projection and identical time-safe history for every condition',
         'dispatch_ledger_paths': [str(path) for path in policy.paths] if policy is not None else [str(output / 'dispatch.jsonl')],
@@ -192,6 +201,7 @@ def run_context_eval(cases, rows, bridge, out, cache_dir=None, seed=SEED, resume
     ordered = [indexed[identifier] for identifier in config['case_order']]
     checkpoint = output / CHECKPOINT
     saved = _load_records(checkpoint, cases, seed) if resume else {}
+    require_conditions_rubric(saved.values(), rubric_version)
     if not resume:
         with checkpoint.open('x', encoding='utf-8'):
             pass
@@ -226,7 +236,7 @@ def run_context_eval(cases, rows, bridge, out, cache_dir=None, seed=SEED, resume
                 if _valid(record['conditions'].get(name), name, seed):
                     continue
                 condition = {'status': 'generating', 'metrics': {}, 'details': {},
-                    'source': {'variant': 'V3', 'condition': name, 'seed': seed, 'kind': 'new'},
+                    'source': {'variant': 'V3', 'condition': name, 'seed': seed, 'kind': 'new', 'rubric_version': rubric_version},
                     'selection': {'context_ids': [message['message_id'] for message in selected[name]['context']],
                                   'retrieved_ids': retrieved_ids if name == 'C12+R' else [], 'until': case['as_of'] - 1}}
                 record['conditions'][name] = condition
@@ -245,7 +255,7 @@ def run_context_eval(cases, rows, bridge, out, cache_dir=None, seed=SEED, resume
                 judge = _CheckpointJudge(bridge, record, condition, 'V3', checkpoint, label=name)
                 started = time.monotonic()
                 response = condition['details']['generation']
-                metrics, judgement = evaluate_reply(response, case, base, history, judge, seed)
+                metrics, judgement = evaluate_reply(response, case, base, history, judge, seed, rubric_version)
                 metrics['latency_ms'] = condition['generation_latency_ms'] + (time.monotonic() - started) * 1000
                 metrics['tokens'] = token_count(response)
                 condition['metrics'], condition['details']['judgement'] = metrics, judgement
@@ -267,7 +277,7 @@ def run_context_eval(cases, rows, bridge, out, cache_dir=None, seed=SEED, resume
         except Exception:
             record['reason'] = 'EVALUATION_ERROR'
         _append_checkpoint(checkpoint, record)
-    report = context_report(records, seed)
+    report = context_report(records, seed, rubric_version)
     report.update(max_completed=max_completed, source_revision=config['source_revision'], execution_source_revision=source_revision,
         judge_context=config['judge_context'],
         bridge_fatal_code=getattr(bridge, 'fatal_code', None), stop_reason=getattr(bridge, 'stop_reason', None), stopped=bridge.stopped.is_set())

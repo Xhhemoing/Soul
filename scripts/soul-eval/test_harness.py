@@ -19,7 +19,10 @@ class RunnerTests(unittest.TestCase):
         self.assertIsNotNone(self.run, 'unified runner is not implemented')
 
     def test_bootstrap_missing_is_unknown_not_zero(self):
-        self.assertEqual(self.run.bootstrap_ci([], seed=7), {'n': 0, 'mean': None, 'ci95': None})
+        missing = self.run.bootstrap_ci([], seed=7)
+        self.assertEqual({key: missing[key] for key in ('n', 'mean', 'ci95')}, {'n': 0, 'mean': None, 'ci95': None})
+        self.assertEqual(missing['ci_status'], 'unavailable')
+        self.assertFalse(missing['supports_directional_conclusion'])
         self.assertEqual(self.run.bootstrap_ci([1, 1], seed=7)['ci95'], [1.0, 1.0])
 
     def test_history_cutoff_is_strict_and_reference_is_removed(self):

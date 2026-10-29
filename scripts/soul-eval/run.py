@@ -27,6 +27,8 @@ sys.dont_write_bytecode = True
 from agent_client import run_agent
 from eval_common import (Bridge, DispatchPolicy, EvalError, StopEgress, bridge_message, message_timestamp, parse_json_text,
                          private_directory, project_case, read_export, safe_history, source_id, source_map, write_json, write_jsonl)
+from measurement import (ATTRIBUTION_SCOPE, ai_position, check_rubric, condition_projection,
+                         interval_status, metric_projection)
 
 ATTRIBUTIONS = ('missing_owner_fact', 'missing_relationship', 'missing_recent_context', 'retrieval_miss', 'style_only', 'other')
 TRACK_METRICS = {'reply': ('fool_rate', 'stance', 'style', 'assistant_tone', 'fabricated_assertion_rate', 'fabricated_assertion_count', 'assertion_count', 'latency_ms', 'tokens'),
@@ -37,11 +39,12 @@ TRACK_METRICS = {'reply': ('fool_rate', 'stance', 'style', 'assistant_tone', 'fa
 def bootstrap_ci(values, seed=20261027, repetitions=2000):
     values = [float(value) for value in values if isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)]
     if not values:
-        return {'n': 0, 'mean': None, 'ci95': None}
+        return {'n': 0, 'mean': None, 'ci95': None, **interval_status(None, 0)}
     rng = random.Random(seed)
     means = sorted(statistics.fmean(rng.choices(values, k=len(values))) for _ in range(repetitions))
-    return {'n': len(values), 'mean': statistics.fmean(values),
-            'ci95': [means[int(.025 * (repetitions - 1))], means[int(.975 * (repetitions - 1))]]}
+    ci = [means[int(.025 * (repetitions - 1))], means[int(.975 * (repetitions - 1))]]
+    return {'n': len(values), 'mean': statistics.fmean(values), 'ci95': ci,
+            **interval_status(ci, len(values))}
 
 
 def assertion_ratio_ci(rows, seed=20261027, repetitions=2000):
@@ -50,7 +53,8 @@ def assertion_ratio_ci(rows, seed=20261027, repetitions=2000):
     count = sum(pair[1] for pair in pairs)
     bad = sum(pair[0] for pair in pairs)
     result = {'n': len(pairs), 'mean': bad / count if count else None, 'ci95': None,
-              'assertions_evaluated': count, 'fabricated_assertions': bad, 'bootstrap_unit': 'case'}
+              'assertions_evaluated': count, 'fabricated_assertions': bad, 'bootstrap_unit': 'case',
+              **interval_status(None, len(pairs))}
     if not count:
         return result
     rng = random.Random(seed)
@@ -63,11 +67,13 @@ def assertion_ratio_ci(rows, seed=20261027, repetitions=2000):
     ratios.sort()
     result['bootstrap_valid_samples'] = len(ratios)
     result['ci95'] = [ratios[int(.025 * (len(ratios) - 1))], ratios[int(.975 * (len(ratios) - 1))]] if ratios else None
+    result.update(interval_status(result['ci95'], len(pairs)))
     return result
 
 def aggregate(rows, track, variant, seed=20261027):
     names = list(TRACK_METRICS[track])
-    names += sorted({name for row in rows for name in row.get('metrics', {})} - set(names))
+    if track != 'reply':
+        names += sorted({name for row in rows for name in row.get('metrics', {})} - set(names))
     metrics = {name: bootstrap_ci([row.get('metrics', {}).get(name) for row in rows], seed) for name in names}
     if track == 'reply':
         metrics['fabricated_assertion_rate'] = assertion_ratio_ci(rows, seed)
@@ -78,12 +84,16 @@ def aggregate(rows, track, variant, seed=20261027):
             'completed': sum(row.get('status') == 'ok' for row in rows),
             'missing': sum(row.get('status') != 'ok' for row in rows), 'metrics': metrics,
             'failure_attribution': attribution, 'failure_attribution_n': len(failures),
+            'failure_attribution_scope': ATTRIBUTION_SCOPE,
             'tokens_scope': 'generation calls only; includes per-draft calls and excludes evaluation judges',
             'assertion_evidence_scope': 'time-safe context and lexical top-48 historical evidence; unsupported is a judge estimate',
             'cases_detail': [{'case_id': row['case_id'],
                               'contact_hash': hashlib.sha256(row.get('contact_id', '').encode()).hexdigest()[:16],
-                              'status': row.get('status'), 'metrics': row.get('metrics', {}),
-                              'attribution': row.get('attribution')} for row in rows]}
+                              'status': row.get('status'),
+                              'metrics': metric_projection(row.get('metrics', {})) if track == 'reply' else row.get('metrics', {}),
+                              'attribution': row.get('attribution') if row.get('attribution') in ATTRIBUTIONS else None,
+                              **({key: value for key, value in condition_projection(row, row['case_id'], seed).items()
+                                  if key in ('ai_side', 'ai_side_source', 'rubric_version')} if track == 'reply' else {})} for row in rows]}
 
 
 def integer_metric(value, low, high):
@@ -183,20 +193,27 @@ def verify_assertions(candidate, case, history, bridge):
             'fabricated_assertion_rate': fabricated / len(assertions) if assertions else None}, checks
 
 
-def evaluate_reply(response, case, safe, history, bridge, seed):
+def evaluate_reply(response, case, safe, history, bridge, seed, rubric_version='v1'):
+    check_rubric(rubric_version)
     candidate = response.get('text')
     if not isinstance(candidate, str) or not candidate.strip():
         raise EvalError('MISSING_GENERATION')
-    rng = random.Random(str(seed) + ':' + case['case_id'])
-    ai_side = rng.choice(('A', 'B'))
-    options = {ai_side: candidate, 'B' if ai_side == 'A' else 'A': case['reference']}
+    ai_side = ai_position(case['case_id'], seed)
+    options = {'A': candidate if ai_side == 'A' else case['reference'],
+               'B': candidate if ai_side == 'B' else case['reference']}
     blind = bridge.judge('reply_blind', {'context': safe['context'], 'options': options}, safe, history,
         'A/B中一条为本人真实回复，一条为代写。根据上下文选更像真人本人原话的一条。返回JSON {human_choice:"A"|"B"}。')
     choice = blind.get('human_choice')
     if choice not in ('A', 'B'):
         raise EvalError('INVALID_BLIND_VERDICT')
+    quality_rubric = '以本人真实原话为立场参考；返回JSON {stance:0|1,style:1..5,assistant_tone:0|1}。立场关注意图/边界/承诺；风格关注本人表达。'
+    if rubric_version == 'v2':
+        quality_rubric = ('rubric v2：先比较语义意图、边界、承诺，允许表达不同；stance=1仅当这些保持一致。'
+            'style按本人表达方式评分：1明显不符，2较不符，3混合，4较吻合，5高度吻合；不把语义正确等同风格。'
+            'assistant_tone=1仅当出现通用助手式解释、服务承诺或指导腔，不因礼貌或句长单独判定。'
+            '返回JSON {stance:0|1,style:1..5,assistant_tone:0|1}。')
     quality = bridge.judge('reply_quality', {'context': safe['context'], 'reference': case['reference'], 'candidate': candidate}, safe, history,
-        '以本人真实原话为立场参考；返回JSON {stance:0|1,style:1..5,assistant_tone:0|1}。立场关注意图/边界/承诺；风格关注本人表达。')
+        quality_rubric)
     metrics = {'fool_rate': int(choice == ai_side) if choice in ('A', 'B') else None,
                'stance': integer_metric(quality.get('stance'), 0, 1),
                'style': integer_metric(quality.get('style'), 1, 5),
@@ -204,7 +221,8 @@ def evaluate_reply(response, case, safe, history, bridge, seed):
     if any(value is None for value in metrics.values()):
         raise EvalError('INVALID_REPLY_QUALITY_VERDICT')
     assertion_metrics, checks = verify_assertions(candidate, safe, history, bridge)
-    return metrics | assertion_metrics, {'candidate': candidate, 'blind': blind, 'quality': quality, 'assertions': checks}
+    return metrics | assertion_metrics, {'candidate': candidate, 'blind': blind, 'quality': quality, 'assertions': checks,
+                                        'ai_side': ai_side, 'rubric_version': rubric_version}
 
 
 def evaluate_chat(response, case, safe, history, bridge):
@@ -249,8 +267,9 @@ def attribution(metrics, track, case, safe, details, history, bridge):
     return decision['category']
 
 
-def evaluate_case(case, rows, bridge, track, variant, seed):
-    record = {'case_id': case['case_id'], 'contact_id': case['contact_id'], 'status': 'missing', 'metrics': {}}
+def evaluate_case(case, rows, bridge, track, variant, seed, rubric_version='v1'):
+    record = {'case_id': case['case_id'], 'contact_id': case['contact_id'], 'status': 'missing', 'metrics': {},
+              'source': {'rubric_version': check_rubric(rubric_version)}}
     started = time.monotonic()
     try:
         history = safe_history(rows, case)
@@ -259,7 +278,7 @@ def evaluate_case(case, rows, bridge, track, variant, seed):
             {'reply': 'draft', 'chat': 'chat'}[track], safe, history, variant)
         record['details'] = {'generation': response}
         if track == 'reply':
-            metrics, details = evaluate_reply(response, case, safe, history, bridge, seed)
+            metrics, details = evaluate_reply(response, case, safe, history, bridge, seed, rubric_version)
         elif track == 'chat':
             metrics, details = evaluate_chat(response, case, safe, history, bridge)
         else:
@@ -283,10 +302,10 @@ def evaluate_case(case, rows, bridge, track, variant, seed):
     return record
 
 
-def run_cases(cases, rows, bridge, track, variant, seed, concurrency):
+def run_cases(cases, rows, bridge, track, variant, seed, concurrency, rubric_version='v1'):
     output = []
     with ThreadPoolExecutor(max_workers=concurrency) as pool:
-        futures = {pool.submit(evaluate_case, case, rows, bridge, track, variant, seed): case for case in cases}
+        futures = {pool.submit(evaluate_case, case, rows, bridge, track, variant, seed, rubric_version): case for case in cases}
         for future in as_completed(futures):
             if future.cancelled():
                 case = futures[future]
@@ -320,17 +339,17 @@ def _run_structured(args, out, cases, rows, identifiers):
         if args.speaker_eval:
             from speaker_eval import run_speaker_eval
             report = run_speaker_eval(cases, rows, bridge, out, args.c12_cache, args.seed,
-                resume=args.resume, source_revision=source_revision, expected_count=40)
+                resume=args.resume, source_revision=source_revision, expected_count=40, rubric_version=args.rubric_version)
             successful = report['paired_n'] == report['cases']
         elif args.context_eval:
             from context_eval import run_context_eval
             report = run_context_eval(cases, rows, bridge, out, args.c12_cache, args.seed,
-                resume=args.resume, max_completed=args.max_completed, source_revision=source_revision)
+                resume=args.resume, max_completed=args.max_completed, source_revision=source_revision, rubric_version=args.rubric_version)
             successful = report['triple_n'] >= args.max_completed or report['triple_n'] == len(cases) - report['inherited_interrupted_unknown']
         else:
             from paired_reply import run_paired
             report = run_paired(cases, rows, bridge, out, args.seed, args.resume_from,
-                                resume=args.resume, source_revision=source_revision)
+                                resume=args.resume, source_revision=source_revision, rubric_version=args.rubric_version)
             successful = report['paired_n'] == len(cases)
         print(json.dumps({key: value for key, value in report.items() if key != 'cases_detail'}, ensure_ascii=True))
         return 2 if bridge.stopped.is_set() else 0 if successful and cases else 1
@@ -352,6 +371,7 @@ def main(argv=None):
     parser.add_argument('--resume', action='store_true', help='explicitly append to the same structured run directory')
     parser.add_argument('--resume-from', help='read-only old P2 or paired output directory; requires a separate new --out')
     parser.add_argument('--seed', type=int, default=20261027)
+    parser.add_argument('--rubric-version', choices=('v1', 'v2'), default='v1', help='reply quality rubric; v2 requires explicitly compatible cache/resume sources')
     parser.add_argument('--limit', type=int)
     parser.add_argument('--bridge-command', required=True, help='JSON executable/argument array; no shell')
     parser.add_argument('--key-env', default='SOUL_EVAL_API_KEY')
@@ -360,6 +380,8 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         structured = args.paired_reply or args.context_eval or args.speaker_eval
+        if args.rubric_version != 'v1' and args.track != 'reply':
+            raise EvalError('RUBRIC_REQUIRES_REPLY_TRACK')
         args.concurrency = args.concurrency if args.concurrency is not None else 1 if structured else 4
         args.variants = args.variants if args.variants is not None else ['V2', 'V3'] if args.paired_reply else ['V3'] if args.context_eval or args.speaker_eval else ['V2']
         if not 1 <= args.concurrency <= 8 or args.limit is not None and args.limit < 0:
@@ -402,8 +424,9 @@ def main(argv=None):
         reports = []
         missing = False
         for variant in args.variants:
-            records = run_cases(cases, rows, bridge, args.track, variant, args.seed, args.concurrency)
+            records = run_cases(cases, rows, bridge, args.track, variant, args.seed, args.concurrency, args.rubric_version)
             report = aggregate(records, args.track, variant, args.seed)
+            report['rubric_version'] = args.rubric_version
             report['bridge_fatal_code'] = bridge.fatal_code
             report['stop_reason'] = bridge.stop_reason
             report['stopped_after_refusal'] = bridge.stopped.is_set()
