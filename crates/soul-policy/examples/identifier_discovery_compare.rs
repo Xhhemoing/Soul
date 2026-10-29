@@ -235,13 +235,13 @@ fn run_method(method: Method, inputs: &Inputs) -> MethodOutputs {
     MethodOutputs { method, outputs }
 }
 
-fn score_positive(input: &str, expected: &str, actual: &str) -> bool {
+fn matches_positive_redaction(input: &str, expected: &str, actual: &str) -> bool {
     let expected = normalize(expected);
     // A fixture whose target vanished only through normalization cannot count.
     expected != normalize(input) && normalize(actual) == expected
 }
 
-fn score_negative(input: &str, actual: &str) -> bool {
+fn changes_negative_input(input: &str, actual: &str) -> bool {
     normalize(actual) != normalize(input)
 }
 
@@ -297,7 +297,7 @@ fn add_counts(counts: &mut Counts, positive: bool, hit: bool) {
     }
 }
 
-fn score(
+fn evaluate_outputs(
     inputs: &Inputs,
     labels: &Labels,
     outputs: &[MethodOutputs],
@@ -351,8 +351,8 @@ fn score(
         for run in outputs {
             let actual = &run.outputs[index];
             let hit = match &gold.expected_output {
-                Some(expected) => score_positive(&input.text, expected, actual),
-                None => score_negative(&input.text, actual),
+                Some(expected) => matches_positive_redaction(&input.text, expected, actual),
+                None => changes_negative_input(&input.text, actual),
             };
             add_counts(
                 report.by_method.entry(run.method).or_default(),
@@ -451,7 +451,7 @@ fn run() -> Result<(), &'static str> {
         .collect();
     let labels: Labels =
         serde_json::from_str(GOLD).map_err(|_| "embedded synthetic gold is invalid")?;
-    let report = score(&inputs, &labels, &outputs)?;
+    let report = evaluate_outputs(&inputs, &labels, &outputs)?;
     write_report(&path, &report)
 }
 
@@ -468,12 +468,12 @@ mod tests {
 
     #[test]
     fn normalization_alone_is_not_a_successful_redaction() {
-        assert!(!score_positive(
+        assert!(!matches_positive_redaction(
             "姓名：Ａｌｅｘ。",
             "姓名：[姓名]。",
             "姓名:Alex。"
         ));
-        assert!(!score_positive(
+        assert!(!matches_positive_redaction(
             "姓名：Ａｌｅｘ。",
             "姓名:Alex。",
             "姓名:Alex。"
@@ -484,20 +484,23 @@ mod tests {
     fn partial_mask_and_whole_sentence_removal_are_not_exact() {
         let input = "昵称：星河旅人；明天见。";
         let expected = "昵称：[姓名]；明天见。";
-        assert!(!score_positive(
+        assert!(!matches_positive_redaction(
             input,
             expected,
             "昵称：[姓名]旅人；明天见。"
         ));
-        assert!(!score_positive(input, expected, ""));
-        assert!(score_positive(input, expected, expected));
-        assert!(!score_positive(input, expected, "[姓名]"));
+        assert!(!matches_positive_redaction(input, expected, ""));
+        assert!(matches_positive_redaction(input, expected, expected));
+        assert!(!matches_positive_redaction(input, expected, "[姓名]"));
     }
 
     #[test]
     fn negatives_count_scrubbing_but_not_normalization_as_false_positives() {
-        assert!(!score_negative("预算：４５０００。", "预算:45000。"));
-        assert!(score_negative("预算：45000。", "预算：[账号]。"));
+        assert!(!changes_negative_input(
+            "预算：４５０００。",
+            "预算:45000。"
+        ));
+        assert!(changes_negative_input("预算：45000。", "预算：[账号]。"));
     }
 
     #[test]
@@ -512,7 +515,7 @@ mod tests {
     fn report_rejects_missing_method_output_instead_of_shrinking_the_denominator() {
         let inputs: Inputs = serde_json::from_str(INPUTS).unwrap();
         let labels: Labels = serde_json::from_str(GOLD).unwrap();
-        assert!(score(&inputs, &labels, &[]).is_err());
+        assert!(evaluate_outputs(&inputs, &labels, &[]).is_err());
     }
 
     #[test]
@@ -526,7 +529,7 @@ mod tests {
             .map(|method| run_method(method, &inputs))
             .collect();
         let labels: Labels = serde_json::from_str(GOLD).unwrap();
-        let report = score(&inputs, &labels, &outputs).unwrap();
+        let report = evaluate_outputs(&inputs, &labels, &outputs).unwrap();
         assert!(write_report(&path, &report).is_err());
         assert_eq!(std::fs::read(&path).unwrap(), b"preserve");
         // No input body, dictionary or candidate may become an output field/value.
