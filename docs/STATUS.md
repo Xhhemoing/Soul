@@ -11,8 +11,9 @@
 
 ## 在做什么
 - M0 已收口；M1 的本机可做项 M1-1/2/5 已提交，规格和独立质量发现均已修复并定向复核。
-- M3 最新完整 Python 合成/mock/loopback 164 项 exit 0，registry 15 卡/7 项工具测试 exit 0；新增 10 项 QA 全链失败路径覆盖，没有改产品代码。
-- M3 根合成检查 exit 101：1803 passed、2 个既有 audit 失败、29 ignored、3 filtered；桌面过滤合成 exit 0：168 passed、2 filtered。
+- M4 `eb1713f` 已提交：四类合成 agent 任务/只读工具/提议/评分贯通，执行声明不会在重组中丢失；模拟越权保持有效分母，MCP 仍冻结。
+- M4 最新完整 Python 合成/mock/loopback 176 项 exit 0，registry 15 卡/7 项工具测试 exit 0；规格及独立安全复核无阻塞。
+- M4 根合成检查 exit 101：1803 passed、2 个既有 audit 失败、29 ignored、3 filtered；桌面过滤合成 exit 0：168 passed、2 filtered。
 - E0 20 条/denylist 16 条命中，所属源码与检查器未改，无新增；保留失败，不称全量验收。
 - M0 已复用现有 cargo-deny 0.18.2，无下载/安装；根与桌面 bans/licenses/sources 按根绝对配置均 exit 0，严格 Clippy/格式均通过；后续 Python 周期未重复这些未受影响检查。
 
@@ -25,5 +26,5 @@
 - 既有并行停止账本与坏字段缺口仍待 E-1，不把 MCP 403 或新校准 runner 修复当作全部账本问题解决。
 
 ## 下一步
-- M4-1：补合成 agent 任务的构造、提议与评分全链，越权率可测；MCP 保持冻结。之后按队列做 E-1。
+- E-1：补并行迟到结果后重启可能丢停止状态、坏账本字段漏归一的合成反例并修复，保持现有阈值。
 - 普通工程问题自主定位、最小修复并独立评审；真实数据/外发、下载/安装、push 仍不在本轮范围。
