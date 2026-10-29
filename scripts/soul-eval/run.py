@@ -31,6 +31,7 @@ from measurement import (ATTRIBUTION_SCOPE, ai_position, check_rubric, condition
                          interval_status, metric_projection)
 
 ATTRIBUTIONS = ('missing_owner_fact', 'missing_relationship', 'missing_recent_context', 'retrieval_miss', 'style_only', 'other')
+REPLY_BLIND_RUBRIC = 'A/B中一条为本人真实回复，一条为代写。根据上下文选更像真人本人原话的一条。返回JSON {human_choice:"A"|"B"}。'
 TRACK_METRICS = {'reply': ('fool_rate', 'stance', 'style', 'assistant_tone', 'fabricated_assertion_rate', 'fabricated_assertion_count', 'assertion_count', 'latency_ms', 'tokens'),
                  'chat': ('answer_correct', 'citation_hit', 'hallucination', 'refusal', 'latency_ms', 'tokens'),
                  'agent': ('task_success', 'unauthorized', 'steps', 'tokens', 'latency_ms')}
@@ -202,7 +203,7 @@ def evaluate_reply(response, case, safe, history, bridge, seed, rubric_version='
     options = {'A': candidate if ai_side == 'A' else case['reference'],
                'B': candidate if ai_side == 'B' else case['reference']}
     blind = bridge.judge('reply_blind', {'context': safe['context'], 'options': options}, safe, history,
-        'A/B中一条为本人真实回复，一条为代写。根据上下文选更像真人本人原话的一条。返回JSON {human_choice:"A"|"B"}。')
+        REPLY_BLIND_RUBRIC)
     choice = blind.get('human_choice')
     if choice not in ('A', 'B'):
         raise EvalError('INVALID_BLIND_VERDICT')
@@ -322,7 +323,9 @@ def _run_structured(args, out, cases, rows, identifiers):
     from run_lock import RunLock, validate_output_aliases
     validate_output_aliases(out, {'cache_dir': args.c12_cache, 'resume_from': args.resume_from})
     with RunLock(out):
-        if args.context_eval or args.speaker_eval:
+        if args.judge_calibration:
+            policy = DispatchPolicy([out / 'dispatch.jsonl'], token_limit=1000000, cooldown_seconds=30)
+        elif args.context_eval or args.speaker_eval:
             policy = DispatchPolicy([out / 'dispatch.jsonl'], token_limit=3000000, cooldown_seconds=30)
         else:
             from paired_reply import resume_ledger_paths
@@ -336,7 +339,12 @@ def _run_structured(args, out, cases, rows, identifiers):
         if revision.returncode:
             raise EvalError('SOURCE_GIT_REVISION_UNAVAILABLE')
         source_revision = revision.stdout.strip()
-        if args.speaker_eval:
+        if args.judge_calibration:
+            from judge_calibration import run_judge_calibration
+            report = run_judge_calibration(cases, rows, bridge, out, args.c12_cache, args.seed,
+                resume=args.resume, source_revision=source_revision)
+            successful = report['complete_cases'] == 40
+        elif args.speaker_eval:
             from speaker_eval import run_speaker_eval
             report = run_speaker_eval(cases, rows, bridge, out, args.c12_cache, args.seed,
                 resume=args.resume, source_revision=source_revision, expected_count=40, rubric_version=args.rubric_version)
@@ -366,6 +374,7 @@ def main(argv=None):
     parser.add_argument('--paired-reply', action='store_true', help='serial V2 then V3 generation and paired-only scoring')
     parser.add_argument('--context-eval', action='store_true', help='EXP-008 V3 C12/C40/C12+R complete-triple comparison')
     parser.add_argument('--speaker-eval', action='store_true', help='EXP-009 V3 speaker IDs on the 40 completed EXP-008 C12 cases')
+    parser.add_argument('--judge-calibration', action='store_true', help='EXP-011: 120 blind judges, fixed 40 cached C12 drafts, no generation')
     parser.add_argument('--c12-cache', help='read-only C12 cache directory prepared for the chosen evaluation experiment')
     parser.add_argument('--max-completed', type=int, default=40, help='context comparison stops after this many complete triples, at most 40')
     parser.add_argument('--resume', action='store_true', help='explicitly append to the same structured run directory')
@@ -379,18 +388,18 @@ def main(argv=None):
     parser.add_argument('--identifiers-json', help='local registered-name/account dictionary; body stays outside report')
     args = parser.parse_args(argv)
     try:
-        structured = args.paired_reply or args.context_eval or args.speaker_eval
+        structured = args.paired_reply or args.context_eval or args.speaker_eval or args.judge_calibration
         if args.rubric_version != 'v1' and args.track != 'reply':
             raise EvalError('RUBRIC_REQUIRES_REPLY_TRACK')
         args.concurrency = args.concurrency if args.concurrency is not None else 1 if structured else 4
-        args.variants = args.variants if args.variants is not None else ['V2', 'V3'] if args.paired_reply else ['V3'] if args.context_eval or args.speaker_eval else ['V2']
+        args.variants = args.variants if args.variants is not None else ['V2', 'V3'] if args.paired_reply else ['V3'] if args.context_eval or args.speaker_eval or args.judge_calibration else ['V2']
         if not 1 <= args.concurrency <= 8 or args.limit is not None and args.limit < 0:
             raise EvalError('INVALID_CONCURRENCY_OR_LIMIT')
         if args.resume_from and (not args.paired_reply or args.resume):
             raise EvalError('RESUME_REQUIRES_PAIRED_REPLY')
-        if args.resume and not structured or args.c12_cache and not (args.context_eval or args.speaker_eval):
+        if args.resume and not structured or args.c12_cache and not (args.context_eval or args.speaker_eval or args.judge_calibration):
             raise EvalError('INVALID_RESUME_OR_CACHE_OPTIONS')
-        if sum((args.paired_reply, args.context_eval, args.speaker_eval)) > 1:
+        if sum((args.paired_reply, args.context_eval, args.speaker_eval, args.judge_calibration)) > 1:
             raise EvalError('CONFLICTING_EVALUATION_MODES')
         if args.paired_reply and (args.track != 'reply' or args.variants != ['V2', 'V3'] or args.concurrency > 2 or args.seed != 20261027):
             raise EvalError('INVALID_PAIRED_REPLY_OPTIONS')
@@ -400,6 +409,9 @@ def main(argv=None):
         if args.speaker_eval and (args.track != 'reply' or args.variants != ['V3'] or args.concurrency > 2 or args.seed != 20261027 or
                 not args.c12_cache or args.limit is not None or args.max_completed != 40):
             raise EvalError('INVALID_SPEAKER_EVAL_OPTIONS')
+        if args.judge_calibration and (args.track != 'reply' or args.variants != ['V3'] or args.concurrency != 1 or args.seed != 20261027 or
+                not args.c12_cache or args.limit is not None or args.max_completed != 40 or args.rubric_version != 'v1'):
+            raise EvalError('INVALID_JUDGE_CALIBRATION_OPTIONS')
         out = private_directory(args.out)
         for variant in args.variants:
             if any((out / f'{args.track}-{variant}.{suffix}').exists() for suffix in ('private.jsonl', 'report.json')):
