@@ -335,6 +335,8 @@ if ($calibrationExit -ne 0) { throw '校准未完整成功：停止，不自动�
 
 ### 8.2 本次恢复的合并交接（2026-10-29）
 
+> 历史交接：下述 pwsh 不可用、未提交、#8/#9/#11/#13 等待决定的状态已被后续修复回执及 §8.3 取代；保留原文供追溯，不作为当前任务队列。
+
 本次 `/goal` 只核对现有队列与交接：第 5 节 M/E 线均已完成或等作者/依赖，§5.1 P-1～P-4 的本机切片均已交付，池子不自行加项。按当前指示每周期一项，不沿用 §2.6 历史单次 Claude 外发与并行实现授权；本次没有真实数据读取、联网、端点调用、下载、安装、改锁或 push。主线程只读 Git 的 HEAD/ref 文件取得分支 `hark/auto-replay-eval-20261027`、引用值 `659135f58a37827defd5490ba62c504132a4311f`，这不替代 `git status`、`git log` 或 dirty 核验。命令预检在 `Get-Command pwsh` 失败（exit 1），未执行后续 Git；另一次资料读取在技能权限拒绝处停止。当前没有可证明通过的本轮测试或本地提交。
 
 收尾时 ref 又变为 `c3880ed7055bf9fe9ee4e6cc713627f18f3e9765`，中间有外来 `3557c39875e28aedc9fca7e26dc0a7621b78902f`（`fix(store): reject forgotten memory overwrites`）和 `c3880ed`（`refactor(policy): clarify redaction match names`）。主线程仅只读 Git ref/reflog/loose objects 核对归属：这两个 HEAD 之间本计划的 tracked blob 未变，且与本次开始读到的计划一致，本次 §8.2 尚未被提交。按 §2.3 保留外来提交，不还原、不暂存、不代签；未审其源码/测试/授权，不能仅凭提交标题把 #11 或其他待办改为完成，也不能把历史 RED 当当前源码实测。独立 reviewer 只核对仓内计划/STATUS 及本节，仓外访问无；其结论仅支持队列文字状态和交接，不支持新提交或历史测试通过。
@@ -391,6 +393,48 @@ if ($PSVersionTable.PSEdition -ne 'Core') { throw '需要 pwsh；停止，不退
   原始命令/退出码/分组汇总在本周期 `main-commands.md`、`root-synthetic.*`、`desktop-synthetic.*`；Python222、lab59、store155/core17/example7及严格Clippy/fmt证据见各回执。正式Windows、真实效果、advisories仍未完成，M1与整体goal未完成。
   本轮仓内可做项收口，owner仅剩真实受限输出/私有运行/新来源/仓外清理器或工具；`handoff.md`和STATUS已更新，普通工程不再列owner决定。另一会话47行计划记录原样留dirty，本轮仅提交自己的hunks，不代签其工具失败或旧等待结论。
 
+## 8.3 本地分支集成与状态整理（2026-10-29）
+
+本次交互会话由作者要求整理项目状态、合并项目分支并给下一阶段建议；作者随后明确只完成本地合并，远端候选和剩余步骤留待后续。目标是让 `E:/Project/Soul` 的本地 `main` 包含已开发成果和一份能继续工作的状态说明；不 push、不改 Actions 设置、不删除分支、不启动真实采集或模型请求。此项是交互集成任务，不启动 autodev 周期，也不修改其授权范围。
+
+- 起点：本地及远端 `main` 为 `8aae8f3`，近期开发 `hark/auto-replay-eval-20261027` 为 `bb47849`，主干独有 0、候选独有 203 个提交；根目录仅有两个脚本目录中的未跟踪 Python 字节码，保留。
+- 顺序：核验分支祖先和等价补丁 → 在隔离工作区整理状态与下一阶段建议 → 独立只读审查安全相关候选 → 主线程串行运行根/桌面合成测试及现有静态审计、前端和评测回归 → 提交本次文档 → 本地 main 快进并回读。
+- 分支差异按实际内容选择；历史审计、替代算法和独立 BeadFlow 不机械并入。`codex/branch-convergence-20260927` 的遗忘修复需与当前实现核对，不从提交未被包含就推断缺失。
+- 验收：本地 main 包含所选候选、现有数据/未跟踪文件保留；STATUS ≤40 行；分支处置、命令退出码、失败/排除/未验证和下一完整结果记录在此；远端 main 保持原位。合成验证排除 AGENTS 指明的三项真实采集测试，不签发 G-L/G-W/G-M 或回复质量通过。
+- 本轮日志：`E:/Project/Soul-longrun-logs/integration-20261029/`；隔离工作区 `C:/Users/86080/.codex/worktrees/soul-integration-20261029/Soul`，`codex/soul-integration-20261029`。只为编译缓存和既有前端依赖建立被忽略的目录 junction，保持原有 root/desktop target 位置，不改锁文件。
+- 当前：只读审查及验证待完成；本节后续补实际结果，不沿用历史绿灯。GitHub Actions 只读查询为 `enabled=false`；查询未推送的 `bb47849` check-runs 得到 422，表示远端没有该提交，不能记作 CI 运行失败或通过。
+
+### 分支处置
+
+| 分支/类别 | 核验与处置 |
+| --- | --- |
+| hark/auto-replay-eval-20261027 @ bb47849 | main 的后继，203 个提交；作为本轮本地集成来源 |
+| codex/q203-cost-decomposition-20260925 @ 5dd8e4c | 已为候选祖先，q2_scale.rs 亦相同 |
+| codex/soul-rebuild-20261019 @ 4f19cc2、codex/soul-review-20261024 @ 288c279 | 已为候选祖先，无需重复合并 |
+| arena/01a0e375-soul @ efcaf8c、cursor/m0-3-win11-gw @ 9700949 | 已为候选祖先，产品补丁已纳入 |
+| codex/branch-convergence-20260927 @ b277e47 | 保留分叉历史；锁内遗忘 scope 重验已由 b47ddfa 及后续实现覆盖，Windows manifest/实际 ExitCode 亦存在，不回灌旧状态 |
+| codex/soul-unified-loop-design-20261016 @ 64faa56 | 非祖先，但8个设计/参考文件与候选相同，无需补合 |
+| release-candidate、val01、agent/dev-sota、旧Goal1审计/算法备选 | 保留原分支与证据；未发现必须抢救的缺失补丁，不机械合并历史状态/替代实现 |
+| cursor/bead*、beadflow-integration | 独立 sibling，不合入 Soul |
+
+核验由 branch_audit（gpt-6.1-sol/high）只读执行，依据 merge-base、rev-list、git cherry 与定向文件比较；不把 patch 不等价直接当作产品遗漏。全部分支保留，不关闭远端 PR。
+
+### 下一阶段建议与验收
+
+下一完整结果仍是 **M1 测量可信报告**：作者能知道现有回复效果证据支持什么、主要缺口是什么、下一次只比较哪一项。产品已有导入、本地选材/检索、起草预览与单次批准、结果回读及纠正遗忘；QQ 私有接入、真实质量、原生窗口和发布验收仍缺证据。M3/M4 合成接线不代表真实 QA/agent 效用。
+
+1. 先完成 M1-3：按[逐例转写说明](../../research/analyses/2026-10-29-m1-3-author-run.md)由作者运行，只交获准目录内封闭白名单结果；核验 AI 位置、条件、逐例配对、缺测和精确检验。
+2. M1-4/7：作者按[只读链 2a/2b](../../scripts/qq-readonly/replay_gap_online.md)运行，仅交计数和回执；CONSUMED、exit 0、cleanup_confirmed=true、DIAGNOSTIC_OK 均满足才接纳，缺测不填零。
+3. M1-6：完成既有40对缓存的120次新盲判、0次新生成，只交指定 judge-calibration.report.json；报告位置偏差、换位/重判一致性、区间与失败/成本分母。
+4. M1-8：依赖齐全后更新证据复核和实验卡，形成可复算的汇总；M2 在缺口占位/引用目标与生产组装下V2/V3比较中只选一项，明确可检出差异、配对数及预算，另行批准真实运行。
+
+验收沿用 §3，不新增 gate：M1各项有实际证据和来源；逐例与总计能相互核对；失败、拒绝、未知和缺测完整保留；统计可复算；报告明确仍无法分辨的原因。输入未到时保留等待，不追加记忆、语义检索或生产V3功能，也不解冻MCP。
+
+### 本轮失败与验证进度
+
+- 首次根合成测试使用默认编译并行度，在编译阶段因 Windows 页面文件/提交内存不足报 os error 1455，exit 101；root-synthetic.log 与 exit.txt 保留。没有运行到完整测试，不能据此判定产品用例失败。改为 CARGO_BUILD_JOBS=1 后重跑同一命令，结果待补。
+- 独立只读评审 integration_review（gpt-6.1-sol/high，专用角色不可用时使用default只读）发现 autodev linked worktree 漏监测 common Git metadata；原保护只查 absolute-git-dir。autodev_fix 已用临时Git库和fake CLI复现并修复，提交5769e5c；完整37用例exit0，独立只读复审无阻塞。未调用真实Codex/Claude服务。
+- 文档整理覆盖当前STATUS、计划、handoff和分支关系。未完成自10月22日起全部历史设计/研究材料的完整周期整理；剩余历史材料的归属/引用复核继续保留待办，不将本轮算作完整整理或顺延原到期日。
 ## 附录 A：`/goal` 文本（已废止，见 D128）
 
 在附录 B 启动的会话里发送：
