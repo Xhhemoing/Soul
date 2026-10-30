@@ -465,6 +465,8 @@ if ($PSVersionTable.PSEdition -ne 'Core') { throw '需要 pwsh；停止，不退
 
 原目录现为 `codex/soul-workspace-preserved-20261029 @ 8aae8f3`；切换发生在同一提交，没有移动或覆盖文件。回读清单771项全部存在、0项大小变化，见 `source-preservation.json`。后续继续开发使用上述 main 工作区；原目录不是最新 main，不能依据其文件状态判断本轮未合并。集成分支、保留分支及历史分支均未删除。
 
+作者随后回复旧确认问题，明确同意备份重叠文件后完成本地合并。因main已完成合并，本次补做复制备份，原文件继续原位保留：`E:/Project/Soul-longrun-logs/integration-20261029/overlapping-files-backup-20261030-055446/`，771文件共9,838,847字节，与原目录逐文件字节比较771/771一致，较原清单0项大小变化。记录为该目录的 `backup-summary.json` 与 `backup-verification.csv`；未重复合并、移动文件或更改远端。
+
 - 2026-10-29 本地集成回执：近期开发线及必要autodev修复已合入main；上述本轮合成测试与静态检查完成，独立只读分支/安全/状态核验无未处理阻塞；原目录文件保留、远端不动。
   遗留：完整依赖公告检查因CVSS4.0解析失败；真实M1输入、原生/发布验收、完整历史材料整理及后续远端交付按原范围继续，不把这些缺口记为通过。
 ## 附录 A：`/goal` 文本（已废止，见 D128）
