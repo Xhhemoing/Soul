@@ -13,6 +13,7 @@
 - M0完成；M1工程切片已提交，裁判校准连续两次未达可继续门槛，按作者规则停止。
 - 当前工作树 E:/Project/Soul-voice、分支 codex/soul-voice-20261030；原 preserved 工作区未切换、未清理。
 - 尚未启动 V0 dev、第二裁判及 M2–M6；没有本人声音效果过线证据。
+- 本次测试思路、数据构造、实际配置、失败过程与证据限制已归档到 [EXP-006](../research/experiments/EXP-006-auto-replay-eval/README.md)，两轮结果含95% CI和机器可读记录。
 
 ## 卡在哪
 

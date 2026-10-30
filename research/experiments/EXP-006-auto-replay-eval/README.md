@@ -1,8 +1,138 @@
-# EXP-006 运行方式（公开数据 pilot）
+# EXP-006 本次测试的方法与过程
 
-```bash
-cd research/experiments/EXP-006-auto-replay-eval
-for f in train_split valid_split test_split; do curl -sLO https://raw.githubusercontent.com/scutcyr/CPED/main/data/CPED/$f.csv; done
-python3 cped_pilot.py gpt-6.1-sol gpt-5.6-sol   # 生成模型 裁判模型；端点 key 由网关/环境注入
-```
-CPED 数据不入库。结果汇总见 runs/。
+记录范围：2026-10-29 至 2026-10-30 的 M1 回放构集、裁判校准、工程回归与凭据共享验证。此文记录已执行工作，当前不发起模型调用，仍停在 M1。
+
+结果与结论统一见 [card.md](card.md)，机器可读记录在 [runs/](runs/)；数据授权与规模见[数据集登记](../../datasets/registry.md)的 DS-007。历史 CPED pilot 为 DS-008，与本次 QQ 结果分开。
+
+## 测试思路
+
+先建立可相信的自动评测，再比较“像不像作者”，避免把裁判位置偏好、引用回显或泄题误判为生成质量。顺序为：合成夹具验证 → 时间安全构集 → 生产外发路径验证 → 真人/真人与换序校准 → 第二裁判 → V0 dev。后两项未到达，不提前生成基线或做 M2。
+
+预先约定：真人/真人控制选择率在 40–60%，交换 A/B 后选择同一条实际回复的比例至少 85%；主校准通过后，第二裁判抽 60 例看方向。单次最多 3,000,000 tokens，并发实际为 1；401、审批拒绝、将超预算立即停止。客户端还在 usage 未知、传输或结果无效时停止并保留未结算预留。
+
+校准 `fool` 表示选择“另一条真实回复”的比例；正式 V0 的 `fool_rate` 才是把生成回复选为真人的比例。两者分开登记。
+
+## 数据构造
+
+1. 只使用作者指定的仓库外导出，先核对文件、header/version 和 3,468 行；不读其同目录其他来源或日常数据库。
+2. 按会话、时间与消息 ID 排序，同一发送者连续消息按换行合成一轮。本人回复至少 2 字符且非纯表情/媒体占位才入候选。
+3. 群聊中最近一位他人的连续发言为目标，保留前至多 12 轮多人对话。前轮与本人回复同秒时，不能证明严格早于，排除该例。
+4. 对全部 593 个合格位置先按时间切分，最近 `ceil(15%)` 为 test；边界同时间的例子全部归 test。随后按被回复方均额分配，联系人内部按时间均匀取样，限制 dev≤240/test≤60，不补足缺少的样本。
+5. 最终 dev 240/test 60；300 个上下文检查通过，最长 2,754 字符。这里只验证 test 构造，未在 test 上生成或评分。
+6. 事实核验历史只能取严格早于用例时点的消息；全文和中间材料仅留仓库外，仓库记录仅含统计、用例 ID、联系人哈希与运行元数据。
+
+这是单群限定文字切片，不是完整 QQ 历史；dev/test 覆盖 6/8 位被回复方，联系人分布与样本量不等，不能推广到全部好友、私聊或未提供的历史。
+
+## 实际配置与统计
+
+| 项目 | 值或实际状态 |
+|---|---|
+| 主裁判 | gpt-6-sol，两轮均只派发盲判 |
+| 计划生成 / 第二裁判 | gpt-6.1-sol，均未派发 |
+| 路径 | Drafter.redact → E1 serializer → soul-egress；Python 不复制生产起草提示词 |
+| 指令与材料 | 裁判指令为 soul-policy 固定常量，案例放引用字段，响应只按 JSON 数据处理 |
+| 请求输出上限 | max_completion_tokens=2048 |
+| 模型采样 | 未显式发送 temperature、top_p、模型 seed；服务端默认值未知 |
+| 本机 A/B 种子 | 20261030，只控制候选位置，不代表模型确定性 |
+| Bootstrap | 2,000 次，种子 20261030，整对用例有放回抽样；2.5%/97.5% 分位线性插值 |
+| 超时 | Rust 传输 120 秒；Python 子进程等待 180 秒 |
+| 预留 | 序列化请求 UTF-8 字节数 + 输出上限 + 65,536 网关余量，是估计，不是计费证明 |
+| 派发记账 | 离线 prepare → ledger write/flush/fsync 预留 → dispatch → usage 结算；未知不填零 |
+| 标识清单 | bridge 显式 names/accounts 均为空；仍走现有通用 redactor，不代表完整匿名保证 |
+
+CI 描述已观察的前缀，未按联系人/群聊相关性聚类，未修正提前停止选择影响。已知 tokens 是已返回 counter 的相加，不是美元费用或账单准确性证明。
+
+## 真人控制与换序
+
+第一条是真实目标回复；另一条从早于用例时点的本人历史单条消息里选择，长度≥2且文本不同。01 取最近一条，没有排除可见上下文，事后查出计划 60/60 对照都已回显。
+
+02 排除上下文消息 ID，以及文本已出现在任何可见上下文中的候选，再取最近一条，按 dev 顺序最多 60 对。预检回显为 0/60，选中对照全部通过回放文字过滤。
+
+对照来自单条历史消息，不要求完整合并轮；未做语义相似、同请求意图或同被回复方匹配。因此两条都出自作者，也不等于同一语境下的两条等价人工续写。40–60% 是本轮预先约定的经验条件，不能仅凭“都是真人”就断言必然是 50%。这项设计限制保留，未据此改阈值。
+
+每对先随机放 A/B，再只交换两条候选；两次标签不同才表示选中了同一条内容。例如 A/B 为一致，A/A 为不一致。
+
+## 执行过程
+
+| 顺序 | 实际动作 | 结果或边界 |
+|---|---|---|
+| 1 | 新工作树合入7文件，带入作者D124 | M0提交1e903b6；未切换或清理原preserved工作区 |
+| 2 | 先写缺失功能反例，再实现构集、预算、指标与生产桥接 | 最终Python/CLI/wire33、policy106、egress18、draft17、bridge4项通过 |
+| 3 | 只读核对授权导出并构集 | 3,467消息→593候选→dev/test240/60 |
+| 4 | 独立只读核查外发/脱敏 | 发现先JSON转义会使带引号姓名/反斜杠账号漏替换；改成先逐字符串叶子脱敏，wire回归及定向复核完成 |
+| 5 | calibration-01 | 43对、87次尝试/86份usage；第87次传输失败后自行停止。原拟中止诊断批时进程已停，没有强制终止评测进程 |
+| 6 | 核对控制与CLI失败路径 | 回显60/60→重选0/60；修复模块重复导入导致校准异常被误记为通用输入错误。01实际因transport停，不是该分类问题 |
+| 7 | 增加原阈值不可达时提前停 | 固定60对需≥51对一致；第10次不一致后最多50/60，不再发剩余例，不放宽85% |
+| 8 | 按作者要求持久保存项目凭据 | Windows Credential Manager专用条目，仅对子进程注入；正式项可读，02实际使用，仓库/记忆不含key明文 |
+| 9 | calibration-02 | 58次/58份usage，29对后第10次不一致，CALIBRATION_FAILED、runner exit2 |
+| 10 | 停止后只读核对既有材料 | 29对原始材料交换错误0、完全相同候选0；未定位采样、位置偏好、脱敏后区分度或上游因素 |
+
+文件元数据换算为 America/Los_Angeles；下表不是服务端请求时间或纯 HTTP 延迟：
+
+| 批次 | 首条request文件创建 | completion文件最后写入 | 文件时段 |
+|---|---|---|---|
+| 01 | 2026-10-29 23:54:01 -07:00 | 2026-10-30 00:07:26 -07:00 | 跨日约13分25秒 |
+| 02 | 2026-10-30 08:18:20 -07:00 | 2026-10-30 08:25:22 -07:00 | 约7分02秒 |
+
+01启动时为 `f9a9104+dirty`，没有精确工作树快照。期间落盘的后续Python修复不改变该进程已加载的旧协议；不能把后来的工程提交5d405e0倒填为01执行版本。02使用5d405e0。
+
+## 过程中的失败与修复边界
+
+- 缺失API/模块的预期RED属于测试先行。转义标识问题由静态审查发现；手工rustc反例曾因Windows导入库路径缺失未链接，不计通过，最终用Cargo与实际loopback wire验证。
+- 普通dev profile构建触发不同依赖编译，被主动中止；改用test profile构建成功。未清缓存、未改锁文件。
+- 凭据测试初版曾在内存读继承变量做父环境比较，未打印/落盘，是否含真实值未检查；最终改成外层强制合成哨兵、内层只访问新GUID测试条目。
+- 正式保存首次非TTY stdin已关闭，未保存成功；随后先用合成输入核对隐藏读取不回显，再正式保存与查询可读。
+- 双流压力测试覆盖stdout/stderr各超过512KiB、独立标记、完整性/顺序和exit7保留。共享入口通过独立只读审查；未实际运行Windows PowerShell5.1。
+- E0曾有本轮新增测试URL finding，修正测试数据布局后仅剩旧B组20项；未改allowlist或放宽检查，exit1保持记录。
+
+## 既有命令与退出码
+
+本节是既有执行结果的整理，当前不重跑。真实两轮均设置 `--max-tokens 3000000 --track reply --variants V0 --split dev --calibrate`；`V0` 只记录调用意图，校准未过，没有执行生成。两份运行JSON的commands字段是按当前入口和既有检查点归一化的无密钥参数记录，不是当时终端逐字转录；未保存的Clippy原始参数明确记为未知。
+
+| 命令/入口 | 已有结果 |
+|---|---|
+| build_sets.py（完整参数见运行JSON和DS-007） | exit0 |
+| python -B -m unittest discover -s scripts/soul-eval -p test_*.py | exit0，33项 |
+| cargo test -p soul-policy --locked --offline | exit0，106项 |
+| cargo test -p soul-egress --locked --offline | exit0，18项 |
+| cargo test -p soul-draft --test wire --test injection --test reply_intent --locked --offline | exit0，17项 |
+| cargo test -p soulcore --example replay_eval_bridge --locked --offline | exit0，4项 |
+| cargo build -p soulcore --example replay_eval_bridge --profile test --locked --offline | exit0 |
+| cargo fmt --all -- --check；定向clippy（原始参数未留存） | exit0 |
+| pwsh -NoProfile -File scripts/model-endpoint/Test-ProjectModelCredential.ps1 | exit0，仅合成项 |
+| cargo run -q -p xtask --locked -- e0-audit | exit1：旧URL20、禁止依赖0、gateway0 |
+| 01 runner | exit2 TRANSPORT_FAILED；外层exit1 |
+| 02共享凭据启动runner | child exit2 CALIBRATION_FAILED；外层exit1 |
+
+完整workspace、桌面原生、用户效果验收均未执行；未把局部测试合成全量验收。
+
+## 证据层级与未测项
+
+仓库外根目录为 `E:/SoulVoiceLab/20261030/`：
+
+| 文件 | 证据范围与限制 |
+|---|---|
+| reply-sets/summary.json、validation.json | 构集规模/分层、300个时间边界检查；不证明全部历史或回复质量 |
+| calibration-*/000NN-request.json | bridge输入，含案例材料；不是最终脱敏/序列化的HTTP wire请求 |
+| calibration-*/000NN-response.json | bridge提取的text/usage或固定错误码，不是完整服务端响应 |
+| ledger.jsonl | 派发前预留、已结算usage和停止，不等于服务端收到请求或账单 |
+| calibration.json | 已完成对的id、联系人哈希及判定；01中断后的CI由后处理另算 |
+| completion.json | 客户端停止码、已知/预留tokens；无法还原01最后一次HTTP/usage |
+| diagnostic-summary.json | 既有结果后处理汇总；不补未知，不转作V0基线 |
+| calibration-02/swap-payload-validation.json | 原始材料29对交换/去重检查；不覆盖脱敏后区分度 |
+
+两轮已完成集合重叠29个case id，前缀长度和控制选择不同，不作配对增益、独立重复或因果对比。V0、第二裁判、立场/风格/断言编造/助手腔/待补/长度比及六类语义失败归因均未测，写入missing，不填零。
+
+01没有观测到401，不等于排除401；保存新项目凭据和02成功结算不能证明旧transport根因已解决。后续建议和停止位置见实验卡与[当前计划](../../../docs/plans/2026-10-30-owner-voice-plan.md)。
+
+## 历史资料保留
+
+两份2026-10-27 CPED JSON的原gen_model/judge_model/summary/fool_by_owner/usage字段和值不变，仅补登记元数据。旧执行SHA与原始路径未记录，明确记unknown，不用文件加入Git的提交冒充执行版本；原记录的完成状态只来自当时pilot卡与各条件n=60，未重跑验证。
+
+本次不下载CPED、不执行旧pilot脚本、不使用gpt-5.6-sol，也不把历史分数转作当前QQ验收。
+
+## 本次归档的验证
+
+- research索引首次检查exit1：旧卡的stage/status不在现有枚举，旧CPED汇总缺登记字段；只修元数据与登记，生成索引后--check为exit0，未改校验器。
+- 离线核对脚本首次误调用不存在的bootstrap_ci，exit1；读取metrics.py确认实际接口为interval，只修核对脚本后重跑，exit0。未修改统计实现，也未调用模型。
+- 两轮六组95% CI从既有判定与账本重算一致；逐值确认旧CPED字段不变，核对145尝试/144份usage/448052已知tokens、1次未知与69589预留，执行版本、预算、正文限制、链接与STATUS≤40行；最终git diff --check为exit0。

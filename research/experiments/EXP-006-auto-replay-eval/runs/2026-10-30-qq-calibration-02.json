@@ -1,0 +1,373 @@
+{
+  "exp": "EXP-006",
+  "date": "2026-10-30",
+  "sha": "5d405e0f1b648ff153e5981a01fb37a1261f27ba",
+  "dataset": "DS-007",
+  "status": "failed",
+  "run_id": "calibration-02",
+  "code_provenance": {
+    "sha": "5d405e0f1b648ff153e5981a01fb37a1261f27ba",
+    "exact_worktree_snapshot_retained": true,
+    "note": "Committed M1 implementation; shared launcher loads the explicitly provided project credential."
+  },
+  "timing": {
+    "first_request_file_created": "2026-10-30T08:18:20-07:00",
+    "completion_file_modified": "2026-10-30T08:25:22-07:00",
+    "artifact_span_seconds": 422,
+    "timezone": "America/Los_Angeles",
+    "source": "file metadata converted from UTC; not server dispatch timing",
+    "date_field_basis": "completion local date"
+  },
+  "config": {
+    "track": "reply",
+    "split": "dev",
+    "variants_argument": [
+      "V0"
+    ],
+    "variant_generation_executed": false,
+    "executed_judge": "gpt-6-sol",
+    "planned_generator": "gpt-6.1-sol",
+    "planned_second_judge": "gpt-6.1-sol",
+    "concurrency": 1,
+    "max_tokens": 3000000,
+    "completion_limit": 2048,
+    "temperature": "not_sent",
+    "top_p": "not_sent",
+    "model_sampling_seed": "not_sent",
+    "local_ab_seed": 20261030,
+    "bootstrap_samples": 2000,
+    "bootstrap_seed": 20261030,
+    "bootstrap_unit": "completed_case_pair",
+    "bootstrap_quantiles": [
+      0.025,
+      0.975
+    ],
+    "bootstrap_interpolation": "linear",
+    "transport_timeout_seconds": 120,
+    "bridge_process_timeout_seconds": 180,
+    "token_reservation": "serialized UTF-8 byte count + completion limit + 65536 gateway margin; estimate, not billing proof",
+    "explicit_known_name_count": 0,
+    "explicit_known_account_count": 0,
+    "control_source": "earlier single owner message; not merged full turn; no semantic or same-peer matching",
+    "thresholds": {
+      "human_control_choice_min": 0.4,
+      "human_control_choice_max": 0.6,
+      "swap_consistency_min": 0.85
+    },
+    "generation_dispatches": 0,
+    "second_judge_dispatches": 0,
+    "credential_source": "soul_windows_credential_manager",
+    "control_visible_exclusion": true,
+    "threshold_reachability_early_stop": true
+  },
+  "metrics": {
+    "calibration_fool_rate": 0.3448275862068966,
+    "swap_consistency": 0.6551724137931034,
+    "tokens_per_completed_pair": 10090.034482758621,
+    "known_tokens": 292611,
+    "dispatch_attempts": 58,
+    "known_usage_results": 58,
+    "completed_pairs": 29,
+    "planned_pairs": 60,
+    "unknown_http_and_usage_calls": 0,
+    "unsettled_reservation_tokens": 0,
+    "planned_control_overlap_count": 0
+  },
+  "confidence_intervals": {
+    "calibration_fool_rate": {
+      "value": 0.3448275862068966,
+      "ci95": [
+        0.1724137931034483,
+        0.5172413793103449
+      ],
+      "n": 29,
+      "confidence": 0.95,
+      "scope": "observed prefix only"
+    },
+    "swap_consistency": {
+      "value": 0.6551724137931034,
+      "ci95": [
+        0.4827586206896552,
+        0.8275862068965517
+      ],
+      "n": 29,
+      "confidence": 0.95,
+      "scope": "observed prefix only"
+    },
+    "tokens_per_completed_pair": {
+      "value": 10090.034482758621,
+      "ci95": [
+        9994.067241379309,
+        10200.393103448276
+      ],
+      "n": 29,
+      "confidence": 0.95,
+      "scope": "observed prefix only"
+    }
+  },
+  "counts": {
+    "alternate_chosen": 10,
+    "swap_consistent": 19,
+    "swap_inconsistent": 10,
+    "max_possible_consistent_at_60": 50,
+    "required_consistent_at_60": 51,
+    "contacts_observed": 4
+  },
+  "acceptance": {
+    "passed": false,
+    "primary_result": "failed",
+    "runtime_stop_code": "CALIBRATION_FAILED",
+    "runner_exit_code": 2,
+    "outer_shell_exit_code": 1,
+    "stopped_early_by_reachability": true,
+    "threshold_unchanged": true
+  },
+  "unknown_requests": [],
+  "missing": [
+    "V0 fool_rate：未进入生成基线；校准选择率另记 calibration_fool_rate",
+    "stance_match/style_1to5/fabricated/assistant_tone/pending/len_ratio：未进入生成及质量评分",
+    "第二裁判60例及其方向一致性：主校准未过，未派发",
+    "六类语义失败归因：没有已评分生成样本，不能填零",
+    "美元费用及服务端账单准确性：未测",
+    "未按联系人或群内相关性聚类；早停前缀CI不作完整60对的无偏结论"
+  ],
+  "raw": "E:/SoulVoiceLab/20261030/calibration-02",
+  "evidence_files": [
+    "ledger.jsonl",
+    "calibration.json",
+    "completion.json",
+    "diagnostic-summary.json",
+    "swap-payload-validation.json"
+  ],
+  "evidence_limits": [
+    "request.json is bridge input, not HTTP wire body",
+    "response.json is extracted bridge result, not complete upstream response",
+    "dispatch_reserved counts attempts, not confirmed server receipts"
+  ],
+  "cases": [
+    {
+      "case_id": "reply-000007-7771737189508459818",
+      "contact_hash": "f9747a48a387634ea6fbf873ddcc48b5fc479c6c036e98697f9e22b69726add6",
+      "fool": 0,
+      "swap_consistent": 1
+    },
+    {
+      "case_id": "reply-000008-7697520632326183333",
+      "contact_hash": "f49af1f2cbb4df80ce346a46cf6ead2dd90d870bf8c2c90e9dbe53fd20c52517",
+      "fool": 0,
+      "swap_consistent": 1
+    },
+    {
+      "case_id": "reply-000009-7771737975239611239",
+      "contact_hash": "29bc76cb7eccaff7962835c84bb6151110a678af42137b9f2b160cded52fc1ca",
+      "fool": 0,
+      "swap_consistent": 1
+    },
+    {
+      "case_id": "reply-000010-7697521912666327229",
+      "contact_hash": "f49af1f2cbb4df80ce346a46cf6ead2dd90d870bf8c2c90e9dbe53fd20c52517",
+      "fool": 0,
+      "swap_consistent": 1
+    },
+    {
+      "case_id": "reply-000013-7697552711860121263",
+      "contact_hash": "f9747a48a387634ea6fbf873ddcc48b5fc479c6c036e98697f9e22b69726add6",
+      "fool": 0,
+      "swap_consistent": 0
+    },
+    {
+      "case_id": "reply-000016-7697554754893003444",
+      "contact_hash": "f49af1f2cbb4df80ce346a46cf6ead2dd90d870bf8c2c90e9dbe53fd20c52517",
+      "fool": 1,
+      "swap_consistent": 1
+    },
+    {
+      "case_id": "reply-000017-7771772421554533557",
+      "contact_hash": "f49af1f2cbb4df80ce346a46cf6ead2dd90d870bf8c2c90e9dbe53fd20c52517",
+      "fool": 0,
+      "swap_consistent": 1
+    },
+    {
+      "case_id": "reply-000018-7771772761035436942",
+      "contact_hash": "f49af1f2cbb4df80ce346a46cf6ead2dd90d870bf8c2c90e9dbe53fd20c52517",
+      "fool": 1,
+      "swap_consistent": 0
+    },
+    {
+      "case_id": "reply-000020-7771774942509157698",
+      "contact_hash": "f9747a48a387634ea6fbf873ddcc48b5fc479c6c036e98697f9e22b69726add6",
+      "fool": 0,
+      "swap_consistent": 0
+    },
+    {
+      "case_id": "reply-000021-7771820980649050620",
+      "contact_hash": "f49af1f2cbb4df80ce346a46cf6ead2dd90d870bf8c2c90e9dbe53fd20c52517",
+      "fool": 0,
+      "swap_consistent": 1
+    },
+    {
+      "case_id": "reply-000022-7771831769941156033",
+      "contact_hash": "c2bc95a06fb5c036f6720b10e409536dd025cd0fd0098db9b4b15659ee869948",
+      "fool": 1,
+      "swap_consistent": 1
+    },
+    {
+      "case_id": "reply-000024-7771851968153630117",
+      "contact_hash": "29bc76cb7eccaff7962835c84bb6151110a678af42137b9f2b160cded52fc1ca",
+      "fool": 0,
+      "swap_consistent": 1
+    },
+    {
+      "case_id": "reply-000027-7697654659921590982",
+      "contact_hash": "29bc76cb7eccaff7962835c84bb6151110a678af42137b9f2b160cded52fc1ca",
+      "fool": 1,
+      "swap_consistent": 0
+    },
+    {
+      "case_id": "reply-000030-7771872441814375270",
+      "contact_hash": "29bc76cb7eccaff7962835c84bb6151110a678af42137b9f2b160cded52fc1ca",
+      "fool": 0,
+      "swap_consistent": 1
+    },
+    {
+      "case_id": "reply-000034-7771874501101190884",
+      "contact_hash": "29bc76cb7eccaff7962835c84bb6151110a678af42137b9f2b160cded52fc1ca",
+      "fool": 0,
+      "swap_consistent": 0
+    },
+    {
+      "case_id": "reply-000037-7771878353201293187",
+      "contact_hash": "f49af1f2cbb4df80ce346a46cf6ead2dd90d870bf8c2c90e9dbe53fd20c52517",
+      "fool": 0,
+      "swap_consistent": 0
+    },
+    {
+      "case_id": "reply-000038-7697832527141879163",
+      "contact_hash": "f9747a48a387634ea6fbf873ddcc48b5fc479c6c036e98697f9e22b69726add6",
+      "fool": 1,
+      "swap_consistent": 0
+    },
+    {
+      "case_id": "reply-000042-7697835078213574635",
+      "contact_hash": "c2bc95a06fb5c036f6720b10e409536dd025cd0fd0098db9b4b15659ee869948",
+      "fool": 1,
+      "swap_consistent": 0
+    },
+    {
+      "case_id": "reply-000045-7772052740939825884",
+      "contact_hash": "29bc76cb7eccaff7962835c84bb6151110a678af42137b9f2b160cded52fc1ca",
+      "fool": 0,
+      "swap_consistent": 1
+    },
+    {
+      "case_id": "reply-000046-7697853306984523098",
+      "contact_hash": "f9747a48a387634ea6fbf873ddcc48b5fc479c6c036e98697f9e22b69726add6",
+      "fool": 1,
+      "swap_consistent": 0
+    },
+    {
+      "case_id": "reply-000047-7772123190846063037",
+      "contact_hash": "c2bc95a06fb5c036f6720b10e409536dd025cd0fd0098db9b4b15659ee869948",
+      "fool": 0,
+      "swap_consistent": 1
+    },
+    {
+      "case_id": "reply-000052-7772157685503558836",
+      "contact_hash": "f9747a48a387634ea6fbf873ddcc48b5fc479c6c036e98697f9e22b69726add6",
+      "fool": 0,
+      "swap_consistent": 1
+    },
+    {
+      "case_id": "reply-000057-7772158718852839993",
+      "contact_hash": "f9747a48a387634ea6fbf873ddcc48b5fc479c6c036e98697f9e22b69726add6",
+      "fool": 1,
+      "swap_consistent": 1
+    },
+    {
+      "case_id": "reply-000060-7772158883502723249",
+      "contact_hash": "29bc76cb7eccaff7962835c84bb6151110a678af42137b9f2b160cded52fc1ca",
+      "fool": 0,
+      "swap_consistent": 1
+    },
+    {
+      "case_id": "reply-000061-7772159016692253402",
+      "contact_hash": "f9747a48a387634ea6fbf873ddcc48b5fc479c6c036e98697f9e22b69726add6",
+      "fool": 0,
+      "swap_consistent": 1
+    },
+    {
+      "case_id": "reply-000065-7772159646217599283",
+      "contact_hash": "f9747a48a387634ea6fbf873ddcc48b5fc479c6c036e98697f9e22b69726add6",
+      "fool": 0,
+      "swap_consistent": 1
+    },
+    {
+      "case_id": "reply-000070-7772160088865253136",
+      "contact_hash": "f9747a48a387634ea6fbf873ddcc48b5fc479c6c036e98697f9e22b69726add6",
+      "fool": 0,
+      "swap_consistent": 1
+    },
+    {
+      "case_id": "reply-000073-7772160836696217684",
+      "contact_hash": "f9747a48a387634ea6fbf873ddcc48b5fc479c6c036e98697f9e22b69726add6",
+      "fool": 1,
+      "swap_consistent": 1
+    },
+    {
+      "case_id": "reply-000077-7772162559774579410",
+      "contact_hash": "f9747a48a387634ea6fbf873ddcc48b5fc479c6c036e98697f9e22b69726add6",
+      "fool": 1,
+      "swap_consistent": 0
+    }
+  ],
+  "commands": {
+    "build_sets": "python -B scripts/soul-eval/build_sets.py --input E:/SoulFeedback/qq-intake-20261023-225855/soul-import-v1.jsonl --output-dir E:/SoulVoiceLab/20261030/reply-sets",
+    "python_regressions": "python -B -m unittest discover -s scripts/soul-eval -p 'test_*.py'",
+    "policy": "cargo test -p soul-policy --locked --offline",
+    "egress": "cargo test -p soul-egress --locked --offline",
+    "draft": "cargo test -p soul-draft --test wire --test injection --test reply_intent --locked --offline",
+    "bridge": "cargo test -p soulcore --example replay_eval_bridge --locked --offline",
+    "build_bridge": "cargo build -p soulcore --example replay_eval_bridge --profile test --locked --offline",
+    "format": "cargo fmt --all -- --check",
+    "clippy": {
+      "scope": "targeted soul-policy / soulcore example checks",
+      "reported_exit_code": 0,
+      "exact_original_command": "not_retained"
+    },
+    "credential_synthetic": "pwsh -NoProfile -File scripts/model-endpoint/Test-ProjectModelCredential.ps1",
+    "e0": "cargo run -q -p xtask --locked -- e0-audit",
+    "real_entry": "Import-Module $projectModule; $info = Get-SoulProjectModelCredentialInfo; $childExit = Invoke-SoulProjectModelCommand -FilePath $python -ArgumentList $runnerArguments",
+    "real_entry_note": "For audit only: the real invocation supplied each CLI token as a separate ArgumentList element; runner_arguments below is the exact token array. $endpoint came from Get-SoulProjectModelCredentialInfo.Endpoint, not a key argument.",
+    "runner_arguments": [
+      "-B",
+      "E:/Project/Soul-voice/scripts/soul-eval/run.py",
+      "--track",
+      "reply",
+      "--variants",
+      "V0",
+      "--split",
+      "dev",
+      "--sets-dir",
+      "E:/SoulVoiceLab/20261030/reply-sets",
+      "--run-dir",
+      "E:/SoulVoiceLab/20261030/calibration-02",
+      "--bridge",
+      "E:/Project/Soul-voice/target/debug/examples/replay_eval_bridge.exe",
+      "--endpoint",
+      "$info.Endpoint",
+      "--max-tokens",
+      "3000000",
+      "--calibrate"
+    ],
+    "provenance": "Normalized from existing checkpoints and CLI implementation; not a verbatim terminal transcript. No credentials or new executions. Positional variables are bound by the local launcher.",
+    "runner_arguments_note": "Normalized CLI token boundaries, not a retained argv capture; $info.Endpoint / $endpoint stands for the previously designated endpoint and contains no key.",
+    "module_path": "C:/Users/86080/AppData/Local/SoulProjectTools/Xhhemoing-Soul/model-endpoint/ProjectModelCredential.psm1"
+  },
+  "notes": "Diagnostic only. No V0 generation or semantic grading. First controls were visible in context; corrected run excluded visible controls but still failed order consistency.",
+  "comparison_limits": {
+    "completed_case_ids_shared_with_other_run": 29,
+    "paired_gain_computed": false,
+    "independent_replicates": false,
+    "controls_changed": true
+  }
+}

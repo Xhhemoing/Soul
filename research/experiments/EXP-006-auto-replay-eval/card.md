@@ -1,15 +1,21 @@
 ---
 id: EXP-006
 title: 不靠作者打分，能否用“历史回放 + 盲判”自动衡量“像不像本人”
-stage: reply
-status: pilot-done
-dataset: CPED（公开中文多说话人对话，3 名说话人 × 20 例）；下一步：作者本机 QQ 历史
-metrics: fool_rate, stance_match, style_1to5, fabricated, assistant_tone, len_ratio
-decision: CPED pilot 提示自动回放有区分度；本人 QQ 的可信校准尚未通过，不能据此进入 M2
+stage: model
+status: done
+dataset: DS-007, DS-008
+metrics: fool_rate, stance_match, style_1to5, fabricated, assistant_tone, len_ratio, calibration_fool_rate, swap_consistency, tokens_per_completed_pair, known_tokens, dispatch_attempts, known_usage_results, completed_pairs, planned_pairs, unknown_http_and_usage_calls, unsettled_reservation_tokens, planned_control_overlap_count
+decision: 待定（本轮校准已停止，M1未验收）
 created: 2026-10-27
 ---
 
 # EXP-006 自动历史回放评测（pilot）
+
+本次测试的思路、实际配置、过程、命令与证据层级见[方法与过程记录](README.md)。本页保留结果与结论；两轮机器可读记录见 [calibration-01](runs/2026-10-30-qq-calibration-01.json)、[calibration-02](runs/2026-10-30-qq-calibration-02.json)。`status: done` 仅表示截至本轮的实验记录已经结束，M1 仍未验收，不表示代回复效果过线。
+
+以下 CPED 是历史公开数据 pilot，条件名 V0–V5 沿用当时定义，不与当前生产配置 V2/V3 混用。历史 `gpt-5.6-sol` 仅保留作事实记录，当前任务禁止使用，未重新执行旧脚本。
+
+旧结论保留当时表述；它们没有当前可信校准支持，不能据此确证裁判可靠性、风格增益的因果关系或记忆缺失的归因占比。
 
 ## 问题
 B 组需要作者逐条打分，成本高且不是真实对话场景。能否用历史本身当标准答案：
@@ -81,7 +87,7 @@ CPED 是电视剧台词，不是 QQ 私聊；裁判是 LLM，有偏差。必须�
 
 ### 已完成的本地修复与证据范围
 
-- 对照选择排除上下文消息及可见文本，重新选取 60 对后重叠为 0；这是数据选择检查，修复后的真实校准尚未执行。
+- calibration-02 启动前，对照选择排除上下文消息及可见文本，重新选取 60 对后重叠为 0；该数据选择检查随后进入下节所述的真实校准。
 - CLI 校准失败通过同一预算对象记录停止，修复模块重复导入导致停止原因被改成通用输入错误的问题；达到原定阈值已不可能时提前停止，阈值未放宽。
 - JSON 字符串叶子先经生产 redactor，再沿 `Drafter.redact → E1 serializer → soul-egress`；修复转义姓名/账号漏替换，实际 loopback wire 回归及独立只读定向复核完成。
 - Python/CLI/wire 33 项通过；policy 106、egress 18、draft 定向 17、bridge 单测 4 项通过，根格式与定向 Clippy 通过。E0 原命令仍 exit 1：仅剩未改动 B 组脚本 20 个 URL 字面量，禁止依赖与 gateway finding 均为 0，未放宽检查。
