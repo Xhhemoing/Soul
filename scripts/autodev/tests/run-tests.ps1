@@ -1,5 +1,6 @@
 ﻿# Synthetic tests for autodev.ps1: temp git repos plus fake codex/claude. No network, no real CLIs.
 # Run: powershell -NoProfile -File scripts/autodev/tests/run-tests.ps1   (or pwsh)
+param([switch]$GitMetaOnly)
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
 $Here = $PSScriptRoot
@@ -18,7 +19,7 @@ function New-Wrapper([string]$Name) {
 $FakeCodex = New-Wrapper 'fake-codex'
 $FakeClaude = New-Wrapper 'fake-claude'
 
-function Invoke-Case([string]$Name, $Steps, $Reviews, [int]$Expect, [string]$Contains, [scriptblock]$Setup, [hashtable]$ExtraEnv, [int]$Max = 6) {
+function Invoke-Case([string]$Name, $Steps, $Reviews, [int]$Expect, [string]$Contains, [scriptblock]$Setup, [hashtable]$ExtraEnv, [int]$Max = 6, [switch]$Linked) {
     $repo = Join-Path $Root "$Name-repo"; $logs = Join-Path $Root "$Name-logs"; $state = Join-Path $Root "$Name-state"
     $dstate = Join-Path $Root "$Name-driver-state"
     New-Item -ItemType Directory -Path $repo, $logs, $state, $dstate | Out-Null
@@ -31,6 +32,14 @@ function Invoke-Case([string]$Name, $Steps, $Reviews, [int]$Expect, [string]$Con
         Set-Content -LiteralPath 'README.md' -Value 'x'
         & git add -A | Out-Null; & git commit -q -m init | Out-Null
         if ($Setup) { & $Setup $repo $logs $dstate }
+        if ($Linked) {
+            $repo = Join-Path $Root "$Name-linked"
+            & git worktree add -q -b linked $repo
+            if ($LASTEXITCODE -ne 0) { throw 'git worktree add failed' }
+            Set-Location -LiteralPath $repo
+            & git config extensions.worktreeConfig true
+            if ($LASTEXITCODE -ne 0) { throw 'git config extensions.worktreeConfig failed' }
+        }
         $env:FAKE_STATE = $state
         $env:FAKE_STEPS = '[' + ((@($Steps) | ForEach-Object { $_ | ConvertTo-Json -Depth 5 -Compress }) -join ',') + ']'
         $env:FAKE_REVIEWS = '[' + ((@($Reviews) | ForEach-Object { '"' + $_ + '"' }) -join ',') + ']'
@@ -53,7 +62,10 @@ function Invoke-Case([string]$Name, $Steps, $Reviews, [int]$Expect, [string]$Con
             Write-Host $text
             $script:failed++
         }
-        return @{ State = $state; Text = $text }
+        $metadata = ''
+        $metaFile = Join-Path $dstate 'git-meta.txt'
+        if (Test-Path -LiteralPath $metaFile) { $metadata = [IO.File]::ReadAllText($metaFile, [Text.Encoding]::UTF8) }
+        return @{ State = $state; Text = $text; Metadata = $metadata }
     } finally { Pop-Location }
 }
 function Get-Count($r, [string]$Who) {
@@ -64,6 +76,19 @@ function Assert-That([bool]$Cond, [string]$What) {
     if ($Cond) { Write-Host "  ok  $What" } else { Write-Host "  FAIL $What"; $script:failed++ }
 }
 
+$r = Invoke-Case 'ordinary-meta-happy' @(@{ status = 'queue_empty'; reason = 'empty' }) @() 0 '队列耗尽'
+Assert-That (@($r.Metadata -split "`n" | Where-Object { $_ -match '^config ' }).Count -eq 1) 'ordinary repo: shared/current config fingerprint is recorded once'
+$r = Invoke-Case 'ordinary-config-worktree' @(@{ status = 'queue_empty'; gitmeta = 'common/config.worktree' }) @() 2 '驱动不再运行 Git'
+$r = Invoke-Case 'linked-happy' @(@{ status = 'queue_empty'; reason = 'empty' }) @() 0 '队列耗尽' -Linked
+foreach ($path in @('common/config', 'common/config.worktree', 'common/hooks/autodev-test', 'common/info/exclude',
+        'worktree/config', 'worktree/config.worktree', 'worktree/hooks/autodev-test', 'worktree/info/exclude')) {
+    $name = 'linked-meta-' + ($path -replace '/', '-')
+    $r = Invoke-Case $name @(@{ status = 'queue_empty'; reason = 'empty'; gitmeta = $path }) @() 2 '驱动不再运行 Git' -Linked
+    Assert-That ($r.Text.Contains('?（.git 配置被改，未运行 Git）')) "${name}: summary does not invoke Git after tampering"
+    Assert-That ((Get-Count $r 'claude') -eq 0) "${name}: no review after tampering"
+}
+
+if (-not $GitMetaOnly) {
 $r = Invoke-Case 'happy' @(
     @{ status = 'done'; commit = 'notes.md' },
     @{ status = 'done'; commit = 'crates/soul-store/a.rs' },
@@ -149,8 +174,11 @@ Assert-That ((Get-Count $r 'claude') -eq 1) 'final-review-only: non-security com
 $r = Invoke-Case 'final-review-block' @(
     @{ status = 'done'; commit = 'notes.md' },
     @{ status = 'queue_empty'; reason = 'empty' }) @('R5') 2 '收尾评审阻塞'
+}
 
-Remove-Item -Recurse -Force $Root -ErrorAction SilentlyContinue
+$tempBase = [IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd('\') + '\'
+if (-not ([IO.Path]::GetFullPath($Root).StartsWith($tempBase, [StringComparison]::OrdinalIgnoreCase))) { throw 'Test cleanup escaped temp directory' }
+Remove-Item -LiteralPath $Root -Recurse -Force -ErrorAction SilentlyContinue
 if ($failed -gt 0) { Write-Host "$failed failure(s)"; exit 1 }
 Write-Host 'all autodev tests passed'
 exit 0

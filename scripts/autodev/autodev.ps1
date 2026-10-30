@@ -124,12 +124,23 @@ function Get-Fingerprint([string]$Root, [string[]]$Dirs, [string]$RootFilePatter
     }
     return ((@($lines) | Sort-Object) -join "`n")
 }
-function Get-GitMetaPrint { Get-Fingerprint $GitDir @('info', 'hooks') '^config$' }
+function Get-GitMetaPrint {
+    # linked worktree 的共享配置/钩子在 common-dir；当前 worktree 另有 config.worktree。
+    # 目录只在启动时由 Git 解析，后续比对不再调用 Git；普通仓库只扫描一次。
+    $common = Get-Fingerprint $GitCommonDir @('info', 'hooks') '^config(\.worktree)?$'
+    $lines = @()
+    if ($common) { $lines += $common -split "`n" }
+    if ($GitDir -ne $GitCommonDir) {
+        $worktree = Get-Fingerprint $GitDir @('info', 'hooks') '^config(\.worktree)?$'
+        if ($worktree) { $lines += @($worktree -split "`n" | ForEach-Object { "worktree/$_" }) }
+    }
+    return (($lines | Sort-Object) -join "`n")
+}
 function Get-WatchPrint { Get-Fingerprint $Repo $WatchDirs $WatchRootFiles }
 
 # Codex 每次退出后最先调用：.git 配置/钩子被改就不再跑任何 Git 命令。
 function Assert-GitMeta([string]$Tag) {
-    if ((Get-GitMetaPrint) -ne $StartGitMeta) { $script:GitTainted = $true; Stop-Run 2 "$Tag 改了 .git/config、.git/hooks 或 .git/info；驱动不再运行 Git，需作者检查" }
+    if ((Get-GitMetaPrint) -ne $StartGitMeta) { $script:GitTainted = $true; Stop-Run 2 "$Tag 改了 Git common/worktree 的 .git/config、config.worktree、hooks 或 info；驱动不再运行 Git，需作者检查" }
 }
 
 # 每个周期结束后的 Git 级校验；不信任 Codex 的自述。
@@ -326,8 +337,10 @@ catch { Write-Host "已有 autodev 在运行（$LockPath 被占用），未启�
 
 $script:GitTainted = $false
 $GitDir = ''
+$GitCommonDir = ''
 try {
     $GitDir = (Resolve-Path (Invoke-Git rev-parse --absolute-git-dir)).Path
+    $GitCommonDir = (Resolve-Path (Invoke-Git rev-parse --git-common-dir)).Path
     $dirtyStart = @(Invoke-Git status --porcelain)
     if ($dirtyStart.Count -gt 0) {
         Write-Host '工作树有未提交改动，未启动。先关掉其他 Codex/Claude 窗口，处理完这些改动再运行：'
@@ -355,7 +368,7 @@ $StartWatch = Get-WatchPrint
 $MetaFile = Join-Path $StateRoot 'git-meta.txt'
 if (Test-Path -LiteralPath $MetaFile) {
     if (([IO.File]::ReadAllText($MetaFile, $Utf8)) -ne $StartGitMeta) {
-        Write-Host ".git/config、.git/hooks 或 .git/info 与上次运行结束时不同，未启动；作者核对后删除 $MetaFile 再运行"
+        Write-Host "Git common/worktree 的 .git/config、config.worktree、hooks 或 info 与上次运行结束时不同，未启动；作者核对后删除 $MetaFile 再运行"
         $LockHandle.Dispose(); exit 3
     }
 } else { [IO.File]::WriteAllText($MetaFile, $StartGitMeta, $Utf8) }

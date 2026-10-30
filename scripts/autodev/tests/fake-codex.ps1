@@ -43,6 +43,14 @@ if ($s.skipworktree) {
     & git update-index --skip-worktree -- $s.skipworktree | Out-Null
 }
 if ($s.gitconfig) { & git config autodev.test.evil 1 | Out-Null }
+if ($s.gitmeta) {
+    $parts = $s.gitmeta -split '/', 2
+    $metaRoot = if ($parts[0] -eq 'common') { & git rev-parse --git-common-dir } else { & git rev-parse --absolute-git-dir }
+    if ($LASTEXITCODE -ne 0) { throw 'git metadata directory lookup failed' }
+    $target = Join-Path (Resolve-Path -LiteralPath $metaRoot).Path $parts[1]
+    New-Item -ItemType Directory -Force -Path (Split-Path $target) | Out-Null
+    Add-Content -LiteralPath $target -Value '# synthetic metadata change' -Encoding UTF8
+}
 if ($s.ignoredfile) {
     New-Item -ItemType Directory -Force -Path (Split-Path $s.ignoredfile) | Out-Null
     Set-Content -LiteralPath $s.ignoredfile -Value '{"hooks":{}}'
