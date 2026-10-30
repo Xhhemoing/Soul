@@ -395,14 +395,14 @@ if ($PSVersionTable.PSEdition -ne 'Core') { throw '需要 pwsh；停止，不退
 
 ## 8.3 本地分支集成与状态整理（2026-10-29）
 
-本次交互会话由作者要求整理项目状态、合并项目分支并给下一阶段建议；作者随后明确只完成本地合并，远端候选和剩余步骤留待后续。目标是让 `E:/Project/Soul` 的本地 `main` 包含已开发成果和一份能继续工作的状态说明；不 push、不改 Actions 设置、不删除分支、不启动真实采集或模型请求。此项是交互集成任务，不启动 autodev 周期，也不修改其授权范围。
+本次交互会话由作者要求整理项目状态、合并项目分支并给下一阶段建议；作者随后明确只完成本地合并，远端候选和剩余步骤留待后续。目标是让本地 `main` 包含已开发成果和一份能继续工作的状态说明；为保留原目录同名文件，实际 main 工作区为 `C:/Users/86080/.codex/worktrees/soul-integration-20261029/Soul`，原 `E:/Project/Soul` 保留在独立分支。不 push、不改 Actions 设置、不删除分支、不启动真实采集或模型请求。此项是交互集成任务，不启动 autodev 周期，也不修改其授权范围。
 
 - 起点：本地及远端 `main` 为 `8aae8f3`，近期开发 `hark/auto-replay-eval-20261027` 为 `bb47849`，主干独有 0、候选独有 203 个提交；根目录仅有两个脚本目录中的未跟踪 Python 字节码，保留。
 - 顺序：核验分支祖先和等价补丁 → 在隔离工作区整理状态与下一阶段建议 → 独立只读审查安全相关候选 → 主线程串行运行根/桌面合成测试及现有静态审计、前端和评测回归 → 提交本次文档 → 本地 main 快进并回读。
 - 分支差异按实际内容选择；历史审计、替代算法和独立 BeadFlow 不机械并入。`codex/branch-convergence-20260927` 的遗忘修复需与当前实现核对，不从提交未被包含就推断缺失。
 - 验收：本地 main 包含所选候选、现有数据/未跟踪文件保留；STATUS ≤40 行；分支处置、命令退出码、失败/排除/未验证和下一完整结果记录在此；远端 main 保持原位。合成验证排除 AGENTS 指明的三项真实采集测试，不签发 G-L/G-W/G-M 或回复质量通过。
-- 本轮日志：`E:/Project/Soul-longrun-logs/integration-20261029/`；隔离工作区 `C:/Users/86080/.codex/worktrees/soul-integration-20261029/Soul`，`codex/soul-integration-20261029`。只为编译缓存和既有前端依赖建立被忽略的目录 junction，保持原有 root/desktop target 位置，不改锁文件。
-- 当前：只读审查及验证待完成；本节后续补实际结果，不沿用历史绿灯。GitHub Actions 只读查询为 `enabled=false`；查询未推送的 `bb47849` check-runs 得到 422，表示远端没有该提交，不能记作 CI 运行失败或通过。
+- 本轮日志：`E:/Project/Soul-longrun-logs/integration-20261029/`；隔离工作区最初分支为 `codex/soul-integration-20261029`，现接管本地 `main`。只为编译缓存和既有前端依赖建立被忽略的目录 junction，保持原有 root/desktop target 位置，不改锁文件。
+- 当前：本地 main 已完成快进，包含开发线 bb47849、必要修复5769e5c和整理文档；快进点734942e之后只补最终验证回执，见下文。GitHub Actions 只读查询为 `enabled=false`；查询未推送的 `bb47849` check-runs 得到 422，表示远端没有该提交，不能记作 CI 运行失败或通过。远端 main 仍为8aae8f3。
 
 ### 分支处置
 
@@ -430,17 +430,43 @@ if ($PSVersionTable.PSEdition -ne 'Core') { throw '需要 pwsh；停止，不退
 
 验收沿用 §3，不新增 gate：M1各项有实际证据和来源；逐例与总计能相互核对；失败、拒绝、未知和缺测完整保留；统计可复算；报告明确仍无法分辨的原因。输入未到时保留等待，不追加记忆、语义检索或生产V3功能，也不解冻MCP。
 
-### 本轮失败与验证进度
+### 本轮失败与验证结果
 
 - 首次根合成测试使用默认编译并行度，在编译阶段因 Windows 页面文件/提交内存不足报 os error 1455，exit 101；root-synthetic.log 与 exit.txt 保留。没有运行到完整测试，不能据此判定产品用例失败。改为 CARGO_BUILD_JOBS=1 后重跑同一命令，1811pass/0fail/29ignore/3filtered，exit0；root-synthetic-j1.log、对应exit.txt与root-totals.json为本轮证据。
 - 独立只读评审 integration_review（gpt-6.1-sol/high，专用角色不可用时使用default只读）发现 autodev linked worktree 漏监测 common Git metadata；原保护只查 absolute-git-dir。autodev_fix 已用临时Git库和fake CLI复现并修复，提交5769e5c；完整37用例exit0，独立只读复审无阻塞。未调用真实Codex/Claude服务。
+- autodev定向RED实际exit1，覆盖共享config/config.worktree/hooks/info及工作区config.worktree。第一次GREEN因测试辅助函数读取被正确拒绝场景下不存在的元数据文件而exit1；修正辅助函数的存在检查后，完整37用例exit0。原失败日志保留为autodev-red.*、autodev-green-attempt1.*，最终为autodev-green.*；三个脚本AST语法、UTF8 BOM及diff检查通过。
 - 文档整理覆盖当前STATUS、计划、handoff和分支关系。未完成自10月22日起全部历史设计/研究材料的完整周期整理；剩余历史材料的归属/引用复核继续保留待办，不将本轮算作完整整理或顺延原到期日。
+
+本轮在合入 main 的同一运行时代码上执行以下检查：开发线 bb47849 加修复5769e5c；后续只有状态/交接文档变化。Cargo均使用 `--locked --offline`；根重跑、桌面、Clippy与桥构建设 `CARGO_BUILD_JOBS=1`，临时库位于本轮日志目录的temp，不读取日常数据库。完整命令与环境见本轮日志目录 `main-commands.md`。
+
+| 实际入口 | 本轮结果与日志（相对于本轮日志目录） |
+| --- | --- |
+| `cargo test --workspace --all-targets --locked --offline -- --skip windows::runs_on_windows` | 1811 passed / 0 failed / 29 ignored / 3 filtered，exit0；root-synthetic-j1.*、root-totals.json |
+| `cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --all-targets --locked --offline -- --skip windows::runs_on_windows --skip collection_can_be_granted_and_taken_back_over_the_ipc --skip a_restart_finds_collection_off_again` | 168 passed / 0 failed / 0 ignored / 2 filtered，exit0；desktop-synthetic.*、desktop-totals.json |
+| 根及桌面 `cargo clippy ... --all-targets --locked --offline -- -D warnings` | 两套exit0；root-clippy.*、desktop-clippy.* |
+| 两套 `cargo fmt ... --all -- --check` | 两套exit0；root-fmt.log、desktop-fmt.log |
+| `cargo run -q -p xtask --locked --offline -- schema-freeze --check` / `e0-audit` / `denylist-audit` | 三项exit0；schema匹配已有lock，E0 21crate/450文件clean，denylist94词/207文件clean；schema.*、e0.*、denylist.* |
+| `pnpm --filter @soul/desktop lint`；`NODE_ENV=test` 下 `pnpm --filter @soul/desktop test` | 均exit0，78文件/918测试通过；frontend-lint.*、frontend-test.* |
+| `node --experimental-strip-types --test 'scripts/s1-http-lab/tests/*.test.ts'` | 59 pass / 0 fail / 0 skip，exit0；lab-test.* |
+| `node research/tools/registry.mjs --check`；`node --test research/tools/registry.test.mjs` | 15实验卡有效、7工具测试通过，均exit0；registry-check.log、registry-test.log |
+| `cargo build -p soulcore --example soul_eval_bridge --locked --offline` | exit0；bridge-build.* |
+| `python -B -m unittest discover -s scripts/soul-eval -p 'test_*.py'` | 222测试 / 110.948秒 / OK，exit0；python-eval.* |
+| `pwsh -NoProfile -File scripts/autodev/tests/run-tests.ps1` | 37用例通过，exit0；autodev-green.*，原RED及首次辅助函数失败如上保留 |
+| 现成cargo-deny 0.18.2，根及桌面使用绝对deny.toml，`--offline --locked check` | 两套完整检查exit1，缓存CVSS4.0解析不兼容；root-deny-full.*、desktop-deny-full.*；未下载、改公告或改忽略规则 |
+| 同一工具/配置限定 `bans licenses sources` | 两套exit0，仅证明这些分项；root-deny-policy.*、desktop-deny-policy.* |
+
+这些结果不覆盖真实回复、真实QQ采集、原生Windows人工清单、生产打包/安装、完整G-L/G-W/G-M或远端CI。advisories未通过，既有ignore及三项真实采集过滤均未消除；不将本轮称为正式发布或M1验收。
 
 ### 原工作区重叠文件与合并状态
 
 集成候选6f1c89e（含修复5769e5c）已本地提交；尝试在原工作区main执行 `git merge --ff-only --no-stat codex/soul-integration-20261029`，因未跟踪同名文件将被覆盖而被Git拒绝，exit1；main保持8aae8f3，未强制覆盖。随后采用无需移动文件的方案：原目录在同一8aae8f3新建codex/soul-workspace-preserved-20261029保留分支，文件与index不变；集成工作区接管main并快进。先前备份移动问题不再需要执行，不将未答复视为许可。
 
 本轮只读清单 `premerge-untracked-inventory.csv` 与 `premerge-text-comparison.csv` 记录771个重叠文件：704个字节相同、58个仅CRLF/LF不同、9个有实质文本差异（AGENTS、长计划、handoff及autodev脚本/提示/测试）。原始文件和全部分支保留；该现场的形成原因未确认，不推断为作者无用文件或据此代提交。其他不重叠文件、Python字节码和用户数据亦保留。
+
+原目录现为 `codex/soul-workspace-preserved-20261029 @ 8aae8f3`；切换发生在同一提交，没有移动或覆盖文件。回读清单771项全部存在、0项大小变化，见 `source-preservation.json`。后续继续开发使用上述 main 工作区；原目录不是最新 main，不能依据其文件状态判断本轮未合并。集成分支、保留分支及历史分支均未删除。
+
+- 2026-10-29 本地集成回执：近期开发线及必要autodev修复已合入main；上述本轮合成测试与静态检查完成，独立只读分支/安全/状态核验无未处理阻塞；原目录文件保留、远端不动。
+  遗留：完整依赖公告检查因CVSS4.0解析失败；真实M1输入、原生/发布验收、完整历史材料整理及后续远端交付按原范围继续，不把这些缺口记为通过。
 ## 附录 A：`/goal` 文本（已废止，见 D128）
 
 在附录 B 启动的会话里发送：

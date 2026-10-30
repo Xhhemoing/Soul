@@ -6,6 +6,10 @@
 
 当前产品与剩余任务以[STATUS](docs/STATUS.md)和长计划 §3/4/5 为准；运行规则以 D128/autodev 及本次用户指示为准。下一完整结果为 M1 可信测量报告，依赖作者逐例输出、私有只读回执与裁判校准；本轮不产生这些真实效果证据。远端 main 与 Actions 保持原状，后续推送/远端合并单独处理。
 
+本地 main 已在 `C:/Users/86080/.codex/worktrees/soul-integration-20261029/Soul` 快进，包含 bb47849 开发线、5769e5c autodev修复及本轮整理提交。**后续开发使用此 main 工作区。** 原 `E:/Project/Soul` 为 `codex/soul-workspace-preserved-20261029 @ 8aae8f3`，保留原始同名文件；771项重叠文件回读均存在、0项大小变化，未移动/覆盖。远端main仍为8aae8f3，未push或删除分支。
+
+本轮合成验证、失败、排除项和命令统一记在长计划 §8.3，原始输出在 `E:/Project/Soul-longrun-logs/integration-20261029/`。旧版本的通过数不冒充当前结果；下文仅作为历史证据保留。
+
 ## 历史恢复与验证回执
 
 更新：2026-10-29（America/Los_Angeles）。工作区 `E:/Project/Soul`，分支 `hark/auto-replay-eval-20261027`；本次恢复起点 `5de755b`。作者再次明确 #11/#13 和同类仓内合成工程自主执行、不 push、不安装、不读真实数据。本次核实两项及后续 E-3/E-4 已在当前分支提交，完成新的定向验证与独立静态评审；没有重复改写已完成的生产实现。

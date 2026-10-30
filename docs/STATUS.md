@@ -3,17 +3,17 @@
 
 ## 能用什么
 - 本地工作台已有导入、资料浏览、选材/检索、起草脱敏预览、单次批准、生成取消/回读、纠正与遗忘；QQ 接入仍是仓外私有链配合脚本。
-- M0、M1-1/2/5、M3/M4合成、E-1/E-2/T-1及P池已按各自范围完成；Memory防复活、显式Origin、CPED首次拒绝停止已在开发候选，MCP保持冻结。
+- M0、M1-1/2/5、M3/M4合成、E-1/E-2/T-1及P池已按各自范围完成；Memory防复活、显式Origin、CPED首次拒绝停止已合入本地main，MCP保持冻结。
 
 ## 在做什么
-- 作者已明确仅本地合并：把近期开发线及本轮整理/必要修复集成到本地main，远端main不动。重建/评审/Q2分支已包含；原目录以保留分支持有原文件，main在集成工作区快进；历史分叉和BeadFlow保留。
+- 本地main已合入近期开发线bb47849、本轮整理及必要修复；重建/评审/Q2成果已包含，历史分叉和BeadFlow保留。main工作区为 `C:/Users/86080/.codex/worktrees/soul-integration-20261029/Soul`；原E盘目录在保留分支，不是最新main；远端不动。
 - 新独立评审发现autodev漏查linked worktree共享Git配置，已用合成反例修复并提交5769e5c，37用例exit0，独立定向复审无阻塞。
-- 本轮前端78文件/918测试、lint、lab59测试、registry及两workspace格式检查exit0；根首次编译1455/exit101保留；单任务重跑1811pass/29ignore/3filtered exit0，独立桌面及后续检查进行中。
+- 本轮根1811pass/29ignore/3filtered、桌面168pass/2filtered、前端918测试、Python222测试、lab59测试、autodev37用例通过；两套Clippy/fmt、三审计、registry及评测桥构建exit0；根首次编译1455/exit101保留。
 
 ## 卡在哪
 - M1-3/4/6/7/8仍缺作者逐例输出、私有只读链回执/真实计数和裁判校准单报告；真实回复、QA/agent效果与M1未验收。
 - 真正作者项是旧日志本人核对、真实运行/输出、新来源及仓外清理器范围；#8/#9/#11/#13已完成，不再重复索取决定；旧pwsh失败是历史。
-- advisories CVSS4.0兼容、QQ/VFS、完整准备超时/kill、原生Windows与正式发布仍缺证据；Actions关闭且本轮只做本地，远端交付留后续。
+- 两套依赖bans/licenses/sources通过，完整检查因CVSS4.0不兼容exit1；QQ/VFS、完整准备超时/kill、原生Windows与发布仍缺证据；Actions关闭且本轮只做本地，远端交付留后续。
 
 ## 下一步
 - 先形成M1可信测量报告：按长计划§8.1收逐例白名单输出、私有2a/2b回执与校准报告，保留失败/缺测/分母，完成M1-8再设计一次功效足够的M2比较。
