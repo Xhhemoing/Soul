@@ -432,9 +432,15 @@ if ($PSVersionTable.PSEdition -ne 'Core') { throw '需要 pwsh；停止，不退
 
 ### 本轮失败与验证进度
 
-- 首次根合成测试使用默认编译并行度，在编译阶段因 Windows 页面文件/提交内存不足报 os error 1455，exit 101；root-synthetic.log 与 exit.txt 保留。没有运行到完整测试，不能据此判定产品用例失败。改为 CARGO_BUILD_JOBS=1 后重跑同一命令，结果待补。
+- 首次根合成测试使用默认编译并行度，在编译阶段因 Windows 页面文件/提交内存不足报 os error 1455，exit 101；root-synthetic.log 与 exit.txt 保留。没有运行到完整测试，不能据此判定产品用例失败。改为 CARGO_BUILD_JOBS=1 后重跑同一命令，1811pass/0fail/29ignore/3filtered，exit0；root-synthetic-j1.log、对应exit.txt与root-totals.json为本轮证据。
 - 独立只读评审 integration_review（gpt-6.1-sol/high，专用角色不可用时使用default只读）发现 autodev linked worktree 漏监测 common Git metadata；原保护只查 absolute-git-dir。autodev_fix 已用临时Git库和fake CLI复现并修复，提交5769e5c；完整37用例exit0，独立只读复审无阻塞。未调用真实Codex/Claude服务。
 - 文档整理覆盖当前STATUS、计划、handoff和分支关系。未完成自10月22日起全部历史设计/研究材料的完整周期整理；剩余历史材料的归属/引用复核继续保留待办，不将本轮算作完整整理或顺延原到期日。
+
+### 原工作区重叠文件与合并状态
+
+集成候选6f1c89e（含修复5769e5c）已本地提交；尝试在原工作区main执行 `git merge --ff-only --no-stat codex/soul-integration-20261029`，因未跟踪同名文件将被覆盖而被Git拒绝，exit1；main保持8aae8f3，未强制覆盖。随后采用无需移动文件的方案：原目录在同一8aae8f3新建codex/soul-workspace-preserved-20261029保留分支，文件与index不变；集成工作区接管main并快进。先前备份移动问题不再需要执行，不将未答复视为许可。
+
+本轮只读清单 `premerge-untracked-inventory.csv` 与 `premerge-text-comparison.csv` 记录771个重叠文件：704个字节相同、58个仅CRLF/LF不同、9个有实质文本差异（AGENTS、长计划、handoff及autodev脚本/提示/测试）。原始文件和全部分支保留；该现场的形成原因未确认，不推断为作者无用文件或据此代提交。其他不重叠文件、Python字节码和用户数据亦保留。
 ## 附录 A：`/goal` 文本（已废止，见 D128）
 
 在附录 B 启动的会话里发送：
