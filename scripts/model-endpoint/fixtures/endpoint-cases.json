@@ -1,0 +1,10 @@
+[
+  "http://api.xhh.cloudns.be/v1",
+  "https://example.invalid/v1",
+  "https://api.xhh.cloudns.be:444/v1",
+  "https://api.xhh.cloudns.be/v1?x=1",
+  "https://api.xhh.cloudns.be/v1#x",
+  "https://user@api.xhh.cloudns.be/v1",
+  "https://@api.xhh.cloudns.be/v1",
+  "https://api.xhh.cloudns.be/v2"
+]

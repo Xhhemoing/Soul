@@ -36,6 +36,8 @@ AI 开发入口，2026-10-25 按 D118 精简。只调整本项目，不改用户
 
 ## 执行
 
+- 本项目模型凭据统一使用[共享凭据入口](scripts/model-endpoint/README.md)：Windows Credential Manager 固定条目 `Soul/Xhhemoing-Soul/model-api`。本机跨工作树模块位于 `%LOCALAPPDATA%/SoulProjectTools/Xhhemoing-Soul/model-endpoint/ProjectModelCredential.psm1`；启动真实评测/脚本时用该模块向子进程注入，不沿用旧环境密钥、不重复索取已保存的 key，不把明文写进仓库或记忆。模型仅 GPT-6/GPT-6.1，禁用 gpt-5.6-sol；凭据可用不扩大数据、外发批准、token 上限或停止规则。
+
 - 终端用 PowerShell；脚本首行 `$ErrorActionPreference = 'Stop'`，文本显式 UTF-8，原生命令后检查 `$LASTEXITCODE`。不做全仓格式重写或破坏性清理，不清缓存。
 - 同时只跑一份完整构建，由主线程安排；子 agent 不安装依赖、不更新锁文件；`--locked` 失败不静默改锁。
 - 失败按“记录 → 定位 → 最小修复 → 重跑原命令”处理，不绕过失败检查。日常只跑受影响范围的检查；完整检查放在集成步骤。
