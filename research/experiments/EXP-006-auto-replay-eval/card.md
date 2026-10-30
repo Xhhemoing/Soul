@@ -5,7 +5,7 @@ stage: model
 status: done
 dataset: DS-007, DS-008
 metrics: fool_rate, stance_match, style_1to5, fabricated, assistant_tone, len_ratio, calibration_fool_rate, swap_consistency, tokens_per_completed_pair, known_tokens, dispatch_attempts, known_usage_results, completed_pairs, planned_pairs, unknown_http_and_usage_calls, unsettled_reservation_tokens, planned_control_overlap_count
-decision: 待定（作者授权D0–D4稳定性诊断，M1未验收）
+decision: 停止（D1第二次调用传输失败、usage未知；新四条件未评估）
 created: 2026-10-27
 ---
 
@@ -139,3 +139,21 @@ V0 dev 基线、第二裁判 60 例对照、stance/style/断言级编造/助手�
 还原结果与作者一致：01选A47/86=54.65% CI[47.67,61.63]%；02选A27/58=46.55% CI[36.21,56.90]%，均未显示明确位置倾向。02一致19对中选reference15（78.95%），不一致AA4、BB6；两个候选都是真人，reference仅指当场目标回复。CI按整对case重采样2000次。
 
 D0真实模型调用0次/0 tokens；9个合成单测通过，历史两批还原exit0。官方参数说明与网关调查及限制见方法记录；现有Rust没有参数入口，暂不进行采样参数实测，不绕过现有外发路径，D1保持当前默认参数。
+
+### calibration-03：D1因usage未知停止，未进入新门槛判定
+
+执行版本a781bf1，项目共享凭据，默认参数、串行派发。完整记录见 [calibration-03 JSON](runs/2026-10-30-qq-calibration-03.json)。按预登记选定20个case；第1次新增判定成功且与旧同序标签相同，第2次（换序）返回TRANSPORT_FAILED、HTTP与usage未知，立即停止、无重试或切换。只有一份新标签，不能估计稳定性或给出CI。
+
+| 步骤 | 本次模型派发 | 已知tokens | 未结算预留 | 结果 |
+|---|---:|---:|---:|---|
+| D0 | 0 | 0 | 0 | 离线还原完成；网关采样参数实际支持未证实 |
+| D1 | 2/80 | 4,994 | 69,681 | 1次已结算；0个完整六票case，runner exit2/外层exit1 |
+| D2 | 0 | 0 | 0 | 未执行 |
+| D3 | 0 | 0 | 0 | 未执行 |
+| D4 | 0 | 0 | 0 | 未到达；不估算已获运行授权的V0预算 |
+
+本次账本已知+预留74,675≤1,500,000，实际总消耗仍因1次usage未知而未知；预留不是消耗。D1同序/跨序自一致率及CI缺测。新四条件逐条：A选择率CI包含50%未评估；D2≥95%正确/≥90%双序一致未执行；平局≤35%未执行；修正fool≤60%未执行。M1主裁判子项不勾选，未调用生成器/第二裁判、未读test、未改Rust指令/外发/脱敏。
+
+尝试层面：1/2取得有效判定和usage，1/2为未分类传输失败；这不是回复效果或六类语义归因的分母。原始第二次响应只有固定错误码，不能定位到reset、timeout、代理/上游，也不能排除未观测的401。不用第一次同序相同推导“裁判稳定”。
+
+当前阻断是传输可观测性不足与强制usage未知停止，而非新校准阈值失败。建议作者决定是否授权最小Rust桥接元数据诊断：保留HTTP状态或非HTTP错误分类、usage/reasoning计数，不记正文/密钥、不改指令、批准或脱敏；现有脚本无该入口，当前不修改、不真实重试。已保存凭据继续复用，不再索取key或让作者代查网关日志。

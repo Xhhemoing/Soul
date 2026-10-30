@@ -150,3 +150,17 @@ Rust桥接Input deny_unknown_fields，不接收temperature/seed/reasoning_effort
 D0脚本diagnostics.py只读既有ledger/calibration与账本指向的request/response；Random(20261030)每对只消费一个随机bit，第二次只换A/B；从实际human字段恢复选择并逐行核对旧fool/swap_consistent。01中断pair单列，不补标签或usage。usage分布保留缺失计数；reasoning无已知样本时n=0、各分位null，空集合sum=0不表示缺失token为零。
 
 D1预登记：02全部10个不一致case+原顺序前10个一致case，每case交替原序/换序，各新增2次，共80次；同序自一致是每个三次序列3个两两比较的平均（不是“三次全同率”），跨序是3×3身份相同比例，另报多数判定一致和三次全同。按20个case整组bootstrap2000次/seed20261030，并分别报告两个选择层；故不能把分层均值推广到随机抽取的dev总体。沿用原material、production redactor/serializer/egress与2048上限，统一session账本跨D1–D3恢复已知消耗，未知/既有停止禁止续阶段，串行派发。
+
+## D1 中断与停止回执
+
+stability.py在a781bf1启动D1，计划80次；真实2次后TRANSPORT_FAILED，已知4,994、未结算预留69,681，强制停止。当前没有完整3+3判定case，同序/跨序指标和95% CI均不生成；D2–D4未执行。calibration-03/D1.json是中断前的running检查点，不代表进程仍在运行；completion.json的stopped为最终状态。
+
+共享预算及统计合成测试9项通过，覆盖同序稳定而跨序敏感、3次全同与两两一致的区别、相同case整体CI、80次材料交替/不含正文报告、跨阶段预算不重置、未知/旧停止不可续跑、重复结算/改上限拒绝。D0和既有回归加新D1共51项，最终结果见当前提交回执；未重新构建Rust。
+
+D1后台执行期间，主线程曾起草D2/新计分的4项预期RED测试（缺函数，exit1）；发现真实停止条件后没有实现、调用或提交这些后续功能，移除尚无实现的临时测试草稿，保留已验收D1测试。没有把预期RED当作管线错误，也没有为继续阶段绕开停止。
+
+真实命令：先从既有共享模块Get-SoulProjectModelCredentialInfo取得Endpoint，再用Invoke-SoulProjectModelCommand启动python -B scripts/soul-eval/stability.py，参数为--stage D1、--session-dir E:/SoulVoiceLab/20261030/calibration-03、--bridge E:/Project/Soul-voice/target/debug/examples/replay_eval_bridge.exe、--endpoint（该Endpoint）、--max-tokens 1500000。child exit2、外层pwsh exit1；无重试，未改端点/凭据/参数。源执行提交与最终元数据记录分开。
+
+不读取网关日志或新来源来补未知；下一步最小可审阅范围建议是Rust桥接状态/错误分类/usage与reasoning元数据保留，需作者明确扩范围。该建议不视为已获授权，不自动继续。
+
+本次登记验证：旧生成器会同时改research/registry.md，此路径超出作者本次限定，已恢复为d32abd7原内容；不把生成索引副作用保留在交付中。loadExperiments模式校验通过，新增run/card字段有效；全局--check因索引未更新exit1，明确保留该未通过项，不修改检查器或扩大写入范围。
