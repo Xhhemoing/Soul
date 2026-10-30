@@ -19,7 +19,7 @@
 401、审批拒绝、将超 --max-tokens 立即停，不换通道/凭据/参数重试。新真实数据源、提高授权上限、遗忘/授权语义变化、push/远端合并/Actions 均停。校准前不跑质量基线，代回复未过线不做 M4/M5。
 不改锁文件、不全仓格式化、不清缓存；只跑受影响检查；B 页与 fake host 功能冻结。安全底座改动安排独立只读评审，其他改动不另设独立评审流程。
 
-执行检查点（2026-10-30）：calibration-01 因 TRANSPORT_FAILED 自动停止，87次尝试/86份usage/已知155441 tokens，1次HTTP和usage未知，预留69589未释放；完成43对，但60/60计划对照回显，且10次交换不一致令60对阈值已不可达，仅作诊断。新选择器重选60对/0回显，并增加原阈值不可达时提前停与CLI停止原因修复；33项Python/CLI/wire通过。V0 dev、第二裁判及M2未启动。作者随后明确提供项目凭据并要求持久复用；已保存Windows Credential Manager目标Soul/Xhhemoing-Soul/model-api，可读且未把明文写入仓库/记忆，公共入口见scripts/model-endpoint/README.md、提交fb8c6cc。下一步用明确项目凭据启动独立calibration-02，不恢复或重试旧未知调用。
+执行检查点（2026-10-30）：M1按“同一门槛连续两次不过”停止，不再真实派发、不调生成提示词、不进入M2。校准01：87尝试/86 usage、已知155441 tokens、1次HTTP与usage未知、预留69589，43对控制有回显且交换阈值不可达。修复回显后校准02：项目加密凭据来源，58尝试/58 usage、292611 tokens、无未结算预留；完成29/60对，fool34.48% CI[17.24,51.72]、交换一致65.52% CI[48.28,82.76]，第10次不一致使60对最多83.33%而提前停止，runner exit2。两批已知合计448052 tokens，另1次未知；V0、第二裁判及M2均未启动。正式凭据已保存在Soul/Xhhemoing-Soul/model-api，公共模块与无密钥记忆指针可跨工作树复用。
 已验证：policy 106、egress 18、draft定向17、bridge单测4；根格式和定向Clippy通过。E0原命令仍exit1，仅剩未改动B组脚本20条URL，0禁止依赖/0gateway finding；不称通过，不放宽检查。
 
 回执：
@@ -27,6 +27,6 @@
 - 验证：git fetch/worktree add/merge、作者两行逐字比较、STATUS行数检查及 git diff --check 均 exit 0。
 - 指标：本轮未真实调用；V0/校准和95% CI均缺测，M1开始。
 
-- M1工程切片：回放集、生产Drafter/E1/egress桥接、预算/指标与校准修复已实现；M1清单仍未完成，V0与修后真实校准待测。
-- 验证：Python/CLI/wire33、policy106、egress18、draft17、bridge4及格式/Clippy通过；E0保留旧20项exit1，凭据独立只读核验与合成双流回归通过。
-- 实测：dev/test=240/60；校准01完成43对后transport停，已知155441 tokens/1次HTTP与usage未知；对照回显修复60/60→0/60，模型指标未重测。
+- M1工程切片：回放集与生产评测桥接提交5d405e0，共享凭据提交fb8c6cc；M1未验收，停止于裁判校准，M2–M6未开始。
+- 验证：Python/CLI/wire33、policy106、egress18、draft17、bridge4、格式/Clippy通过；E0旧20项exit1。凭据静态只读评审、原生回读与双流大输出测试通过；正式项可读且实际用于58次已结算请求。
+- 实测：dev/test=240/60；修后校准29对仍未达85%交换一致，按连续两次门槛未过停止。保留448052已知tokens+1次未知；下一步仅建议诊断裁判换序/采样稳定性，待作者决定，不自动续跑。
