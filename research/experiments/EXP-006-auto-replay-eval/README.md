@@ -2,6 +2,8 @@
 
 记录范围：2026-10-29 至 2026-10-30 的 M1 回放构集、裁判校准、工程回归与凭据共享验证。此文记录已执行工作，当前不发起模型调用，仍停在 M1。
 
+上段为首次归档时的停止状态；2026-10-30作者随后授权D0–D4稳定性诊断，当前执行及新门槛以[计划](../../../docs/plans/2026-10-30-owner-voice-plan.md)和本页末尾补充为准，历史记录不回写为新协议。
+
 结果与结论统一见 [card.md](card.md)，机器可读记录在 [runs/](runs/)；数据授权与规模见[数据集登记](../../datasets/registry.md)的 DS-007。历史 CPED pilot 为 DS-008，与本次 QQ 结果分开。
 
 ## 测试思路
@@ -136,3 +138,15 @@ CI 描述已观察的前缀，未按联系人/群聊相关性聚类，未修正�
 - research索引首次检查exit1：旧卡的stage/status不在现有枚举，旧CPED汇总缺登记字段；只修元数据与登记，生成索引后--check为exit0，未改校验器。
 - 离线核对脚本首次误调用不存在的bootstrap_ci，exit1；读取metrics.py确认实际接口为interval，只修核对脚本后重跑，exit0。未修改统计实现，也未调用模型。
 - 两轮六组95% CI从既有判定与账本重算一致；逐值确认旧CPED字段不变，核对145尝试/144份usage/448052已知tokens、1次未知与69589预留，执行版本、预算、正文限制、链接与STATUS≤40行；最终git diff --check为exit0。
+
+## D0 参数文档与本次诊断配置
+
+[精确gpt-6-sol型号页](https://developers.openai.com/api/docs/models/gpt-6-sol)列出effort为none/low/medium（官方默认）/high/xhigh/max；[Using GPT-6](https://developers.openai.com/api/docs/guides/latest-model)要求effort不是none时移除temperature/top_p/top_logprobs；[Chat schema](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create)的seed是通用deprecated/beta字段、尽力确定性，不保证可复现，也未证明精确网关型号支持。
+
+指定网关公开/v1只GET一次，HTTP200返回Sub2API HTML外壳，公开doc_url为空、model_plaza_enabled=false；未扫路径或访问/models/推理端点，无401。只能断言此公开入口未提供参数文档，不能声称整个网关无文档。官方能力不等于网关透传或生效。
+
+Rust桥接Input deny_unknown_fields，不接收temperature/seed/reasoning_effort，E1也只扩展max_completion_tokens。本次不修改Rust、不用Python另建HTTP外发。合成参数实测0次；默认参数的D1仍可观察当前实际管线的稳定性，不能称已控制模型采样。若后续确需这些参数，按范围停下报告。
+
+D0脚本diagnostics.py只读既有ledger/calibration与账本指向的request/response；Random(20261030)每对只消费一个随机bit，第二次只换A/B；从实际human字段恢复选择并逐行核对旧fool/swap_consistent。01中断pair单列，不补标签或usage。usage分布保留缺失计数；reasoning无已知样本时n=0、各分位null，空集合sum=0不表示缺失token为零。
+
+D1预登记：02全部10个不一致case+原顺序前10个一致case，每case交替原序/换序，各新增2次，共80次；同序自一致是每个三次序列3个两两比较的平均（不是“三次全同率”），跨序是3×3身份相同比例，另报多数判定一致和三次全同。按20个case整组bootstrap2000次/seed20261030，并分别报告两个选择层；故不能把分层均值推广到随机抽取的dev总体。沿用原material、production redactor/serializer/egress与2048上限，统一session账本跨D1–D3恢复已知消耗，未知/既有停止禁止续阶段，串行派发。

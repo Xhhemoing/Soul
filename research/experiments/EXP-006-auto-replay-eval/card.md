@@ -5,7 +5,7 @@ stage: model
 status: done
 dataset: DS-007, DS-008
 metrics: fool_rate, stance_match, style_1to5, fabricated, assistant_tone, len_ratio, calibration_fool_rate, swap_consistency, tokens_per_completed_pair, known_tokens, dispatch_attempts, known_usage_results, completed_pairs, planned_pairs, unknown_http_and_usage_calls, unsettled_reservation_tokens, planned_control_overlap_count
-decision: 待定（本轮校准已停止，M1未验收）
+decision: 待定（作者授权D0–D4稳定性诊断，M1未验收）
 created: 2026-10-27
 ---
 
@@ -113,3 +113,29 @@ V0 dev 基线、第二裁判 60 例对照、stance/style/断言级编造/助手�
 按作者“同一门槛连续两次不过”停止；未再调用模型、修改生成提示词或进入 M2。V0 dev、stance/style/断言级编造/助手腔/待补/长度比及六类语义失败归因仍全部缺测，不填零。两批共145次派发尝试、144份usage、448,052个已知tokens，旧批另1次HTTP/usage未知且69,589预留继续保留。
 
 后续只建议做一轮边界清楚的裁判稳定性诊断：先固定同一材料排查重复/换序差异与模型支持的采样配置，保留原门槛和数据范围；由作者决定后再执行，不自动续跑、不再索取已经保存的项目凭据。证据 `E:/SoulVoiceLab/20261030/calibration-02/calibration.json`、`completion.json`、`ledger.jsonl`、`diagnostic-summary.json`、`swap-payload-validation.json`。
+
+## 2026-10-30 作者新授权：稳定性诊断与校准重设
+
+旧“停止/保留门槛”是前一轮状态；本次作者明确授权D0–D4，总预算含预留≤1,500,000 tokens，仅gpt-6-sol，不碰test，不调生成或第二裁判。新四条件已在当前计划预登记：A比例CI含50%、D2正控通过、平局≤35%、修正fool≤60%。旧85%换序一致不再作硬门槛，40–60%控制选择率不再要求下界；不能将两项旧条件称为数学上绝不可能同时满足。
+
+### D0：零模型调用
+
+完整数字分布、逐对还原与CI见 [D0 JSON](runs/2026-10-30-judge-D0-offline.json)。同case交集29个、58次请求，不是01最前29对。
+
+| 数字统计 | 01共同58次 | 02共同58次 | 差 |
+|---|---:|---:|---:|
+| input tokens | 95,572 | 283,880 | +188,308 |
+| completion tokens | 7,996 | 8,731 | +735 |
+| 已报告cached tokens | 30,464 | 208,896 | +178,432 |
+| cached未知次数 | 51 | 10 | — |
+| context文字字符 | 16,076 | 16,076 | 0 |
+| context compact JSON字符 | 38,360 | 38,360 | 0 |
+| material文字字符 | 18,798 | 18,864 | +66 |
+| completion达到2048次数 | 0 | 0 | 0 |
+| reasoning已知次数 | 0 | 0 | 0 |
+
+每对token增长主要体现在端点报告的input，不能用可见上下文变长或打满输出上限解释。缓存上报差异与input增加同现，但null不等于零；不能把差额9,876称为准确的未缓存净输入/费用变化。历史Rust只保存prompt/completion/cached，reasoning明细已丢弃，无法排除其影响，也不能反推。网关前缀、缓存计数口径与分词/路由差异尚未知。
+
+还原结果与作者一致：01选A47/86=54.65% CI[47.67,61.63]%；02选A27/58=46.55% CI[36.21,56.90]%，均未显示明确位置倾向。02一致19对中选reference15（78.95%），不一致AA4、BB6；两个候选都是真人，reference仅指当场目标回复。CI按整对case重采样2000次。
+
+D0真实模型调用0次/0 tokens；9个合成单测通过，历史两批还原exit0。官方参数说明与网关调查及限制见方法记录；现有Rust没有参数入口，暂不进行采样参数实测，不绕过现有外发路径，D1保持当前默认参数。
