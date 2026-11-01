@@ -469,6 +469,9 @@ if ($PSVersionTable.PSEdition -ne 'Core') { throw '需要 pwsh；停止，不退
 
 - 2026-10-29 本地集成回执：近期开发线及必要autodev修复已合入main；上述本轮合成测试与静态检查完成，独立只读分支/安全/状态核验无未处理阻塞；原目录文件保留、远端不动。
   遗留：完整依赖公告检查因CVSS4.0解析失败；真实M1输入、原生/发布验收、完整历史材料整理及后续远端交付按原范围继续，不把这些缺口记为通过。
+- 2026-10-30 本地合入 voice 线（604bfc2）：同名而实现不同的 soul-eval 三文件保留 main 版，voice 13 文件移到 `scripts/soul-eval/voice/`；voice 的 QQ 切片改号 DS-010；两份 D124 原文并存待作者统一，AGENTS 按作者选择保留 main 措辞；voice 安全底座改动经独立只读评审无阻塞。
+  验证（CARGO_BUILD_JOBS=1，离线 locked，排除三项真实采集测试）：Python 222+51、根 fmt/Clippy、桌面 Clippy/fmt、schema/E0、diff 检查均 exit0；根测试 1816pass/1fail/29ignore/3filtered，唯一失败是 denylist 自检；桌面 168pass/2filtered。日志 `E:/Project/Soul-longrun-logs/cleanup-20261030/verify/`。
+  遗留：voice 带回 denylist 7 处命中（e1.rs 的 `EvaluationScore` 标识与盲判指令中的“评分”、replay 桥 `score` 操作名），denylist-audit exit1 未豁免；replay 桥错误分类/审计、空姓名表与降级回复打分见 STATUS。
 ## 附录 A：`/goal` 文本（已废止，见 D128）
 
 在附录 B 启动的会话里发送：
