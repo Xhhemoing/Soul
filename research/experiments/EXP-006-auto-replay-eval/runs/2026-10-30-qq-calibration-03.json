@@ -1,0 +1,284 @@
+{
+  "exp": "EXP-006",
+  "date": "2026-10-30",
+  "sha": "a781bf104b34461c858779d467b307a76a6b9e54",
+  "dataset": "DS-010",
+  "status": "interrupted",
+  "run_id": "calibration-03",
+  "stage": "D1",
+  "metrics": {
+    "known_tokens": 4994,
+    "dispatch_attempts": 2,
+    "known_usage_results": 1,
+    "completed_pairs": 0,
+    "planned_pairs": 20,
+    "unknown_http_and_usage_calls": 1,
+    "unsettled_reservation_tokens": 69681
+  },
+  "config": {
+    "judge": "gpt-6-sol",
+    "session_max_tokens": 1500000,
+    "completion_limit": 2048,
+    "concurrency": 1,
+    "planned_new_calls": 80,
+    "observations_per_order_including_old": 3,
+    "sampling_parameters": "not sent; existing Rust path unchanged",
+    "credential_source": "soul_windows_credential_manager",
+    "generation_calls": 0,
+    "second_judge_calls": 0,
+    "test_reads": 0,
+    "retries": 0
+  },
+  "counts": {
+    "valid_new_judgments": 1,
+    "invalid_transport_results": 1,
+    "completed_six_vote_cases": 0,
+    "first_valid_choice_matches_existing_same_order": 1,
+    "session_known_plus_reservation": 74675
+  },
+  "confidence_intervals": {
+    "same_order": null,
+    "cross_order": null,
+    "majority_cross_order": null,
+    "unanimous_orders": null
+  },
+  "missing": [
+    "D1 same-order/cross-order CI: no complete six-vote case",
+    "Second request HTTP status and usage unknown; cannot rule out 401",
+    "D2 positive control and D3 sixty-pair new calibration not reached",
+    "D4 V0 budget estimate not reached; calibration prerequisite incomplete",
+    "Stance/style/assertion hallucination/assistant tone/pending/token quality CI and semantic failure attribution not measured"
+  ],
+  "selected_cases": [
+    {
+      "case_id": "reply-000007-7771737189508459818",
+      "contact_hash": "f9747a48a387634ea6fbf873ddcc48b5fc479c6c036e98697f9e22b69726add6",
+      "first_request_index": 1,
+      "second_request_index": 2,
+      "swap_consistent": 1
+    },
+    {
+      "case_id": "reply-000008-7697520632326183333",
+      "contact_hash": "f49af1f2cbb4df80ce346a46cf6ead2dd90d870bf8c2c90e9dbe53fd20c52517",
+      "first_request_index": 3,
+      "second_request_index": 4,
+      "swap_consistent": 1
+    },
+    {
+      "case_id": "reply-000009-7771737975239611239",
+      "contact_hash": "29bc76cb7eccaff7962835c84bb6151110a678af42137b9f2b160cded52fc1ca",
+      "first_request_index": 5,
+      "second_request_index": 6,
+      "swap_consistent": 1
+    },
+    {
+      "case_id": "reply-000010-7697521912666327229",
+      "contact_hash": "f49af1f2cbb4df80ce346a46cf6ead2dd90d870bf8c2c90e9dbe53fd20c52517",
+      "first_request_index": 7,
+      "second_request_index": 8,
+      "swap_consistent": 1
+    },
+    {
+      "case_id": "reply-000013-7697552711860121263",
+      "contact_hash": "f9747a48a387634ea6fbf873ddcc48b5fc479c6c036e98697f9e22b69726add6",
+      "first_request_index": 9,
+      "second_request_index": 10,
+      "swap_consistent": 0
+    },
+    {
+      "case_id": "reply-000016-7697554754893003444",
+      "contact_hash": "f49af1f2cbb4df80ce346a46cf6ead2dd90d870bf8c2c90e9dbe53fd20c52517",
+      "first_request_index": 11,
+      "second_request_index": 12,
+      "swap_consistent": 1
+    },
+    {
+      "case_id": "reply-000017-7771772421554533557",
+      "contact_hash": "f49af1f2cbb4df80ce346a46cf6ead2dd90d870bf8c2c90e9dbe53fd20c52517",
+      "first_request_index": 13,
+      "second_request_index": 14,
+      "swap_consistent": 1
+    },
+    {
+      "case_id": "reply-000018-7771772761035436942",
+      "contact_hash": "f49af1f2cbb4df80ce346a46cf6ead2dd90d870bf8c2c90e9dbe53fd20c52517",
+      "first_request_index": 15,
+      "second_request_index": 16,
+      "swap_consistent": 0
+    },
+    {
+      "case_id": "reply-000020-7771774942509157698",
+      "contact_hash": "f9747a48a387634ea6fbf873ddcc48b5fc479c6c036e98697f9e22b69726add6",
+      "first_request_index": 17,
+      "second_request_index": 18,
+      "swap_consistent": 0
+    },
+    {
+      "case_id": "reply-000021-7771820980649050620",
+      "contact_hash": "f49af1f2cbb4df80ce346a46cf6ead2dd90d870bf8c2c90e9dbe53fd20c52517",
+      "first_request_index": 19,
+      "second_request_index": 20,
+      "swap_consistent": 1
+    },
+    {
+      "case_id": "reply-000022-7771831769941156033",
+      "contact_hash": "c2bc95a06fb5c036f6720b10e409536dd025cd0fd0098db9b4b15659ee869948",
+      "first_request_index": 21,
+      "second_request_index": 22,
+      "swap_consistent": 1
+    },
+    {
+      "case_id": "reply-000024-7771851968153630117",
+      "contact_hash": "29bc76cb7eccaff7962835c84bb6151110a678af42137b9f2b160cded52fc1ca",
+      "first_request_index": 23,
+      "second_request_index": 24,
+      "swap_consistent": 1
+    },
+    {
+      "case_id": "reply-000027-7697654659921590982",
+      "contact_hash": "29bc76cb7eccaff7962835c84bb6151110a678af42137b9f2b160cded52fc1ca",
+      "first_request_index": 25,
+      "second_request_index": 26,
+      "swap_consistent": 0
+    },
+    {
+      "case_id": "reply-000030-7771872441814375270",
+      "contact_hash": "29bc76cb7eccaff7962835c84bb6151110a678af42137b9f2b160cded52fc1ca",
+      "first_request_index": 27,
+      "second_request_index": 28,
+      "swap_consistent": 1
+    },
+    {
+      "case_id": "reply-000034-7771874501101190884",
+      "contact_hash": "29bc76cb7eccaff7962835c84bb6151110a678af42137b9f2b160cded52fc1ca",
+      "first_request_index": 29,
+      "second_request_index": 30,
+      "swap_consistent": 0
+    },
+    {
+      "case_id": "reply-000037-7771878353201293187",
+      "contact_hash": "f49af1f2cbb4df80ce346a46cf6ead2dd90d870bf8c2c90e9dbe53fd20c52517",
+      "first_request_index": 31,
+      "second_request_index": 32,
+      "swap_consistent": 0
+    },
+    {
+      "case_id": "reply-000038-7697832527141879163",
+      "contact_hash": "f9747a48a387634ea6fbf873ddcc48b5fc479c6c036e98697f9e22b69726add6",
+      "first_request_index": 33,
+      "second_request_index": 34,
+      "swap_consistent": 0
+    },
+    {
+      "case_id": "reply-000042-7697835078213574635",
+      "contact_hash": "c2bc95a06fb5c036f6720b10e409536dd025cd0fd0098db9b4b15659ee869948",
+      "first_request_index": 35,
+      "second_request_index": 36,
+      "swap_consistent": 0
+    },
+    {
+      "case_id": "reply-000046-7697853306984523098",
+      "contact_hash": "f9747a48a387634ea6fbf873ddcc48b5fc479c6c036e98697f9e22b69726add6",
+      "first_request_index": 39,
+      "second_request_index": 40,
+      "swap_consistent": 0
+    },
+    {
+      "case_id": "reply-000077-7772162559774579410",
+      "contact_hash": "f9747a48a387634ea6fbf873ddcc48b5fc479c6c036e98697f9e22b69726add6",
+      "first_request_index": 57,
+      "second_request_index": 58,
+      "swap_consistent": 0
+    }
+  ],
+  "partial_rows": [
+    {
+      "case_id": "reply-000007-7771737189508459818",
+      "contact_hash": "f9747a48a387634ea6fbf873ddcc48b5fc479c6c036e98697f9e22b69726add6",
+      "alternate_position": "A",
+      "original_consistent": 1,
+      "original": [
+        "B",
+        "B"
+      ],
+      "swapped": [
+        "A"
+      ]
+    }
+  ],
+  "successful_call_usage": {
+    "cached_tokens": 4352,
+    "completion_tokens": 101,
+    "prompt_tokens": 4893
+  },
+  "pending_requests": [
+    {
+      "case_id": "reply-000007-7771737189508459818",
+      "operation": "blind-00002",
+      "reservation_tokens": 69681,
+      "http_status": null,
+      "usage": null
+    }
+  ],
+  "stop": {
+    "code": "TRANSPORT_FAILED",
+    "runner_exit": 2,
+    "wrapper_exit": 1,
+    "no_retry": true,
+    "no_endpoint_or_credential_switch": true
+  },
+  "four_new_criteria": {
+    "A_rate_CI_contains_half": {
+      "status": "not_evaluated",
+      "passed": null
+    },
+    "positive_control": {
+      "status": "not_run",
+      "passed": null
+    },
+    "tie_rate_at_most_35_percent": {
+      "status": "not_run",
+      "passed": null
+    },
+    "corrected_fool_at_most_60_percent": {
+      "status": "not_run",
+      "passed": null
+    }
+  },
+  "step_costs": {
+    "D0": {
+      "calls": 0,
+      "known_tokens": 0,
+      "reserved_tokens": 0
+    },
+    "D1": {
+      "calls": 2,
+      "known_tokens": 4994,
+      "reserved_tokens": 69681
+    },
+    "D2": {
+      "calls": 0,
+      "known_tokens": 0,
+      "status": "not_run"
+    },
+    "D3": {
+      "calls": 0,
+      "known_tokens": 0,
+      "status": "not_run"
+    },
+    "D4": {
+      "calls": 0,
+      "known_tokens": 0,
+      "status": "not_reached"
+    }
+  },
+  "raw": "E:/SoulVoiceLab/20261030/calibration-03",
+  "evidence_files": [
+    "D1.json",
+    "completion.json",
+    "ledger.jsonl",
+    "00001-response.json",
+    "00002-response.json"
+  ],
+  "notes": "D1.json is an interrupted running checkpoint; completion.json is authoritative. A single repeated decision agreeing with history cannot establish stability or a confidence interval. Source execution commit retained; concurrent future-stage RED drafts never changed running code and were removed after mandatory stop."
+}

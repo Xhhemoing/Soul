@@ -9,7 +9,7 @@
 | [EXP-003](experiments/EXP-003-fact-extraction/card.md) | LLM 从聊天记录抽取人物事实与承诺是否可靠 | process | planned | DS-004 | — | 待定 |
 | [EXP-004](experiments/EXP-004-reply-context/card.md) | 自动带上下文后回复是否更可用、更像本人 | model | planned | DS-002, DS-005 | — | 待定 |
 | [EXP-005](experiments/EXP-005-identifier-discovery/card.md) | 本机规则能否辅助发现未登记标识并保持可控误报 | process | done | DS-006 | 1 次（最近 2026-10-26 ok） | 待定 |
-| [EXP-006](experiments/EXP-006-auto-replay-eval/card.md) | 不靠作者打分，能否用“历史回放 + 盲判”自动衡量“像不像本人” | model | done | DS-007 | 2 次（最近 2026-10-27 ok） | D124 |
+| [EXP-006](experiments/EXP-006-auto-replay-eval/card.md) | 不靠作者打分，能否用“历史回放 + 盲判”自动衡量“像不像本人” | model | done | DS-007, DS-010 | 6 次（最近 2026-10-30 interrupted，未成功 3） | 停止（D1第二次调用传输失败、usage未知；新四条件未评估） |
 | [EXP-007](experiments/EXP-007-real-three-tracks/card.md) | 作者授权QQ历史上的三线自动回放 | model | running | DS-003 | 3 次（最近 2026-10-27 interrupted，未成功 3） | D124 |
 | [EXP-008](experiments/EXP-008-context-selection/card.md) | 时间安全上下文选取与简单窗口对照 | context | done | DS-003 | 2 次（最近 2026-10-27 ok，未成功 1） | D125 |
 | [EXP-009](experiments/EXP-009-speaker-representation/card.md) | 固定 C12 下匿名发言者表示是否改善代回复 | model | running | DS-003 | 1 次（最近 2026-10-27 interrupted，未成功 1） | D126 |

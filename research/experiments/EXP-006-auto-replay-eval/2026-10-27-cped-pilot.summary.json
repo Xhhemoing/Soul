@@ -1,4 +1,22 @@
 {
+  "exp": "EXP-006",
+  "date": "2026-10-27",
+  "sha": "unknown",
+  "dataset": "DS-007",
+  "status": "ok",
+  "metrics": {
+    "known_tokens": 538978
+  },
+  "missing": [
+    "执行SHA未记录，不能用文件加入Git的提交替代",
+    "原始运行目录、完整调用账本和CI未记录；未重新运行验证",
+    "分条件原始结果保留在summary，未伪造标准字段或重新评分"
+  ],
+  "raw": "unknown (not recorded in legacy summary)",
+  "legacy_metadata_added_on": "2026-10-30",
+  "verification": "legacy_summary_only_not_reexecuted",
+  "status_basis": "原pilot卡标记完成且各条件n=60；ok仅沿用当时记录，不证明当前QQ校准或API状态",
+  "notes": "仅补登记元数据，保留全部原字段和值。历史gpt-5.6-sol配置不作为本轮调用授权。",
  "gen_model": "gpt-6.1-sol",
  "judge_model": "gpt-5.6-sol",
  "summary": {
