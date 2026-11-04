@@ -20,7 +20,16 @@ class WireTests(unittest.TestCase):
 
     def setUp(self):
         self.requests = []
+        self.audit_observed = []
+        self.audit_folder = tempfile.TemporaryDirectory()
+        self.addCleanup(self.audit_folder.cleanup)
+        self.audit_path = Path(self.audit_folder.name) / 'bridge-audit.jsonl'
         self.status = 200
+        self.content = None
+        self.raw_response = None
+        self.usage_extra = {}
+        self.close_connection_early = False
+        self.redirect_to = None
         outer = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -30,15 +39,30 @@ class WireTests(unittest.TestCase):
             def do_POST(self):
                 value = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
                 outer.requests.append((self.path, value))
+                outer.audit_observed.append(
+                    [json.loads(line) for line in outer.audit_path.read_text(encoding='utf-8').splitlines()]
+                    if outer.audit_path.exists() else [])
+                if outer.close_connection_early:
+                    self.close_connection = True
+                    return
                 instruction = value['messages'][0]['content']
                 content = '{"human":"A"}' if '盲判' in instruction else '收到，合成回复。'
-                body = json.dumps({'choices': [{'message': {'content': content}}],
-                                   'usage': {'prompt_tokens': 10, 'completion_tokens': 4}}).encode()
+                if outer.content is not None:
+                    content = outer.content
+                body = (outer.raw_response if outer.raw_response is not None else
+                        json.dumps({'choices': [{'message': {'content': content}}],
+                                    'usage': {'prompt_tokens': 10, 'completion_tokens': 4,
+                                              **outer.usage_extra}}).encode())
                 self.send_response(outer.status)
                 self.send_header('Content-Type', 'application/json')
                 self.send_header('Content-Length', str(len(body)))
+                if outer.redirect_to is not None:
+                    self.send_header('Location', outer.redirect_to)
                 self.end_headers()
-                self.wfile.write(body)
+                try:
+                    self.wfile.write(body)
+                except (BrokenPipeError, ConnectionResetError):
+                    pass  # The bounded client may stop reading an oversized fixture.
 
         self.server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
@@ -50,9 +74,20 @@ class WireTests(unittest.TestCase):
         self.server.server_close()
         self.thread.join()
 
+    def request(self, operation='draft', **changes):
+        return {'operation': operation, 'authorized_d124': True, 'completion_limit': 2048,
+                'id': 'synthetic-request', 'audit_path': str(self.audit_path),
+                'material': {'text': '合成问题'}, 'names': [], 'accounts': [], **changes}
+
+    def dispatch(self, request):
+        result = subprocess.run([str(BINARY), '--dispatch', '--synthetic-endpoint', self.endpoint],
+                                input=json.dumps(request), capture_output=True, text=True,
+                                encoding='utf-8', timeout=15)
+        self.assertEqual(result.returncode, 0)
+        return json.loads(result.stdout)
+
     def test_prepare_is_offline_dispatch_uses_production_redaction_and_model(self):
-        request = {'operation': 'draft', 'authorized_d124': True, 'completion_limit': 2048,
-                   'material': {'text': '合成甲 13800138000'}, 'names': ['合成甲'], 'accounts': []}
+        request = self.request(material={'text': '合成甲 13800138000'}, names=['合成甲'])
         for mode in ['--prepare', '--dispatch']:
             result = subprocess.run([str(BINARY), mode, '--synthetic-endpoint', self.endpoint],
                                     input=json.dumps(request), capture_output=True, text=True, encoding='utf-8')
@@ -60,6 +95,7 @@ class WireTests(unittest.TestCase):
             self.assertTrue(json.loads(result.stdout)['ok'])
             if mode == '--prepare':
                 self.assertEqual(self.requests, [])
+                self.assertFalse(self.audit_path.exists())
         path, value = self.requests[0]
         self.assertEqual(path, '/v1/chat/completions')
         self.assertEqual(value['model'], 'gpt-6.1-sol')
@@ -80,9 +116,8 @@ class WireTests(unittest.TestCase):
             self.assertEqual(len(self.requests), 1)
 
     def test_json_escaped_registered_identifiers_do_not_reach_the_socket(self):
-        request = {'operation': 'draft', 'authorized_d124': True, 'completion_limit': 2048,
-                   'material': {'nested': [{'text': '合成"甲 ORG\\alice'}]},
-                   'names': ['合成"甲'], 'accounts': ['ORG\\alice']}
+        request = self.request(material={'nested': [{'text': '合成"甲 ORG\\alice'}]},
+                               names=['合成"甲'], accounts=['ORG\\alice'])
         result = subprocess.run([str(BINARY), '--dispatch', '--synthetic-endpoint', self.endpoint],
                                 input=json.dumps(request), capture_output=True, text=True, encoding='utf-8')
         self.assertTrue(json.loads(result.stdout)['ok'])
@@ -97,6 +132,106 @@ class WireTests(unittest.TestCase):
                 self.assertEqual(json.loads(bridge.call({'case_id': 'c'}, operation,
                                   {'A': '合成甲', 'B': '合成乙'})), {'human': 'A'})
         self.assertEqual([r[1]['model'] for r in self.requests], ['gpt-6-sol', 'gpt-6.1-sol'])
+
+    def test_dispatch_metadata_is_durable_before_the_socket(self):
+        value = self.dispatch(self.request('blind', material={'A': '合成甲', 'B': '合成乙'}))
+        self.assertTrue(value['ok'])
+        self.assertTrue(value['dispatched'])
+        self.assertEqual(value['http_status'], 200)
+        self.assertIsInstance(value['elapsed_ms'], int)
+        self.assertEqual(self.audit_observed[0][-1]['event'], 'dispatch')
+        records = [json.loads(line) for line in self.audit_path.read_text(encoding='utf-8').splitlines()]
+        self.assertEqual([row['event'] for row in records], ['dispatch', 'result'])
+        self.assertEqual(records[-1]['model'], 'gpt-6-sol')
+        self.assertNotIn('合成甲', json.dumps(records, ensure_ascii=False))
+
+    def test_bad_audit_path_and_declined_approval_never_open_a_socket(self):
+        bad = str(Path(self.audit_folder.name) / 'missing-parent' / 'audit.jsonl')
+        value = self.dispatch(self.request(audit_path=bad))
+        self.assertEqual(value['code'], 'AUDIT_UNAVAILABLE')
+        self.assertFalse(value['dispatched'])
+        value = self.dispatch(self.request(authorized_d124=False))
+        self.assertEqual(value['code'], 'APPROVAL_REFUSED')
+        self.assertFalse(value['dispatched'])
+        self.assertEqual(self.requests, [])
+
+    def test_http_failure_has_status_without_response_body_in_audit(self):
+        self.status = 503
+        self.content = 'private-synthetic-response'
+        value = self.dispatch(self.request('blind'))
+        self.assertEqual((value['ok'], value['code'], value['http_status']), (False, 'HTTP_ERROR', 503))
+        self.assertFalse(value['scoreable'])
+        self.assertIsNone(value['usage'])
+        self.assertNotIn(self.content, json.dumps(value))
+        self.assertNotIn(self.content, self.audit_path.read_text(encoding='utf-8'))
+
+    def test_closed_response_has_safe_transport_metadata(self):
+        self.close_connection_early = True
+        value = self.dispatch(self.request('blind'))
+        self.assertEqual(value['code'], 'TRANSPORT_FAILED')
+        self.assertIsNone(value['http_status'])
+        self.assertIn(value['error']['transport_phase'], ('connect', 'response', 'unknown'))
+        self.assertIn(value['error']['transport_detail'],
+                      ('incomplete_message', 'channel_closed', 'unexpected_eof', 'unknown'))
+        self.assertNotIn(self.endpoint, json.dumps(value))
+
+    def test_cross_origin_redirect_is_refused_without_following_it(self):
+        self.status = 302
+        self.redirect_to = 'http://127.0.0.1:1/private-wire-marker'
+        value = self.dispatch(self.request('blind'))
+        self.assertEqual(value['code'], 'GENERATION_REFUSED')
+        self.assertEqual(value['error']['reason_code'], 'E1_CROSS_ORIGIN_REDIRECT')
+        self.assertEqual(len(self.requests), 1)
+        self.assertNotIn('private-wire-marker', json.dumps(value))
+        self.assertNotIn('private-wire-marker', self.audit_path.read_text(encoding='utf-8'))
+
+    def test_oversized_response_is_refused_without_exposing_body(self):
+        self.raw_response = b'x' * (4 * 1024 * 1024 + 1)
+        value = self.dispatch(self.request('blind'))
+        self.assertEqual(value['code'], 'GENERATION_REFUSED')
+        self.assertEqual(value['error']['reason_code'], 'E1_RESPONSE_TOO_LARGE')
+        self.assertIsNone(value['usage'])
+        self.assertFalse(value['scoreable'])
+
+    def test_endpoint_output_and_usage_extensions_do_not_leak_identifiers(self):
+        self.content = '合成甲 ORG\\alice 13800138000'
+        self.usage_extra = {'provider_private': 'synthetic-private-usage'}
+        for operation in ('draft', 'blind'):
+            with self.subTest(operation=operation):
+                value = self.dispatch(self.request(operation, names=['合成甲'], accounts=['ORG\\alice']))
+                self.assertTrue(value['ok'])
+                text = json.dumps(value, ensure_ascii=False)
+                for marker in ('合成甲', 'ORG', '13800138000', 'synthetic-private-usage'):
+                    self.assertNotIn(marker, text)
+                    self.assertNotIn(marker, self.audit_path.read_text(encoding='utf-8'))
+
+    def test_empty_draft_is_settled_but_never_reaches_a_judge(self):
+        self.content = ''
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            budget = Budget(200000, folder / 'ledger.jsonl')
+            bridge = Bridge(BINARY, budget, folder, self.endpoint)
+            with self.assertRaisesRegex(StopRun, '^DEGRADED_REPLY$'):
+                bridge.call({'case_id': 'c1'}, 'draft', {'text': '合成问题'})
+            self.assertEqual((budget.used, budget.reserved), (14, 0))
+            self.assertEqual(len(self.requests), 1)
+
+    def test_structured_judge_text_cannot_restore_escaped_identifiers(self):
+        self.content = json.dumps({'claims': [{'text': '合成"甲 ORG\\alice'}],
+                                   '合成"甲': '合成甲'})
+        value = self.dispatch(self.request('extract', names=['合成"甲', '合成甲'],
+                                           accounts=['ORG\\alice']))
+        self.assertTrue(value['ok'])
+        decoded = json.dumps(json.loads(value['text']), ensure_ascii=False)
+        self.assertNotIn('合成', decoded)
+        self.assertNotIn('ORG', decoded)
+
+    def test_invalid_judge_reply_keeps_known_usage(self):
+        self.content = ''
+        value = self.dispatch(self.request('blind'))
+        self.assertEqual(value['code'], 'REPLY_INVALID')
+        self.assertFalse(value['scoreable'])
+        self.assertEqual(value['usage']['prompt_tokens'] + value['usage']['completion_tokens'], 14)
 
     def test_cli_retains_calibration_failure_reason_and_stops(self):
         with tempfile.TemporaryDirectory() as folder:

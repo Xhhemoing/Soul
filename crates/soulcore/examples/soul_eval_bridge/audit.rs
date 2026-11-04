@@ -24,79 +24,6 @@ pub struct Audit {
     reason_code: Option<String>,
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn failed_pre_dispatch_write_cannot_be_finished_as_a_dispatched_request() {
-        let path =
-            std::env::temp_dir().join(format!("soul-audit-failure-{}.jsonl", uuid::Uuid::now_v7()));
-        let mut audit = Audit::open(
-            path.to_str().unwrap(),
-            &json!("synthetic-write-failure"),
-            "evaluation",
-            "gpt-5.6-sol",
-        )
-        .unwrap();
-        // An actual read-only file handle rejects write_all, without a fake
-        // transport or a production-only failure switch.
-        audit.file = File::open(&path).unwrap();
-        assert!(audit.dispatch().is_err());
-        assert!(!audit.dispatched);
-        audit.file = OpenOptions::new().append(true).open(&path).unwrap();
-        audit
-            .finish(&json!({"error":{"code":"audit_write_failed"}}))
-            .unwrap();
-        let record: Value =
-            serde_json::from_str(std::fs::read_to_string(&path).unwrap().trim()).unwrap();
-        assert_eq!(record["event"], "refused");
-        assert_eq!(record["dispatched"], false);
-        drop(audit);
-        std::fs::remove_file(path).unwrap();
-    }
-
-    #[test]
-    fn transport_metadata_rejects_untrusted_types_and_stops_elapsed_at_completion() {
-        let path = std::env::temp_dir().join(format!(
-            "soul-audit-metadata-{}.jsonl",
-            uuid::Uuid::now_v7()
-        ));
-        let mut audit = Audit::open(
-            path.to_str().unwrap(),
-            &json!("synthetic-metadata"),
-            "evaluation",
-            "gpt-5.6-sol",
-        )
-        .unwrap();
-        audit.dispatch().unwrap();
-        audit.transport_finished();
-        let elapsed = audit.elapsed_ms;
-        audit
-            .finish(&json!({"error":{"code":"transport_failed",
-                "transport_type":"synthetic-private-body timeout tls",
-                "transport_phase":"synthetic-private-phase",
-                "transport_detail":"synthetic-private-detail"}}))
-            .unwrap();
-        let text = std::fs::read_to_string(&path).unwrap();
-        let records: Vec<Value> = text
-            .lines()
-            .map(|line| serde_json::from_str(line).unwrap())
-            .collect();
-        assert!(records[0]["elapsed_ms"].is_null());
-        assert_eq!(records[1]["elapsed_ms"].as_u64(), elapsed);
-        assert!(elapsed.is_some());
-        assert_eq!(records[1]["transport_type"], "other");
-        assert_eq!(records[1]["transport_phase"], "unknown");
-        assert_eq!(records[1]["transport_detail"], "unknown");
-        assert!(!text.contains("synthetic-private-body"));
-        assert!(!text.contains("synthetic-private-phase"));
-        assert!(!text.contains("synthetic-private-detail"));
-        drop(audit);
-        std::fs::remove_file(path).unwrap();
-    }
-}
-
 fn local_fixed_volume(path: &Path) -> bool {
     #[cfg(windows)]
     {
@@ -144,7 +71,7 @@ impl Audit {
                         .all(|c| c.is_ascii_alphanumeric() || b"_-+.".contains(&c))
             })
             .ok_or_else(invalid)?;
-        if !matches!(model, "gpt-6.1-sol" | "gpt-5.6-sol") {
+        if !matches!(model, "gpt-6.1-sol" | "gpt-6-sol" | "gpt-5.6-sol") {
             return Err(invalid());
         }
         let requested = Path::new(path);
@@ -272,6 +199,13 @@ impl Audit {
         Ok(())
     }
 
+    /// Exercise real write failures with an actual read-only handle in tests.
+    #[cfg(test)]
+    pub fn use_read_only_handle(&mut self, path: &Path) -> io::Result<()> {
+        self.file = File::open(path)?;
+        Ok(())
+    }
+
     pub fn transport_finished(&mut self) {
         if let Some(started) = self.dispatch_started.take() {
             self.elapsed_ms =
@@ -366,5 +300,98 @@ impl Audit {
             }
         }
         self.usage = Value::Object(safe);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn replay_judge_model_can_open_the_same_strict_audit_boundary() {
+        let path = std::env::temp_dir().join(format!(
+            "soul-replay-judge-audit-{}.jsonl",
+            uuid::Uuid::now_v7()
+        ));
+        let opened = Audit::open(
+            path.to_str().unwrap(),
+            &json!("replay-00001"),
+            "evaluation",
+            "gpt-6-sol",
+        );
+        assert!(
+            opened.is_ok(),
+            "the replay judge must support durable auditing"
+        );
+        drop(opened);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn failed_pre_dispatch_write_cannot_be_finished_as_a_dispatched_request() {
+        let path =
+            std::env::temp_dir().join(format!("soul-audit-failure-{}.jsonl", uuid::Uuid::now_v7()));
+        let mut audit = Audit::open(
+            path.to_str().unwrap(),
+            &json!("synthetic-write-failure"),
+            "evaluation",
+            "gpt-5.6-sol",
+        )
+        .unwrap();
+        // An actual read-only file handle rejects write_all, without a fake
+        // transport or a production-only failure switch.
+        audit.use_read_only_handle(&path).unwrap();
+        assert!(audit.dispatch().is_err());
+        assert!(!audit.dispatched);
+        audit.file = OpenOptions::new().append(true).open(&path).unwrap();
+        audit
+            .finish(&json!({"error":{"code":"audit_write_failed"}}))
+            .unwrap();
+        let record: Value =
+            serde_json::from_str(std::fs::read_to_string(&path).unwrap().trim()).unwrap();
+        assert_eq!(record["event"], "refused");
+        assert_eq!(record["dispatched"], false);
+        drop(audit);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn transport_metadata_rejects_untrusted_types_and_stops_elapsed_at_completion() {
+        let path = std::env::temp_dir().join(format!(
+            "soul-audit-metadata-{}.jsonl",
+            uuid::Uuid::now_v7()
+        ));
+        let mut audit = Audit::open(
+            path.to_str().unwrap(),
+            &json!("synthetic-metadata"),
+            "evaluation",
+            "gpt-5.6-sol",
+        )
+        .unwrap();
+        audit.dispatch().unwrap();
+        audit.transport_finished();
+        let elapsed = audit.elapsed_ms;
+        audit
+            .finish(&json!({"error":{"code":"transport_failed",
+                "transport_type":"synthetic-private-body timeout tls",
+                "transport_phase":"synthetic-private-phase",
+                "transport_detail":"synthetic-private-detail"}}))
+            .unwrap();
+        let text = std::fs::read_to_string(&path).unwrap();
+        let records: Vec<Value> = text
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+        assert!(records[0]["elapsed_ms"].is_null());
+        assert_eq!(records[1]["elapsed_ms"].as_u64(), elapsed);
+        assert!(elapsed.is_some());
+        assert_eq!(records[1]["transport_type"], "other");
+        assert_eq!(records[1]["transport_phase"], "unknown");
+        assert_eq!(records[1]["transport_detail"], "unknown");
+        assert!(!text.contains("synthetic-private-body"));
+        assert!(!text.contains("synthetic-private-phase"));
+        assert!(!text.contains("synthetic-private-detail"));
+        drop(audit);
+        std::fs::remove_file(path).unwrap();
     }
 }

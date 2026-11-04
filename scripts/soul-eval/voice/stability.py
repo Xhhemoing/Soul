@@ -8,7 +8,7 @@ import metrics
 from build_sets import _output_path
 from diagnostics import restore_run
 from evaluation import choice
-from run import Bridge, Budget, StopRun, credential_source, write_json
+from run import Bridge, Budget, StopRun, credential_source, load_identifiers, write_json
 
 SESSION_LIMIT = 1_500_000
 LAB = Path('E:/SoulVoiceLab/20261030')
@@ -123,17 +123,19 @@ def main(argv=None):
     parser.add_argument('--session-dir',required=True)
     parser.add_argument('--bridge',required=True)
     parser.add_argument('--endpoint',required=True)
+    parser.add_argument('--identifiers',required=True,help='explicit local JSON names/accounts table')
     parser.add_argument('--max-tokens',type=int,required=True)
     args=parser.parse_args(argv)
     folder=Path(args.session_dir).resolve()
     budget=None
     try:
+        identifiers=load_identifiers(args.identifiers)
         if folder.parent!=LAB.resolve() or not folder.name.startswith('calibration-03'):
             raise ValueError('DIAGNOSTIC_RUN_LOCATION_REFUSED')
         if args.max_tokens!=SESSION_LIMIT:raise ValueError('DIAGNOSTIC_LIMIT_REFUSED')
         if not folder.exists():_output_path(folder).mkdir()
         budget=session_budget(folder/'ledger.jsonl',args.max_tokens)
-        bridge=Bridge(args.bridge,budget,folder,endpoint=args.endpoint)
+        bridge=Bridge(args.bridge,budget,folder,endpoint=args.endpoint,identifiers=identifiers)
         ledger=[json.loads(line) for line in (folder/'ledger.jsonl').read_text(encoding='utf-8').splitlines()]
         bridge.count=sum(e['event']=='dispatch_reserved' for e in ledger)
         report=d1(LAB/'calibration-02',bridge,folder)

@@ -295,6 +295,11 @@ pub(crate) struct E1Dispatch {
 }
 
 impl E1Dispatch {
+    pub(crate) fn with_completion_limit(mut self, limit: u32) -> Result<Self, &'static str> {
+        self.request = self.request.with_completion_limit(limit)?;
+        Ok(self)
+    }
+
     pub(crate) fn execute(self) -> Result<E1Outcome, E1Refusal> {
         let response = soul_egress::send(&self.request)?;
         Ok(E1Outcome {

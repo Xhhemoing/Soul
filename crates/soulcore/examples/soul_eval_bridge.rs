@@ -517,6 +517,32 @@ fn process_inner(request: Request, audit: Option<&mut audit::Audit>) -> Value {
         "capability":if is_reply { "draft_reply" } else if request.operation == "judge" {"evaluation"} else {"owner_chat"}})
 }
 
+fn main() -> io::Result<()> {
+    let stdin = io::stdin();
+    let mut output = io::stdout().lock();
+    let mut stopped = false;
+    for line in stdin.lock().lines() {
+        let line = line?;
+        let parsed = serde_json::from_str::<Request>(&line);
+        let record = match parsed {
+            Ok(request) if stopped => error(&request.id, "stopped_after_refusal", None),
+            Ok(request) => process(request),
+            Err(_) => error(&Value::Null, "invalid_request", None),
+        };
+        if record.pointer("/error/http_status").and_then(Value::as_u64) == Some(401)
+            || matches!(
+                record.pointer("/error/code").and_then(Value::as_str),
+                Some("approval_required" | "generation_refused")
+            )
+        {
+            stopped = true;
+        }
+        writeln!(output, "{record}")?;
+        output.flush()?;
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -583,29 +609,4 @@ mod tests {
         );
         assert!(citations("[source:not_given]", &aliases, &allowed).is_err());
     }
-}
-fn main() -> io::Result<()> {
-    let stdin = io::stdin();
-    let mut output = io::stdout().lock();
-    let mut stopped = false;
-    for line in stdin.lock().lines() {
-        let line = line?;
-        let parsed = serde_json::from_str::<Request>(&line);
-        let record = match parsed {
-            Ok(request) if stopped => error(&request.id, "stopped_after_refusal", None),
-            Ok(request) => process(request),
-            Err(_) => error(&Value::Null, "invalid_request", None),
-        };
-        if record.pointer("/error/http_status").and_then(Value::as_u64) == Some(401)
-            || matches!(
-                record.pointer("/error/code").and_then(Value::as_str),
-                Some("approval_required" | "generation_refused")
-            )
-        {
-            stopped = true;
-        }
-        writeln!(output, "{record}")?;
-        output.flush()?;
-    }
-    Ok(())
 }

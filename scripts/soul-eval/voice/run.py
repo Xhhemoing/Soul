@@ -6,9 +6,19 @@ from pathlib import Path
 import subprocess
 import sys
 
-from build_sets import _instant, _output_path
+from build_sets import BuildSetsError, _instant, _output_path, _unique_object
 
 AUTHOR_TOKEN_LIMIT = 3_000_000
+BRIDGE_FAILURE_CODES = frozenset({
+    'HTTP_401', 'HTTP_ERROR', 'APPROVAL_REFUSED', 'TRANSPORT_FAILED',
+    'REPLY_INVALID', 'CREDENTIAL_UNAVAILABLE', 'CREDENTIAL_ECHO_REFUSED',
+    'ORIGIN_REFUSED', 'REDACTION_REFUSED', 'GENERATION_REFUSED',
+    'NOT_CONFIGURED', 'TRANSPORT_REFUSED', 'AUDIT_UNAVAILABLE',
+    'AUDIT_WRITE_FAILED', 'INVALID_INPUT', 'INVALID_OPERATION',
+    'IDENTIFIERS_OVER_LIMIT', 'INVALID_COMPLETION_LIMIT',
+    'INVALID_ARGUMENTS', 'INVALID_SYNTHETIC_ORIGIN', 'ENDPOINT_REQUIRED',
+    'INVALID_MATERIAL', 'INPUT_FAILED', 'INPUT_TOO_LARGE',
+})
 
 
 def credential_source():
@@ -74,16 +84,25 @@ class Budget:
 
 
 def settle_response(budget, case_id, operation, value):
-    if not isinstance(value, dict) or value.get('ok') is not True:
-        code = value.get('code') if isinstance(value, dict) else None
-        budget.stop(code if code in {'HTTP_401', 'APPROVAL_REFUSED', 'HTTP_ERROR',
-                                    'TRANSPORT_FAILED', 'REPLY_INVALID', 'CREDENTIAL_UNAVAILABLE',
-                                    'ORIGIN_REFUSED', 'REDACTION_REFUSED'} else 'BRIDGE_FAILED')
+    if not isinstance(value, dict):
+        budget.stop('BRIDGE_FAILED')
     usage = value.get('usage')
-    if (not isinstance(usage, dict) or any(type(usage.get(k)) is not int or usage[k] < 0
-                                          for k in ('prompt_tokens', 'completion_tokens'))):
+    known_usage = (isinstance(usage, dict)
+                   and all(type(usage.get(k)) is int and usage[k] >= 0
+                           for k in ('prompt_tokens', 'completion_tokens')))
+    # An invalid/degraded answer can still have incurred a known charge. Settle
+    # that charge before stopping; missing usage retains the entire reservation.
+    if known_usage:
+        budget.settle(case_id, operation, usage['prompt_tokens'] + usage['completion_tokens'])
+    if value.get('ok') is not True:
+        code = value.get('code')
+        budget.stop(code if isinstance(code, str) and code in BRIDGE_FAILURE_CODES else 'BRIDGE_FAILED')
+    if not known_usage:
         budget.stop('USAGE_UNKNOWN')
-    budget.settle(case_id, operation, usage['prompt_tokens'] + usage['completion_tokens'])
+    if value.get('degraded') is not None or value.get('source') == 'tone_template':
+        budget.stop('DEGRADED_REPLY')
+    if value.get('scoreable') is not True:
+        budget.stop('UNSCORABLE_REPLY')
     if not isinstance(value.get('text'), str) or not value['text'].strip():
         budget.stop('REPLY_INVALID')
     return value['text']
@@ -99,9 +118,36 @@ def read_jsonl(path):
         return [json.loads(line) for line in stream if line.strip()]
 
 
+def validate_identifiers(value):
+    if not isinstance(value, dict) or set(value) != {'names', 'accounts'}:
+        raise ValueError('INVALID_IDENTIFIERS')
+    for entries in value.values():
+        if (not isinstance(entries, list) or len(entries) > 512
+                or any(not isinstance(item, str) or not 1 <= len(item) <= 256
+                       or item != item.strip() or not item.isprintable() for item in entries)):
+            raise ValueError('INVALID_IDENTIFIERS')
+    return {key: list(entries) for key, entries in value.items()}
+
+
+def load_identifiers(filename):
+    """Read only the explicitly supplied local table; never discover a source."""
+    try:
+        with Path(filename).open(encoding='utf-8-sig') as stream:
+            text = stream.read(1024 * 1024 + 1)
+        if len(text.encode('utf-8')) > 1024 * 1024:
+            raise ValueError('INVALID_IDENTIFIERS')
+        return validate_identifiers(json.loads(text, object_pairs_hook=_unique_object))
+    except (OSError, UnicodeError, ValueError, BuildSetsError):
+        raise ValueError('INVALID_IDENTIFIERS') from None
+
+
 class Bridge:
-    def __init__(self, binary, budget, folder, synthetic_endpoint=None, endpoint=None):
-        self.binary, self.budget, self.folder = str(Path(binary).resolve()), budget, folder
+    def __init__(self, binary, budget, folder, synthetic_endpoint=None, endpoint=None, identifiers=None):
+        if endpoint and not synthetic_endpoint and identifiers is None:
+            raise ValueError('IDENTIFIERS_REQUIRED')
+        self.identifiers = validate_identifiers(
+            identifiers if identifiers is not None else {'names': [], 'accounts': []})
+        self.binary, self.budget, self.folder = str(Path(binary).resolve()), budget, Path(folder).resolve()
         self.synthetic_endpoint = synthetic_endpoint
         self.endpoint = endpoint
         self.credential_source = credential_source()
@@ -123,15 +169,21 @@ class Bridge:
             self.budget.stop('BRIDGE_PROCESS_FAILED')
 
     def call(self, case, operation, material):
+        if self.budget.stopped:
+            raise StopRun('RUN_ALREADY_STOPPED')
         self.count += 1
         ident = f'{self.count:05d}'
         request = {'operation': operation, 'material': material,
                    'authorized_d124': True, 'completion_limit': 2048,
-                   'accounts': [], 'names': []}
+                   'id': f'replay-{ident}',
+                   'audit_path': str(self.folder / 'bridge-audit.jsonl'),
+                   'accounts': self.identifiers['accounts'], 'names': self.identifiers['names']}
         write_json(self.folder / f'{ident}-request.json', request)
         prepared = self.invoke(request, False)
         if not isinstance(prepared, dict) or prepared.get('ok') is not True:
-            self.budget.stop('PREPARATION_REFUSED')
+            code = prepared.get('code') if isinstance(prepared, dict) else None
+            self.budget.stop(code if isinstance(code, str) and code in BRIDGE_FAILURE_CODES
+                             else 'PREPARATION_REFUSED')
         slot = f'{operation}-{ident}'
         self.budget.reserve(case['case_id'], slot, prepared.get('reservation_tokens'))
         value = self.invoke(request, True)
@@ -147,6 +199,7 @@ def main(argv=None):
     parser.add_argument('--sets-dir', required=True)
     parser.add_argument('--run-dir', required=True)
     parser.add_argument('--bridge', required=True)
+    parser.add_argument('--identifiers', help='explicit local JSON names/accounts table; required for a real endpoint')
     parser.add_argument('--max-tokens', type=int, required=True)
     parser.add_argument('--calibrate', action='store_true')
     parser.add_argument('--calibration', help='passing calibration report for this dataset')
@@ -156,9 +209,12 @@ def main(argv=None):
     destination.add_argument('--synthetic-endpoint', help='loopback only; engineering verification')
     destination.add_argument('--endpoint', help='explicit D124 endpoint; no built-in network default')
     args = parser.parse_args(argv)
+    if args.endpoint and not args.identifiers:
+        parser.error('--identifiers is required with --endpoint')
     budget = None
     folder = None
     try:
+        identifiers = load_identifiers(args.identifiers) if args.identifiers else None
         folder = _output_path(args.run_dir)
         if not 1 <= args.max_tokens <= AUTHOR_TOKEN_LIMIT:
             raise ValueError('INVALID_TOKEN_LIMIT')
@@ -168,7 +224,7 @@ def main(argv=None):
             raise ValueError('INVALID_CASES')
         folder.mkdir()
         budget = Budget(args.max_tokens, folder / 'ledger.jsonl')
-        bridge = Bridge(args.bridge, budget, folder, args.synthetic_endpoint, args.endpoint)
+        bridge = Bridge(args.bridge, budget, folder, args.synthetic_endpoint, args.endpoint, identifiers)
         from evaluation import calibrate, evaluate
         if args.calibrate:
             if args.split != 'dev':

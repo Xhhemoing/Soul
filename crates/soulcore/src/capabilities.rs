@@ -97,6 +97,7 @@ pub fn generate_approved(
 /// dispatch metadata before executing without retaining or exposing the body.
 pub struct ApprovedGeneration {
     dispatch: E1Dispatch,
+    completion_limit: Option<u32>,
 }
 
 impl std::fmt::Debug for ApprovedGeneration {
@@ -106,6 +107,17 @@ impl std::fmt::Debug for ApprovedGeneration {
 }
 
 impl ApprovedGeneration {
+    /// Bound this request's output using the existing serializer validation.
+    /// Once bounded, this owned approval can only keep or reduce its limit.
+    pub fn with_completion_limit(mut self, limit: u32) -> Result<Self, &'static str> {
+        if self.completion_limit.is_some_and(|current| limit > current) {
+            return Err("completion token limit cannot increase");
+        }
+        self.dispatch = self.dispatch.with_completion_limit(limit)?;
+        self.completion_limit = Some(limit);
+        Ok(self)
+    }
+
     /// Execute once. Failure to record the caller's dispatch audit should drop
     /// this value; dropping it never sends a request or restores its approval.
     pub fn execute(self) -> Result<E1Outcome, E1Refusal> {
@@ -140,12 +152,18 @@ pub fn prepare_approved(
         // No token is issued. The ordinary policy path reports the refusal.
         return policy
             .prepare_e1_for(purpose, model, body, uuid::Uuid::nil(), now_ms)
-            .map(|dispatch| ApprovedGeneration { dispatch });
+            .map(|dispatch| ApprovedGeneration {
+                dispatch,
+                completion_limit: None,
+            });
     }
     let token = policy
         .issue_token(CapabilityScope::E1Generate, PlanHash::of(&plan), now_ms)
         .map_err(|_| E1Refusal::NotConfigured)?;
     policy
         .prepare_e1_for(purpose, model, body, token.token_id(), now_ms)
-        .map(|dispatch| ApprovedGeneration { dispatch })
+        .map(|dispatch| ApprovedGeneration {
+            dispatch,
+            completion_limit: None,
+        })
 }
