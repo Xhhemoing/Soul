@@ -1,6 +1,31 @@
 # Soul 交接
 
-## 当前恢复入口（2026-11-04）
+## 当前恢复入口：回放桥合成修复（2026-11-04）
+
+适用项目与有效工作区：Soul，`C:/Users/86080/.codex/worktrees/soul-integration-20261029/Soul`。起点 `main @ 7ac62d5`，本片在已有隔离 worktree 的 `codex/replay-bridge-hardening-20261104` 开发；实现 `5cbd7bc` 已提交并快进本地 main，工作分支引用保留。属于[本人声音计划](docs/plans/2026-10-30-owner-voice-plan.md)的 M1 可信评测准备。作者现在能用本机 loopback 验证批准、审计、脱敏、错误分类与停止结算的实际衔接；这不产生本人声音质量或 M1 校准结论。
+
+### 成果与决定
+
+- replay 桥保留模型、提示词、操作名与原预留计算，通过 `capabilities::prepare_approved` 获取 owned 单次批准；消费式 completion cap 沿用既有范围，首设后只能保持或降低。派发审计持久成功才执行，不再自行裸 send。
+- 复用主桥严格审计路径检查，支持原裁判 `gpt-6-sol`；匿名序号与绝对审计路径由 runner 显式传入。审计只保存固定元数据，派发标记不等于远端收到；HTTP、传输分类、耗时与数字 usage 各自保留已知或未知。
+- 输入 JSON 的 key/字符串叶子和输出正文均脱敏；结构化裁判正文额外解码一层，防止 JSON 转义在 Python 恢复已知姓名、账号或凭据。凭据回显拒绝，保留数字用量。最终审计写失败同样保留已收到的 usage/status/dispatched/elapsed，移除正文。
+- runner 与 stability 的真实入口要求显式 `--identifiers`，不扫描其他来源；已知用量先结算再停止错误、降级或不可评分结果，未知保留预留。已停止流程不会再准备、落盘请求或派发，不自动恢复历史 D1。
+
+### 验证与剩余限制
+
+实际合成证据在 `E:/Project/Soul-longrun-logs/replay-hardening-20261104/`：Rust 原反例 2 项失败、裁判模型审计 1 项失败；旧实际桥的一次 loopback 确认无派发前审计、姓名/账号/电话泄漏及缺少可评分标记。独立评审又发现内部 JSON 转义遗漏，新增反例实际失败后修复并定向复核，无残留具体阻塞项。所有真实模型调用为 0，不读取真实聊天、私有导出、旧真实日志或凭据。
+
+修复后实际通过：replay Rust 19 项、主桥 Rust 7 项，两个桥重建；voice Python 72 项、主评测 Python 222 项；policy/egress 与核心授权合成回归 168 项（其中核心 36，`ephemeral_endpoint` 当前配置为 0 项）。上述命令均 exit 0、无 ignored/skip。根 fmt 首次仅本片格式差异，定向格式化后通过。受影响 Rust 目标（soulcore/policy/egress all-targets、test profile）的严格 Clippy 首次报测试模块位置，移位后原命令 exit 0；主桥 main、审计运行体与测试块逐字保留证明见 `layout-only-proof.json`。布局调整后再跑 19+7、重建两个桥，并复验实际 wire 15 项、主桥 audit 6 项，均 exit 0；两套全量 Python 的行为证据复用，不重复其余未变路径。
+
+schema 与 E0 均 exit 0；denylist 实际扫描 209 个文件，仍为 e1 指令/评测命名与 replay `score` 操作的原 7 处，exit 1、无新增，保留失败。全部命令、数值退出码及日志索引见本周期 `verification-results.json`，静态分项另见 `repository-static-results.json`。独立只读安全评审使用 `gpt-6.1-sol/high`，先报告具体 JSON 转义反例，修复后定向核验无残留具体阻塞；主线程负责实际运行，不把评审当完整平台验收。
+
+当前文档检查 27 个本地链接、4 个章节锚点均有效，STATUS 26 行；历史目录回执改指本页历史章节，避免新恢复入口挤掉原锚点。脚本与输出为本周期 `verify-current-documents.mjs` / `documentation-check-final.json`。
+
+没有运行根或独立桌面完整 workspace、前端、真实 QQ/VFS、G-L/G-W/G-M、发布或人工验收。advisories 的旧 CVSS 4.0 兼容失败未重跑；denylist 不改提示词、不隐藏命中、不放宽规则。没有安装依赖、改锁、真实外发或 push。原 `E:/Project/Soul`、`E:/Project/Soul-voice`、其他本地分支与远端保留。
+
+下一动作：本片工程与本地集成已交付；真实 D1–D4 仍需针对具体来源、标识表、预算与停止规则的授权，旧未知消耗不推算、不清零。M1-3/4/6/7/8 的作者证据、D124 两份原文冲突、结构债和平台验收仍见 STATUS/长计划。
+
+## 历史目录整理与分支收敛（2026-11-04）
 
 适用项目：Soul。本轮起点为干净的 `main @ 981ea95`，有效工作区仍为 `C:/Users/86080/.codex/worktrees/soul-integration-20261029/Soul`。本文件记录恢复快照与分支整理，产品当前状态仍以 [STATUS](docs/STATUS.md) 为准。本轮属于重整计划第 0 步的入口/记录维护与长计划 §8.3 的集成收尾：作者可从统一入口查到现行工作区、回复效果切片、历史材料和实际分支去向。
 

@@ -52,8 +52,22 @@ D3预登记四条件（运行中不改）：①全部120次A选择率的case-boo
 - 验证：RED→GREEN、9项单测、两批离线复算exit0；官方精确型号文档与网关公开GET200完成，网关参数生效仍未知，Rust无参数入口不绕路实测。
 - 调用/指标：D0真实模型0次/0 tokens；01 A47/86 CI[47.67,61.63]%、02 A27/58 CI[36.21,56.90]%，02一致19中真实15，AA4/BB6；下一步默认参数D1。
 
-当前停止检查点：D0a/b完成，D0c官方/公开网关资料已查，网关参数实际兼容性未证实；D1第二次派发TRANSPORT_FAILED且HTTP/usage未知，立即停。D1无完整六票case，不给稳定率/CI；D2/D3/D4未到达。新四条件均未评估，M1校准未通过。需要作者决定是否授权仅扩展Rust桥接的传输/usage元数据可观测性（不改指令、批准或脱敏），再决定是否真实重试；本轮不自动恢复。
+历史 D1 停止检查点：D0a/b完成，D0c官方/公开网关资料已查，网关参数实际兼容性未证实；D1第二次派发TRANSPORT_FAILED且HTTP/usage未知，立即停。D1无完整六票case，不给稳定率/CI；D2/D3/D4未到达。新四条件均未评估，M1校准未通过。下方 2026-11-04 已完成仓内合成工程修复，未恢复真实 D1；真实重试仍须按具体来源、预算与停止规则另行落实，旧未知消耗保持未知。
 
 - D1停止：calibration-03运行a781bf1，2/80尝试、1份usage、0个完整六票case；第二次TRANSPORT_FAILED，未重试，D2/D3不派发。
 - 验证：D1合成9项、受影响Python共51项、账本/登记模式校验exit0；真实runner exit2、外层exit1。生成器曾改授权外全局索引，已恢复原样；全局索引新鲜度未过，不放宽检查。
 - 调用/指标：D0=0次0tokens；D1=2次4994已知+69681预留（合计74675≤1500000），1次HTTP/usage未知；D2–D4=0，稳定率/CI与四条新门槛均缺测。
+
+## 2026-11-04 合成工程修复：回放桥与 runner
+
+起点 `7ac62d5`，使用现有隔离 worktree 的 `codex/replay-bridge-hardening-20261104`。本片属于 M1 的可信评测准备：作者能在 loopback 看到派发前审计、准确的安全错误元数据、已知姓名/账号脱敏，以及降级或无效结果不会进入评分。仅修仓内工程，不读取本计划列出的真实源、旧运行或凭据，不恢复 D1，不改变模型、提示词、样本、预算或既有停止规则。
+
+- [x] Rust：先用回放 example 的合成反例定位错误/输出，再在 `replay_eval_bridge.rs` 复用 `capabilities::prepare_approved` 与现有 `soul_eval_bridge/audit.rs`；`ApprovedGeneration` / 内部 `E1Dispatch` 仅增加消费式 completion cap 设置，沿用现有 1..=8192 校验，保持原入口和单次执行。复用既有审计路径校验与数字用量白名单，实际派发输入新增匿名 `id` 与绝对 `audit_path`；`--prepare` 保持无派发、无网络。
+- [x] Python：在 `voice/run.py` 为 bridge 传入 `id`、审计路径及显式姓名/账号表；真实入口要求显式 `--identifiers`，不猜测/自动发现其他数据源，合成测试可使用空表。输出保留 `code`，补安全 `error`、`http_status`、`elapsed_ms`、`dispatched`、`scoreable` 与数字 `usage`；先结算已知用量，再停止降级/不可评分结果，未知用量不填零、不清预留。`stability.py` 同步参数，停止会话不自动恢复。
+- [x] 验证与集成：先运行新增失败反例，再最小实现、重跑原命令；串行构建两个 bridge，运行两套 Python 合成测试、受影响 Rust / policy 授权回归、严格 Clippy、fmt、schema/E0/denylist。只读 Agent 独立审查授权、审计、脱敏与账本衔接；修复后复验原反例，记录失败和跳过，不把合成结果称 M1 或真实效果验收。denylist 旧 7 项仍失败；本片工程交付不要求改指令或放宽扫描清零。
+
+写入所有权：Rust 实现者仅 `replay_eval_bridge.rs` 及其新增测试子模块、`soul_eval_bridge/audit.rs`、`capabilities.rs`、`commands/policy.rs`；主线程仅 Python runner/测试与文档并统一构建。相同文件不并行写，安全底座/授权相关改动独立只读评审；不安装依赖、不改锁、不 push。
+
+- 本片完成：`5cbd7bc` 已提交并快进本地 main；批准/审计/输入输出脱敏、显式标识表、降级停止与已知用量结算完成；独立评审的内部 JSON 转义反例先 RED 后修复并定向复核，无具体阻塞。
+- 验证：桥 19+7、Python 72+222、policy/egress/core 168 项及重建 exit 0；布局修复后桥与 wire/audit 15+6 再通过；严格 Clippy/fmt/schema/E0 exit 0，denylist 原 7 项 exit 1。完整命令/退出码在 `E:/Project/Soul-longrun-logs/replay-hardening-20261104/verification-results.json`，首次依赖编译 29m28s 与全部 RED 保留。
+- 遗留：真实调用 0，D1 停止及旧未知消耗不变，M1 未完成；advisories 旧失败未重跑，根/桌面完整 workspace、真实 QQ/VFS、平台门禁和人工验收未运行；未安装、改锁或 push，原工作区与分支引用保留。

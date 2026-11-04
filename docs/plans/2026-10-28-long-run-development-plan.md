@@ -474,7 +474,7 @@ if ($PSVersionTable.PSEdition -ne 'Core') { throw '需要 pwsh；停止，不退
   遗留：voice 带回 denylist 7 处命中（e1.rs 的 `EvaluationScore` 标识与盲判指令中的“评分”、replay 桥 `score` 操作名），denylist-audit exit1 未豁免；replay 桥错误分类/审计、空姓名表与降级回复打分见 STATUS。
 ## 8.4 项目目录与本地分支整理（2026-11-04）
 
-- 起点为干净 `main @ 981ea95`；其余 7 条本地分支已被包含，仅 `branch-convergence @ b277e47` 分叉 23 个提交，本轮合并历史并保留 main 实现；4 份旧计划/设计归档，导航与历史证据矛盾修正见 [handoff](../../handoff.md#当前恢复入口2026-11-04)。
+- 起点为干净 `main @ 981ea95`；其余 7 条本地分支已被包含，仅 `branch-convergence @ b277e47` 分叉 23 个提交，本轮合并历史并保留 main 实现；4 份旧计划/设计归档，导航与历史证据矛盾修正见 [handoff](../../handoff.md#历史目录整理与分支收敛2026-11-04)。
   验证：17 个 Markdown，191 个本地链接 / 19 个锚点无缺失，7 份历史正文在新增说明与换行规范化之外相同；技术路径零差异、diff 检查、冲突清零均 exit 0，独立只读核验无阻塞，已修正命令链接落点；脚本/结果在 `E:/Project/Soul-longrun-logs/organization-20261104/`，未运行构建或正式门禁。
   遗留：M1 / voice D1、既有 denylist 与 advisories 失败仍未解除；原目录、voice worktree、prunable 注册与分支引用保留，未 push，未宣称完整周整理。
 
