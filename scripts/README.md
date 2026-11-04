@@ -11,6 +11,9 @@
 | [s1-http-lab/](s1-http-lab/README.md) | 合成 HTTP 实验台、B 组评阅、作者入口 `author-real-run.ps1`（D123） | `node --experimental-strip-types --test "scripts/s1-http-lab/tests/*.test.ts"`（6 个测试文件，含作者参数纯预检） |
 | [s1-replay/](s1-replay/README.md) | 合成回放事件到反馈记录的适配 | `node --test scripts/s1-replay/feedback-adapter.test.mjs` |
 | [soul-eval/](soul-eval/README.md) | 三线自动评测 harness（EXP-006–009） | 先构建评测桥，见目录 README |
+| [soul-eval/voice/](soul-eval/voice/README.md) | 本人声音回放、评测与裁判诊断；与三线 harness 分开运行 | 构建 `replay_eval_bridge` 后运行目录 README 的独立单测入口 |
+| `autodev/` | 作者启动的开发驱动；操作方式见 [运行手册](../docs/operations/autodev.md) | `pwsh -NoProfile -File scripts/autodev/tests/run-tests.ps1`，临时仓库与假 codex/claude，不联网 |
+| [model-endpoint/](model-endpoint/README.md) | 项目 Credential Manager 模块与子进程注入入口 | 合成验证见目录 README；导航不授权读取真实凭据或调用端点 |
 | `tests/` | 根目录 Python 脚本的单元测试 | `python -B -m unittest discover -s scripts/tests -p 'test_*.py'` |
 
 ## 根目录文件
@@ -30,4 +33,4 @@
 ## 注意
 
 - 私有输出、正文和原始日志放在仓库外；`soul-eval` 会拒绝仓库内的输出目录。
-- `cargo run -p xtask -- e0-audit` 扫描 `crates/`、`apps/`、`scripts/` 中 rs/ts/tsx/js/jsx/json/html/css/toml/conf/ps1/psm1/sh/cmd/bat 文件里的 URL 字面量，只允许 loopback 等白名单前缀，跳过 `fixtures`、`tests`、`target`、`node_modules` 目录（`crates/xtask/src/egress.rs:144`、`:536-556`）。它不扫 `.py`、`.mjs`、`.cjs`、`.md` 和 `research/`，所以上面几个 Python probe 和 `soul-eval/eval_common.py` 里的端点地址不受它检查。HEAD 上它已因 `s1-http-lab/` 的 20 个 URL 命中而失败（EXP-007 卡片）。
+- `cargo run -p xtask -- e0-audit` 扫描 `crates/`、`apps/`、`scripts/` 中 rs/ts/tsx/js/jsx/json/html/css/toml/conf/ps1/psm1/sh/cmd/bat 文件里的 URL 字面量，只允许 loopback 等白名单前缀，跳过 `fixtures`、`tests`、`target`、`node_modules` 目录（`crates/xtask/src/egress.rs:144`、`:536-556`）。它不扫 `.py`、`.mjs`、`.cjs`、`.md` 和 `research/`，所以上面几个 Python probe 和 `soul-eval/eval_common.py` 里的端点地址不受它检查。`s1-http-lab/` 的历史 20 处命中已在 E-3（`8dab052`）处理，回执见[长计划](../docs/plans/2026-10-28-long-run-development-plan.md)；旧失败不代表当前 HEAD 的复检结果。

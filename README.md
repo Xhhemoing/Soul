@@ -8,6 +8,7 @@
 
 - 数据留在获准范围内：无 E0，E1 需单次批准，只起草不发送；审计不存正文，遗忘销毁内容密钥。
 - 从当前工作树开始：[AGENTS](AGENTS.md) 是协作入口，[STATUS](docs/STATUS.md) 说明现状，[重整计划](docs/plans/2026-10-25-project-reset-plan.md) 是阶段框架，[长时间开发计划](docs/plans/2026-10-28-long-run-development-plan.md) 是当前执行顺序与任务队列，[三线计划](docs/plans/2026-10-27-auto-replay-eval-plan.md) 是评测设计，[ARCHITECTURE](docs/ARCHITECTURE.md) 是模块地图，[PLAN_INDEX](docs/PLAN_INDEX.md) 按任务导航；规范与决定见 [SECURITY](docs/SECURITY.md)、[DECISIONS](docs/DECISIONS.md)，研究见 [research/](research/README.md)。
+- 回复效果的当前切片见[本人声音计划](docs/plans/2026-10-30-owner-voice-plan.md)；跨会话恢复与分支整理见 [handoff](handoff.md)，当前进展仍以 STATUS 为准。无人值守执行只按 [autodev](docs/operations/autodev.md)。
 - 结论跟随实际版本和执行证据：[协作与记录](docs/operations/repository-workflow.md)、[远端 CI](docs/operations/ci.md)、[平台门禁](docs/gates/README.md)。历史展示页和回执只描述其原版本。
 
 ## 本地启动
@@ -66,6 +67,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Desktop frontend tests failed' }
 ```text
 Soul/
 ├── AGENTS.md          协作入口
+├── handoff.md         跨会话恢复快照与分支整理记录
 ├── .codex/            本项目实现与只读评审角色
 ├── crates/            根 Rust workspace
 ├── apps/desktop/      React 界面；src-tauri 是独立 Cargo workspace

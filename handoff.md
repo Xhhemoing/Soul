@@ -1,6 +1,39 @@
 # Soul 交接
 
-## 当前交互集成（2026-10-29）
+## 当前恢复入口（2026-11-04）
+
+适用项目：Soul。本轮起点为干净的 `main @ 981ea95`，有效工作区仍为 `C:/Users/86080/.codex/worktrees/soul-integration-20261029/Soul`。本文件记录恢复快照与分支整理，产品当前状态仍以 [STATUS](docs/STATUS.md) 为准。本轮属于重整计划第 0 步的入口/记录维护与长计划 §8.3 的集成收尾：作者可从统一入口查到现行工作区、回复效果切片、历史材料和实际分支去向。
+
+### 本地分支与工作区
+
+| 分支 / 位置 | 本轮处理 |
+| --- | --- |
+| `codex/branch-convergence-20260927 @ b277e47` | 唯一分叉的本地分支，起点相对 main 为 176 / 23；本地合并其历史，保留 main 的现行实现、人工清单与治理规则 |
+| `codex/q203-cost-decomposition-20260925`、`codex/soul-integration-20261029`、`codex/soul-rebuild-20261019`、`codex/soul-review-20261024` | 提交已全部包含于起点 main，保留分支引用 |
+| `codex/soul-voice-20261030`、`hark/auto-replay-eval-20261027`、`codex/soul-workspace-preserved-20261029` | 提交已全部包含于起点 main，保留分支引用 |
+| `E:/Project/Soul` | 保留旧现场 `8aae8f3`；本轮 status 元数据有 310 行，未读其中业务内容，不覆盖、迁移或代提交 |
+| `E:/Project/Soul-voice` | `604bfc2`，本轮 status 干净，未移动或注销 |
+| q203 worktree 注册 | Git 报 `prunable`，路径已不存在；未 prune，未把旧分支或潜在证据删除 |
+
+2026-11-04 对 origin 的 main 与 branch-convergence 做定向 fetch（exit 0），起点 main 与最新 `origin/main` 同为 `981ea95`；未操作其他远端分支、push、GitHub 合并或 Actions 开关。远端其余历史分支只按缓存列表识别，含 BeadFlow 等其他工作历史，未纳入本轮本地分支合并。
+
+### 整理与冲突取舍
+
+根目录的 `crates/`、`apps/`、`fixtures/`、`scripts/`、`research/`、`docs/` 已有明确职责，保留现状。README / PLAN_INDEX 补本人声音、autodev、handoff 导航，scripts 索引补 voice / autodev / model-endpoint，架构分别说明两条评测桥，STATUS 更正旧工作区收敛说法。旧分支 4 份计划/设计放入 `docs/archive/` 并加原路径/原版本说明；2 份历史评审仍放 `docs/reviews/`，9 月 27 日回执仍放 `docs/gates/`。新补入的历史正文保留，本轮不读取其仓外原始证据，不复签历史 PASS。
+
+合并预演和实际合并均产生 11 个冲突路径。源码仅 `session.rs` / `memory_outcome_tests.rs` 冲突，保留 main：`b47ddfa` 已在同一锁内比较完整 `ForgetScope`，覆盖旧 `b277e47` 的影响面重算，并识别等计数换行身份/密文；不引入旧实现的重复加锁或改变拒绝后预览生命周期。独立只读核验（`gpt-6.1-sol/high`）未发现遗失旧修复的缺口，最终以源码零差异检查为准。现行入口和人工清单保留较新版本，GOAL2 / ROADMAP 采用历史证据缺失更正，不回退 10 月运行记录与限制。
+
+### 本轮验证与限制
+
+本轮候选只有 17 个 Markdown 文件。`git diff --cached --check`、`git diff --check`、未合并索引检查与技术路径相对 `981ea95` 的零差异检查均 exit 0；代码、脚本实现、fixtures、research、锁文件、治理配置与人工清单保持原状。文档脚本核对 191 个本地链接、19 个章节锚点，STATUS 24 行；7 份补入历史材料在移除新增说明、统一换行与末尾空行后正文相同。首次发现长计划旧 handoff 锚点缺失并已修正；两个新归档文件仅末尾空行规范化，首轮严格字符串比较的差异保留。结果与可复现脚本在 `E:/Project/Soul-longrun-logs/organization-20261104/`（`documentation-check-initial.json`、`documentation-check-final.json`、`verify-documents.mjs`）。
+
+独立只读目录复核未发现阻塞，提出的历史命令链接落点已改为“可复制的合成检查”；遗忘代码另经独立只读核验，现行完整 scope 校验和既有反例保留。以上为静态审查与文档/源码保留验证。未运行 Rust/桌面/前端构建、真实采集、真实模型、平台门禁或人工验收；本轮没有实现或锁文件变化，不重复整套构建。既有 denylist / advisories 失败与 voice D1 停止仍保留，不以目录整理解决这些问题。
+
+工具首次 `exec_command` 未按指定 shell 进入 pwsh，另有命令解析失败；没有据此写入源码或安装工具。随后经显式绝对路径实际执行 pwsh 7.6.5，设置仅当前进程的 PATHEXT 与 UTF-8 输出；后续 Git 命令均在该 pwsh 执行。未改用户或项目全局设置。
+
+下一完整结果仍是修复 replay 桥的合成工程缺口，再由明确授权与预算决定 D1–D4 真实重跑；本次整理不推进真实测量或 M1 完成。全部历史与原始保留现场不因分支合入而自动清理。
+
+## 历史交互集成（2026-10-29）
 
 本轮作者要求整理状态、合并分支与给出下一阶段建议，已明确只完成本地合并。集成起点 bb47849，分支核验、当轮验证、失败与下一阶段建议统一见[长计划 §8.3](docs/plans/2026-10-28-long-run-development-plan.md#83-本地分支集成与状态整理2026-10-29)。下方旧工作区、dirty、工具失败和未push描述仅对应各自原回合，不作为当前状态。
 
