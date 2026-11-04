@@ -1,5 +1,20 @@
 # Soul 交接
 
+## 分支清理与恢复入口（2026-11-04）
+
+本轮由作者要求清理无用分支并把有用成果集中到 main，属于重整计划第 0 步及长计划 §8.3 的集成收尾。有效工作区为 `C:/Users/86080/.codex/worktrees/soul-integration-20261029/Soul`；下方各旧回合的“保留分支”“未 push”只描述当时状态，以本节结果为准。
+
+- 9 条本地非 main 分支的提交均已被 `main @ bf446f9` 包含，本轮没有新增产品代码或重复合并。解除旧工作区的分支绑定后用 `git branch -d` 删除，未使用 `-D`。
+- 远端 63 条非 main 分支已在一次 `git push --atomic` 中删除，同时把 main 从 `981ea95` 快进到 `bf446f9`。每条删除带精确 tip lease，main 保持普通快进；push exit 0，随后 `ls-remote --heads origin` 仅返回该 main，`fetch --prune` 后本地仅 main、origin/main 和 origin/HEAD。
+- 远端分叉分别由两名 `gpt-6.1-sol/high` agent 只读核验：统一闭环设计、算法与旧安全修复已被现行实现吸收；22 条 BeadFlow 为独立产品历史，不并入 Soul。历史预测/编排候选在备份的 `ae8119d:.agent_workspace/predict/ESSENCE.md`，不构成现行决定、运行证据或实现授权；必要时只读提取该单文件复评，不恢复旧工作目录或 prompt。
+- 删除前创建 `E:/Project/Soul-longrun-logs/branch-cleanup-20261104-115946/Soul-branches-before-cleanup.bundle`。`git bundle verify` exit 0；在独立 bare 检验库实际恢复后，全部 74 条实际引用（10 本地、64 origin）逐条 SHA 相同、0 差异。`origin/HEAD` 是清单中的额外别名，不计为独立分支。完整清单、删除回执及恢复方法见该目录的 `refs-to-restore.txt`、`local-deletions.csv`、`remote-delete-plan.csv`、`RECOVER.md`。
+- `E:/Project/Soul` 在原 `8aae8f3` detach，782 条 status 与盘点完全一致；`E:/Project/Soul-voice` 在原 `604bfc2` detach，仍干净。q203 目录实际仍存在，仅 `.git` 指针缺失；用显式 worktree git-dir 的 `update-ref --no-deref HEAD` 在原 `5dd8e4c` detach，index 的 52,596 字节及写入时间保持，目录和失效登记保留，未 prune、移动或删除工作区。
+
+本轮验证限于 Git 引用/快进关系、bundle 实际恢复、工作区状态与 q203 index 保留、文档和源码零差异检查。未重跑应用测试、真实采集或模型请求；未核验 PR、hosted CI 或人工验收。GitHub CLI 未登录、未认证 API 返回 404，未读取凭据。直连 GitHub 的连接重置/443 超时后，仅单次 Git 进程复用 Windows 已启用的 `127.0.0.1:10808` 系统代理恢复访问，未改全局设置。
+
+运行时复用已有 pwsh 7.6.5，未安装工具。首次备份比较误含 origin/HEAD 别名、一次空 status 管道未生成文本文件、一次 `-join` 比较表达式有歧义，均停止于对应检查处，随后定向修正；初始失败及复验说明留在该备份目录，不记为首次全通过。下一完整产品结果与 M1/voice 限制仍以 STATUS 和原计划为准。
+
+
 ## 当前恢复入口：回放桥合成修复（2026-11-04）
 
 适用项目与有效工作区：Soul，`C:/Users/86080/.codex/worktrees/soul-integration-20261029/Soul`。起点 `main @ 7ac62d5`，本片在已有隔离 worktree 的 `codex/replay-bridge-hardening-20261104` 开发；实现 `5cbd7bc` 已提交并快进本地 main，工作分支引用保留。属于[本人声音计划](docs/plans/2026-10-30-owner-voice-plan.md)的 M1 可信评测准备。作者现在能用本机 loopback 验证批准、审计、脱敏、错误分类与停止结算的实际衔接；这不产生本人声音质量或 M1 校准结论。

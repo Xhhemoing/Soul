@@ -1,5 +1,5 @@
 # STATUS
-更新：2026-11-04。本轮完善回放桥的批准、审计、脱敏与失败结算；当前回执与分支记录见 [handoff](../handoff.md)。总体队列见[长计划](plans/2026-10-28-long-run-development-plan.md)，本片属[本人声音计划](plans/2026-10-30-owner-voice-plan.md)的 M1 合成工程准备。
+更新：2026-11-04。本轮完成分支清理与 main 远端同步，恢复入口见 [handoff](../handoff.md)。回放桥修复属于[本人声音计划](plans/2026-10-30-owner-voice-plan.md)的 M1 合成工程准备；总体队列见[长计划](plans/2026-10-28-long-run-development-plan.md)。
 
 ## 能用什么
 - 本地工作台：导入、资料浏览、选材/检索、起草脱敏预览、单次批准、生成取消/回读、纠正与遗忘；QQ 接入仍是仓外私有只读链配合脚本。
@@ -9,7 +9,7 @@
 - M0、M1-1/2/5、M3/M4 合成、E-1～E-4、T-1、P 池已按各自范围完成；MCP 保持冻结。
 
 ## 在做什么
-- 有效 main 工作区为 `C:/Users/86080/.codex/worktrees/soul-integration-20261029/Soul`；修复 `5cbd7bc` 已本地提交并快进 main。`E:/Project/Soul` 仍为保留旧现场，其余 worktree、分支引用与远端保留，未 push。
+- 有效 main 工作区为 `C:/Users/86080/.codex/worktrees/soul-integration-20261029/Soul`；已同步到 origin，删除 9 条本地与 63 条远端旧分支，两端仅 main。74 条原引用已备份并实际恢复核验；原目录/voice/q203 在原提交 detach，文件与 index 保留。
 - voice 线停在 D1：第二次盲判 `TRANSPORT_FAILED`，HTTP/usage 未知，按规则停止；D2–D4、V0、M2–M6 未开始。
 
 ## 卡在哪

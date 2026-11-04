@@ -478,6 +478,10 @@ if ($PSVersionTable.PSEdition -ne 'Core') { throw '需要 pwsh；停止，不退
   验证：17 个 Markdown，191 个本地链接 / 19 个锚点无缺失，7 份历史正文在新增说明与换行规范化之外相同；技术路径零差异、diff 检查、冲突清零均 exit 0，独立只读核验无阻塞，已修正命令链接落点；脚本/结果在 `E:/Project/Soul-longrun-logs/organization-20261104/`，未运行构建或正式门禁。
   遗留：M1 / voice D1、既有 denylist 与 advisories 失败仍未解除；原目录、voice worktree、prunable 注册与分支引用保留，未 push，未宣称完整周整理。
 
+- 2026-11-04 分支清理：9 条本地非 main 已被 main 包含；独立核验远端旧设计/实现与 BeadFlow/历史调研后，备份全部 74 条实际引用并镜像恢复核验 0 差异，删除 9 本地/63 origin 分支，原子快进 origin/main 至 `bf446f9`。
+  验证：push、远端回读、bundle verify/实际恢复、旧现场 status 与 q203 index 保留均通过；本片只有交接文档变化，不重跑应用或真实链路。明细与恢复方法见 [handoff](../../handoff.md#分支清理与恢复入口2026-11-04)。
+  遗留：PR/CI 状态未知，原目录/voice/q203 文件及失效登记保留；M1、voice D1 与已有检查失败不因引用清理解除。
+
 ## 附录 A：`/goal` 文本（已废止，见 D128）
 
 在附录 B 启动的会话里发送：
