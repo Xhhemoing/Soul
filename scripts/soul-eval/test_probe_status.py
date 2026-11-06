@@ -18,7 +18,7 @@ class ProbeStatusTests(unittest.TestCase):
             return SimpleNamespace(stdout=json.dumps(response))
 
         result = probe_status.probe(['synthetic-bridge'], 'SYNTHETIC_KEY', Path('synthetic-only'), invoke)
-        self.assertEqual([r['model'] for r in requests], ['gpt-6.1-sol', 'gpt-5.6-sol'])
+        self.assertEqual([r['model'] for r in requests], ['gpt-6.1-sol', 'gpt-6-sol'])
         self.assertEqual([r['http_status'] for r in result], [200, 401])
         self.assertNotIn('BODY_MUST_NOT_BE_RECORDED', json.dumps(result))
         self.assertEqual({r['api_key_env'] for r in requests}, {'SYNTHETIC_KEY'})

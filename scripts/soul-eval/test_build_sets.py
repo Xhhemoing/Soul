@@ -116,7 +116,7 @@ class ActualBridgeShapeTests(unittest.TestCase):
         seed = build.build_local_sets(rows)['qa_seeds'][0]
         request = {'id': 'synthetic-qa-shape', 'operation': 'judge',
                    'case': common.project_case(seed, common.safe_history(rows, seed)), 'history': [],
-                   'model': 'gpt-5.6-sol', 'approval': {'confirmed': False}}
+                   'model': 'gpt-6-sol', 'approval': {'confirmed': False}}
         with tempfile.TemporaryDirectory() as folder:
             request['audit_path'] = str(Path(folder) / 'audit.jsonl')
             completed = subprocess.run([str(binary)], input=json.dumps(request, ensure_ascii=False) + '\n',

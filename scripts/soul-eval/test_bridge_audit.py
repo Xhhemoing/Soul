@@ -26,7 +26,7 @@ class BridgeAuditTests(unittest.TestCase):
         return [json.loads(line) for line in self.audit.read_text(encoding='utf-8').splitlines()]
 
     def request(self, endpoint, approved=True):
-        return {'id': 'synthetic-audit-1', 'operation': 'judge', 'model': 'gpt-5.6-sol',
+        return {'id': 'synthetic-audit-1', 'operation': 'judge', 'model': 'gpt-6-sol',
                 'endpoint': endpoint, 'api_key_env': 'SYNTHETIC_AUDIT_KEY',
                 'audit_path': str(self.audit), 'approval': {'confirmed': approved},
                 'case': {'as_of': 10, 'context': []}, 'history': [],
@@ -127,6 +127,15 @@ class BridgeAuditTests(unittest.TestCase):
         audit_text = self.audit.read_text(encoding='utf-8')
         for private in ['合成材料', 'synthetic-only', 'verify_qa_answer']:
             self.assertNotIn(private, audit_text)
+
+    def test_banned_model_is_refused_before_audit_or_dispatch(self):
+        endpoint, observed = self.serve(200)
+        request = self.request(endpoint)
+        request['model'] = 'gpt-5.6-sol'
+        result = self.call(request)
+        self.assertEqual(result['error']['code'], 'audit_unavailable')
+        self.assertEqual(observed, [])
+        self.assertFalse(self.audit.exists())
 
     def test_invalid_audit_destination_prevents_dispatch(self):
         endpoint, observed = self.serve(200)

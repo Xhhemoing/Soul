@@ -71,7 +71,7 @@ impl Audit {
                         .all(|c| c.is_ascii_alphanumeric() || b"_-+.".contains(&c))
             })
             .ok_or_else(invalid)?;
-        if !matches!(model, "gpt-6.1-sol" | "gpt-6-sol" | "gpt-5.6-sol") {
+        if !matches!(model, "gpt-6.1-sol" | "gpt-6-sol") {
             return Err(invalid());
         }
         let requested = Path::new(path);
@@ -328,6 +328,22 @@ mod tests {
     }
 
     #[test]
+    fn banned_judge_model_is_refused_before_the_audit_file_exists() {
+        let path = std::env::temp_dir().join(format!(
+            "soul-banned-model-audit-{}.jsonl",
+            uuid::Uuid::now_v7()
+        ));
+        let opened = Audit::open(
+            path.to_str().unwrap(),
+            &json!("synthetic-banned-model"),
+            "evaluation",
+            "gpt-5.6-sol",
+        );
+        assert!(opened.is_err());
+        assert!(!path.exists());
+    }
+
+    #[test]
     fn failed_pre_dispatch_write_cannot_be_finished_as_a_dispatched_request() {
         let path =
             std::env::temp_dir().join(format!("soul-audit-failure-{}.jsonl", uuid::Uuid::now_v7()));
@@ -335,7 +351,7 @@ mod tests {
             path.to_str().unwrap(),
             &json!("synthetic-write-failure"),
             "evaluation",
-            "gpt-5.6-sol",
+            "gpt-6-sol",
         )
         .unwrap();
         // An actual read-only file handle rejects write_all, without a fake
@@ -365,7 +381,7 @@ mod tests {
             path.to_str().unwrap(),
             &json!("synthetic-metadata"),
             "evaluation",
-            "gpt-5.6-sol",
+            "gpt-6-sol",
         )
         .unwrap();
         audit.dispatch().unwrap();

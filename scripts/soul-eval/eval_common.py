@@ -14,7 +14,7 @@ from dispatch_policy import DispatchPolicy
 
 ENDPOINT = 'https://api.xhh.cloudns.be/v1'
 GENERATOR = 'gpt-6.1-sol'
-JUDGE = 'gpt-5.6-sol'
+JUDGE = 'gpt-6-sol'
 REPO = Path(__file__).resolve().parents[2]
 FIXED_BRIDGE_ERRORS = frozenset(('INVALID_REQUEST', 'UNKNOWN_OPERATION', 'UNKNOWN_TOOL', 'UNKNOWN_EVALUATION_TASK',
     'INVALID_ENDPOINT', 'ORIGIN_NOT_AUTHORIZED', 'INVALID_VARIANT', 'INVALID_KEY_ENVIRONMENT_NAME',

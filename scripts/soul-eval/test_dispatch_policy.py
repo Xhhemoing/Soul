@@ -25,7 +25,7 @@ class DispatchPolicyTests(unittest.TestCase):
 
     def append(self, code=None, status=200, tokens=10, kind=None):
         index = len(self.path.read_text(encoding='utf-8').splitlines()) if self.path.exists() else 0
-        base = dict(request_id=f'synthetic-{index}', case_id=f'case-{index}', purpose='evaluation', model='gpt-5.6-sol')
+        base = dict(request_id=f'synthetic-{index}', case_id=f'case-{index}', purpose='evaluation', model='gpt-6-sol')
         usage = {'total_tokens': tokens} if tokens is not None else None
         with self.path.open('a', encoding='utf-8') as stream:
             stream.write(json.dumps(base | dict(event='dispatch', dispatch_intent=True, dispatched=False, http_status=None, usage=None))+'\n')
