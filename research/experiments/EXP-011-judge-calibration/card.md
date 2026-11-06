@@ -2,14 +2,16 @@
 id: EXP-011
 title: 裁判位置偏差与同位置重判一致性有多大
 stage: model
-status: planned
+status: abandoned
 dataset: DS-001, DS-003
 metrics: complete_cases, position_bias, position_disagreement_rate, same_position_agreement_rate, attempts, known_tokens, usage_missing
-decision: 待定
+decision: D131
 created: 2026-10-28
 ---
 
 # EXP-011 裁判校准准备
+
+> 2026-11-06 放弃（[D131](../../../docs/DECISIONS.md#2026-11-06-旧文档作废与并存冲突统一)），未运行。本卡的裁判是已禁用的 gpt-5.6-sol，测出的偏差不适用于现行主裁判；位置偏差与重判一致性改由[语音计划](../../../docs/plans/2026-10-30-owner-voice-plan.md) D1–D4 用 gpt-6-sol 测量。下文作业命令不要运行。
 
 ## 问题与预期
 
