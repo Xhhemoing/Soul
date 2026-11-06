@@ -51,6 +51,7 @@ use soul_draft::brief::ProfileBrief;
 use soul_draft::draft::{BodyFacts, Draft, DraftRequest, Drafter, ReplyGenerator};
 use soul_draft::error::{DraftError, GenerationRefused};
 use soul_draft::memory_context::{MemoryContext, MemoryContextError};
+use soul_draft::task_material::ResolvedTask;
 use soul_graph::GraphError;
 use soul_policy::audit::AuditContent;
 use soul_policy::e1::E1Purpose;
@@ -257,6 +258,24 @@ impl DraftSession {
     ) -> Result<Drafted, DraftRefusal> {
         allow(policy, ActionKind::DraftReply, origin, now_ms)?;
         let draft = self.drafter.draft_offline(request)?;
+        Ok(Drafted {
+            audit: draft.audit(),
+            draft,
+        })
+    }
+
+    /// [`DraftSession::draft_offline`] for a task the core resolved: the same
+    /// check, the same local template, with the task's stance and register.
+    pub fn draft_offline_resolved(
+        &self,
+        policy: &mut PolicySession,
+        request: &DraftRequest,
+        task: &ResolvedTask,
+        origin: RequestOrigin,
+        now_ms: u64,
+    ) -> Result<Drafted, DraftRefusal> {
+        allow(policy, ActionKind::DraftReply, origin, now_ms)?;
+        let draft = self.drafter.draft_offline_resolved(request, task)?;
         Ok(Drafted {
             audit: draft.audit(),
             draft,

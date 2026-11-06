@@ -13,6 +13,7 @@
 //! | One exemption covers one turn, once | The exemption is consumed by value and nothing holds state about it (AC-13) |
 //! | External content is never instruction | The instruction slot is a constant in `soul-policy`; everything runtime lands in the material slot (AC-25) |
 //! | Every summary point cites evidence | [`analysis::SummaryPoint::new`] refuses an empty list (AC-16) |
+//! | This task's intent is the stance, and nothing the ladder sets aside goes unreported | [`task_material::resolve`] reads the stance off [`task_material::CurrentGoal`] alone and returns a [`task_material::ConflictRecord`] per set-aside value |
 //! | A forecast is the tie rule's own clock, not a second rule | [`projection::project`] imports both day constants and is handed `as_of` (AD-13) |
 //! | Soul makes no medical claims | Every readable string goes through `soul_policy::assert_non_clinical` |
 //!
@@ -40,6 +41,7 @@ pub mod memory_context;
 pub mod owner_voice;
 pub mod projection;
 pub mod reply;
+pub mod task_material;
 pub mod template;
 
 pub use analysis::{
@@ -60,4 +62,13 @@ pub use projection::{
     project as project_demotion_clock, ClockReading, ProjectedBullet, PROJECTION_STATEMENT_KEYS,
 };
 pub use reply::{ModelReply, ReplyDefect};
-pub use template::{render as render_template, TemplateContext, BODY_SLOT};
+pub use task_material::{
+    resolve as resolve_task, ConflictReason, ConflictRecord, CurrentGoal, EvidenceGap,
+    EvidenceGapReason, EvidenceMaterial, EvidenceSupport, EvidenceView, InferredHabits, OwnerView,
+    Rank, RankedRegister, RegisterSource, ResolvedTask, ScopedRegister, TaskField,
+    TaskMaterialError,
+};
+pub use template::{
+    render as render_template, render_resolved as render_resolved_template, TemplateContext,
+    BODY_SLOT,
+};

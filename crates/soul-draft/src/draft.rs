@@ -47,6 +47,7 @@ use crate::brief::ProfileBrief;
 use crate::error::{DraftResult, GenerationRefused};
 use crate::memory_context::{MemoryContext, MemoryContextError, RedactedMemoryContext};
 use crate::reply::{self, ReplyDefect};
+use crate::task_material::ResolvedTask;
 use crate::template::{self, TemplateContext};
 
 /// The sentence every draft carries, whichever path produced it.
@@ -446,6 +447,24 @@ impl Drafter {
     /// by a check that happens to pass.
     pub fn draft_offline(&self, request: &DraftRequest) -> DraftResult<Draft> {
         let text = template::render(&request.brief, request.context())?;
+        Ok(self.finish(
+            request,
+            text,
+            DraftSource::ToneTemplate,
+            None,
+            BodyFacts::default(),
+            Vec::new(),
+        ))
+    }
+
+    /// [`Drafter::draft_offline`] for a task the core resolved. The stance and
+    /// the register are the task's; the request's own intent is not read.
+    pub fn draft_offline_resolved(
+        &self,
+        request: &DraftRequest,
+        task: &ResolvedTask,
+    ) -> DraftResult<Draft> {
+        let text = template::render_resolved(&request.brief, task, request.context())?;
         Ok(self.finish(
             request,
             text,

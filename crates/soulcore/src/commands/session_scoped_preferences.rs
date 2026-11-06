@@ -1,5 +1,12 @@
 //! Explicit owner register for an exact person/occasion, ordinary local replies only.
 use super::*;
+use soul_draft::draft::DraftRequest;
+use soul_draft::memory_context::MemoryContextPrivacy;
+use soul_draft::task_material::{
+    self, CurrentGoal, EvidenceGap, EvidenceGapReason, EvidenceMaterial, EvidenceView,
+    InferredHabits, OwnerView, RegisterSource, ResolvedTask, ScopedRegister,
+};
+use soul_memory::{ContextSelection, ExclusionReason, MemoryPrivacyClass, SelectionOutcome};
 use soul_profile::voice::VoiceSetting;
 use soul_schema::contact::ContactClass;
 use soul_schema::memory::ForgetState;
@@ -188,6 +195,56 @@ fn status_memory_readable(
     Ok(true)
 }
 
+/// Ids, privacy classes and exclusion codes; no title or summary is read.
+fn task_evidence(selection: Option<&ContextSelection>) -> Result<EvidenceView, SessionRefusal> {
+    let Some(selection) = selection else {
+        return Ok(EvidenceView::default());
+    };
+    let materials = selection
+        .selected()
+        .iter()
+        .map(|entry| EvidenceMaterial {
+            memory_id: entry.memory_id(),
+            privacy: match entry.privacy_class() {
+                MemoryPrivacyClass::Owner => MemoryContextPrivacy::Owner,
+                MemoryPrivacyClass::ThirdParty => MemoryContextPrivacy::ThirdParty,
+                MemoryPrivacyClass::Mixed => MemoryContextPrivacy::Mixed,
+                MemoryPrivacyClass::Unknown => MemoryContextPrivacy::Unknown,
+            },
+        })
+        .collect();
+    let gaps = selection
+        .excluded()
+        .iter()
+        .map(|exclusion| EvidenceGap {
+            memory_id: exclusion.memory_id,
+            reason: gap_reason(exclusion.reason),
+        })
+        .collect();
+    EvidenceView::new(materials, gaps).map_err(|_| memory_context::changed())
+}
+
+fn gap_reason(reason: ExclusionReason) -> EvidenceGapReason {
+    match reason {
+        ExclusionReason::DuplicateId => EvidenceGapReason::DuplicateId,
+        ExclusionReason::NotFound => EvidenceGapReason::NotFound,
+        ExclusionReason::Inactive => EvidenceGapReason::Inactive,
+        ExclusionReason::UnsupportedLinkedSources => EvidenceGapReason::UnsupportedLinkedSources,
+        ExclusionReason::MissingSealedFields => EvidenceGapReason::MissingSealedFields,
+        ExclusionReason::InvalidSealedReference => EvidenceGapReason::InvalidSealedReference,
+        ExclusionReason::Unreadable => EvidenceGapReason::Unreadable,
+        ExclusionReason::NotUtf8 => EvidenceGapReason::NotUtf8,
+        ExclusionReason::EmptyContent => EvidenceGapReason::EmptyContent,
+        ExclusionReason::EntryBudget => EvidenceGapReason::EntryBudget,
+        ExclusionReason::TypeMismatch => EvidenceGapReason::TypeMismatch,
+        ExclusionReason::KeywordMismatch => EvidenceGapReason::KeywordMismatch,
+        ExclusionReason::SelectionLimit => EvidenceGapReason::SelectionLimit,
+        ExclusionReason::ContextBudget => EvidenceGapReason::ContextBudget,
+        ExclusionReason::TemporalScopeUnavailable => EvidenceGapReason::TemporalScopeUnavailable,
+        ExclusionReason::FinalRequestBudget => EvidenceGapReason::FinalRequestBudget,
+    }
+}
+
 impl Session {
     pub(super) fn runtime_scoped_pending_ids(&self) -> (Option<Uuid>, Option<Uuid>) {
         (
@@ -374,6 +431,118 @@ impl Session {
             draft: drafted.draft,
             applied_preference,
         })
+    }
+
+    /// One local template draft from the v0.5 ledgers: this task's explicit
+    /// choices, then what the owner confirmed, then the inferred register.
+    ///
+    /// Nothing about the task outlives the call. The one-time register reaches
+    /// this draft only, no result is held for a scoped proposal, and the
+    /// audit gets the draft's own entries. Once the draft slot is free, a named
+    /// memory context is spent whether or not the draft is made; it
+    /// contributes ids and closed codes only.
+    pub fn draft_scoped_task(
+        &mut self,
+        pasted: &str,
+        person_id: &str,
+        occasion: PreferenceOccasion,
+        intent: draft::ReplyIntent,
+        one_time_register: Option<VoiceRegister>,
+        memory_context_id: Option<&str>,
+    ) -> Result<(ScopedDraftView, ResolvedTask), SessionRefusal> {
+        self.require_store_idle()?;
+        self.require_draft_slot()?;
+        let selection = memory_context_id
+            .map(|id| self.take_task_memory(id))
+            .transpose()?;
+        self.invalidate_drafts();
+        let scope = ExactPreferenceScope {
+            owner_profile_id: OWNER_PROFILE_ID,
+            person_contact_id: parse_id(person_id, "人物")?,
+            occasion,
+        };
+        let shared = self.opened_store()?;
+        let mut store = hold(&shared);
+        validate_scope(&store, scope)?;
+        let scoped = store.lookup_confirmed_register(scope)?.and_then(|row| {
+            row.register.map(|register| ScopedRegister {
+                preference_id: row.preference_id,
+                revision: row.revision,
+                memory_id: row.memory_id,
+                register,
+            })
+        });
+        let brief = draft::brief(&store, OWNER_PROFILE_ID)?;
+        let evidence = task_evidence(selection.as_ref())?;
+        let citations: Vec<Uuid> = evidence
+            .materials()
+            .iter()
+            .map(|material| material.memory_id)
+            .collect();
+        let resolved = task_material::resolve(
+            &CurrentGoal {
+                intent,
+                one_time_register,
+            },
+            &OwnerView::from_brief(&brief, scoped),
+            &evidence,
+            &InferredHabits::from_brief(&brief),
+            &citations,
+        )
+        .map_err(|_| changed())?;
+        let request = DraftRequest::from_paste(brief, pasted);
+        let drafted = self.draft.draft_offline_resolved(
+            &mut self.policy,
+            &request,
+            &resolved,
+            RequestOrigin::User,
+            now_unix_millis(),
+        )?;
+        store.transact(|store| -> Result<(), SessionRefusal> {
+            for entry in &drafted.audit {
+                append_or_store_error(store, entry.clone(), now_unix_seconds())?;
+            }
+            Ok(())
+        })?;
+        let kept = resolved.register();
+        let applied_preference = match kept.source {
+            RegisterSource::ScopedPreference {
+                preference_id,
+                revision,
+                memory_id,
+            } => Some(ScopedRegisterReceipt {
+                preference_id,
+                revision,
+                memory_id,
+                register: kept.value,
+            }),
+            _ => None,
+        };
+        let view = ScopedDraftView {
+            result_id: Uuid::now_v7(),
+            person_id: scope.person_contact_id,
+            occasion,
+            draft: drafted.draft,
+            applied_preference,
+        };
+        Ok((view, resolved))
+    }
+
+    fn take_task_memory(&mut self, id: &str) -> Result<ContextSelection, SessionRefusal> {
+        let held = self.held_memory.take();
+        let id = parse_id(id, "本次记忆参考")?;
+        let held = held.ok_or_else(memory_context::changed)?;
+        if held.id != id
+            || held.revision != self.draft_revision
+            || held.selection.outcome() != SelectionOutcome::Context
+        {
+            return Err(memory_context::changed());
+        }
+        if let Some(binding) = &held.assistance {
+            self.revalidate_assistance(binding)?;
+        }
+        self.revalidate_memory(&held.selection)?;
+        Ok(held.selection)
     }
 
     pub fn propose_scoped_register(

@@ -19,10 +19,12 @@
 //! reason the fallback exists is that nothing has to leave the machine.
 
 use soul_policy::clinical::assert_non_clinical;
+use soul_policy::reply_intent::ReplyIntentKind;
 use soul_profile::voice::{EmojiUse, VoiceDirectness, VoiceProfile, VoiceRegister, VoiceWarmth};
 
 use crate::brief::ProfileBrief;
 use crate::error::DraftResult;
+use crate::task_material::ResolvedTask;
 
 /// Where the user's own words go. Deliberately unmistakable.
 pub const BODY_SLOT: &str = "（这里写你要说的内容）";
@@ -71,6 +73,34 @@ pub fn render(brief: &ProfileBrief, context: TemplateContext) -> DraftResult<Str
     Ok(rendered)
 }
 
+/// Render one draft for a task the core resolved.
+///
+/// [`render`]'s skeleton with two things read off the task instead of the
+/// voice: the register the ladder kept, and a second line stating the intent.
+/// An answer-only intent has no stance to state and keeps the warmth line. A
+/// custom intent's note is never rendered; what it says is the owner's to
+/// write into the slot.
+pub fn render_resolved(
+    brief: &ProfileBrief,
+    task: &ResolvedTask,
+    context: TemplateContext,
+) -> DraftResult<String> {
+    let voice = &VoiceProfile {
+        register: task.register().value,
+        ..brief.voice().clone()
+    };
+
+    let mut lines = Vec::with_capacity(4);
+    lines.push(format!("{}{}", greeting(voice), receipt(voice, context)));
+    lines.push(intent_stance(task.stance(), voice).to_owned());
+    lines.push(BODY_SLOT.to_owned());
+    lines.push(format!("{}{}", closing(voice), emoji(voice)));
+
+    let rendered = lines.join("\n");
+    assert_non_clinical(&rendered)?;
+    Ok(rendered)
+}
+
 fn greeting(voice: &VoiceProfile) -> &'static str {
     match voice.register {
         VoiceRegister::Casual => "嗨，",
@@ -97,6 +127,16 @@ fn stance(voice: &VoiceProfile) -> &'static str {
         VoiceWarmth::Warm => "先谢谢你专门说一声。",
         VoiceWarmth::Even => "我这边的想法是这样：",
         VoiceWarmth::Cool => "直接说重点。",
+    }
+}
+
+fn intent_stance(kind: ReplyIntentKind, voice: &VoiceProfile) -> &'static str {
+    match kind {
+        ReplyIntentKind::Accept => "这件事我可以。",
+        ReplyIntentKind::Decline => "这次我帮不上，先说声抱歉。",
+        ReplyIntentKind::Defer => "这件事我暂时还定不下来。",
+        ReplyIntentKind::AnswerOnly => stance(voice),
+        ReplyIntentKind::Custom => "具体意思我写在下面：",
     }
 }
 
