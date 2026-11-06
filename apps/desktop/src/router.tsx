@@ -11,6 +11,8 @@
 
 import { useEffect, useState } from "react";
 
+import type { IconName } from "./components/Icon";
+
 export type RouteId =
   | "home"
   | "import"
@@ -31,6 +33,7 @@ export interface RouteDefinition {
   readonly id: RouteId;
   readonly path: string;
   readonly title: string;
+  readonly icon: IconName;
   /** The work package that fills this route in, or null when it is filled. */
   readonly ownedBy: string | null;
   /** What is deliberately not here yet, in the user's words. */
@@ -38,20 +41,20 @@ export interface RouteDefinition {
 }
 
 export const ROUTES: readonly RouteDefinition[] = [
-  { id: "home", path: "/", title: "概览", ownedBy: null },
-  { id: "import", path: "/import", title: "导入", ownedBy: null },
-  { id: "library", path: "/library", title: "资料浏览", ownedBy: null },
-  { id: "insights", path: "/insights", title: "本地洞察", ownedBy: null },
-  { id: "assistance", path: "/assistance", title: "辅助事项", ownedBy: null },
-  { id: "collect", path: "/collect", title: "采集", ownedBy: null },
-  { id: "profile", path: "/profile", title: "灵魂档案", ownedBy: null },
-  { id: "graph", path: "/graph", title: "人脉图", ownedBy: null },
-  { id: "memory", path: "/memory", title: "自传记忆", ownedBy: null },
-  { id: "draft", path: "/draft", title: "起草", ownedBy: null },
-  { id: "files", path: "/files", title: "文件计划", ownedBy: null },
-  { id: "research", path: "/research", title: "研究预览", ownedBy: null },
-  { id: "audit", path: "/audit", title: "审计", ownedBy: null },
-  { id: "settings", path: "/settings", title: "设置", ownedBy: null },
+  { id: "home", path: "/", title: "概览", icon: "home", ownedBy: null },
+  { id: "import", path: "/import", title: "导入", icon: "import", ownedBy: null },
+  { id: "library", path: "/library", title: "资料浏览", icon: "library", ownedBy: null },
+  { id: "insights", path: "/insights", title: "本地洞察", icon: "insights", ownedBy: null },
+  { id: "assistance", path: "/assistance", title: "辅助事项", icon: "assistance", ownedBy: null },
+  { id: "collect", path: "/collect", title: "采集", icon: "collect", ownedBy: null },
+  { id: "profile", path: "/profile", title: "灵魂档案", icon: "profile", ownedBy: null },
+  { id: "graph", path: "/graph", title: "人脉图", icon: "graph", ownedBy: null },
+  { id: "memory", path: "/memory", title: "自传记忆", icon: "memory", ownedBy: null },
+  { id: "draft", path: "/draft", title: "起草", icon: "draft", ownedBy: null },
+  { id: "files", path: "/files", title: "文件计划", icon: "files", ownedBy: null },
+  { id: "research", path: "/research", title: "研究预览", icon: "research", ownedBy: null },
+  { id: "audit", path: "/audit", title: "审计", icon: "audit", ownedBy: null },
+  { id: "settings", path: "/settings", title: "设置", icon: "settings", ownedBy: null },
 ];
 
 const HOME = ROUTES[0] as RouteDefinition;

@@ -216,7 +216,7 @@ describe("桌面壳", () => {
     await waitFor(() => expect(fact).toHaveTextContent("正在采集"));
     const badge = screen.getByTestId("closed-state");
     expect(badge).not.toHaveTextContent("全部能力默认关闭");
-    expect(badge).toHaveTextContent("collect_enabled");
+    expect(badge).toHaveTextContent("前台应用采集");
     expect(within(fact).getByRole("link", { name: "采集" })).toHaveAttribute("href", "#/collect");
   });
 
@@ -264,7 +264,7 @@ describe("桌面壳", () => {
     window.location.hash = "#/";
     expect(await screen.findByTestId("collect-fact")).toBeVisible();
     expect(screen.getByText("1 个")).toBeVisible();
-    expect(screen.getByTestId("closed-state")).toHaveTextContent("authorized_roots");
+    expect(screen.getByTestId("closed-state")).toHaveTextContent("已授权目录");
   });
 
   /**

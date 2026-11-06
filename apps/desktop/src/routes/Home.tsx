@@ -1,7 +1,7 @@
 /**
- * The overview. One table of what is on, and nothing said about what is not.
+ * The overview: the three things to do first, and one short list of what is on.
  *
- * Both halves of this page are read again on mount rather than taken on trust
+ * Both halves of the list are read again on mount rather than taken on trust
  * from the shell, because the shell asks the core once at launch and every
  * value here can change after that.
  *
@@ -21,6 +21,7 @@
 
 import { useEffect, useState } from "react";
 
+import { Icon } from "../components/Icon";
 import {
   collectStatus,
   configSnapshot,
@@ -37,12 +38,47 @@ export interface HomeProps {
   readonly status: SessionStatus;
 }
 
-function collectReading(collect: CollectStatus | null): string {
-  if (collect === null) return "读取中…";
-  if (collect.collector_running) return "正在采集";
+/** How a value is coloured: on and fine, on and worth knowing, needs a look, off. */
+type Tone = "ok" | "info" | "warn" | "off";
+
+interface Reading {
+  readonly text: string;
+  readonly tone: Tone;
+}
+
+const CAPABILITIES = new Map([
+  ["collect_enabled", "前台应用采集"],
+  ["cloud_enabled", "云端深度分析"],
+  ["llm_endpoint", "语言模型端点"],
+  ["authorized_roots", "已授权目录"],
+]);
+
+/**
+ * The user's word for a name in `open_capabilities`. A name this screen has
+ * not learned yet is shown as it came rather than dropped: the badge claims
+ * that something is open, and leaving a name out would make it a smaller claim
+ * than the core made.
+ */
+export function capabilityLabel(name: string): string {
+  return CAPABILITIES.get(name) ?? name;
+}
+
+function collectReading(collect: CollectStatus | null): Reading {
+  if (collect === null) return { text: "读取中…", tone: "off" };
+  if (collect.collector_running) return { text: "正在采集", tone: "info" };
   // Same three phrases as `/collect`, so the overview line and that page
   // cannot disagree about what the ledger is doing.
-  return collect.consent_granted ? "已经同意，但没有在采" : "没有在采集";
+  return collect.consent_granted
+    ? { text: "已经同意，但没有在采", tone: "warn" }
+    : { text: "没有在采集", tone: "off" };
+}
+
+function endpointReading(snapshot: ConfigSnapshot): Reading {
+  // Same three phrases as 设置.
+  if (snapshot.llm_endpoint_configured) return { text: "已填写", tone: "ok" };
+  return snapshot.llm_endpoint == null
+    ? { text: "未填写", tone: "off" }
+    : { text: "已保存但不可用", tone: "warn" };
 }
 
 export function Home({ snapshot, status }: HomeProps): React.JSX.Element {
@@ -85,43 +121,74 @@ export function Home({ snapshot, status }: HomeProps): React.JSX.Element {
     };
   }, []);
 
+  const collection = collectReading(collect);
+  const endpoint = endpointReading(shown);
+  // The platform-protected key is the normal case; anything else is a store
+  // that did not open or a development key file, and the line says so in the
+  // warning colour.
+  const storeNeedsLook = !status.store_opened || status.key_protection !== "dpapi";
+
   return (
     <>
       <DraftTaskStatus />
-      <section className="panel" aria-labelledby="state-heading">
-        <h2 id="state-heading">这台机器上的 Soul</h2>
-        <p className="badge" data-testid="closed-state">
-          {shown.fully_closed ? "全部能力默认关闭" : `已打开：${shown.open_capabilities.join("、")}`}
-        </p>
-        <ul className="facts">
-          <li data-testid="collect-fact">
-            前台应用使用时长采集：<strong>{collectReading(collect)}</strong>
-            <span className="muted">
-              （在 <a href="#/collect">采集</a> 一页开关，重启之后回到关）
-            </span>
-          </li>
-          <li>
-            云端深度分析：<strong>{shown.cloud.label}</strong>
-          </li>
-          <li>
-            语言模型端点：<strong>{shown.llm_endpoint_configured ? "已填写" : "未填写"}</strong>
-          </li>
-          <li>
-            已授权目录：<strong>{shown.authorized_root_count} 个</strong>
-          </li>
-        </ul>
-      </section>
 
-      <section className="panel" aria-labelledby="store-heading">
-        <h2 id="store-heading">本机的加密库</h2>
-        <p className="badge" data-testid="store-state">
-          {status.store_opened ? "已打开" : "没有打开"}
-        </p>
-        <p className="muted" data-testid="store-notice">
+      <div className="home-actions">
+        <a className="button-link primary" href="#/draft">
+          <Icon name="draft" />
+          起草回复
+        </a>
+        <a className="button-link" href="#/import">
+          导入资料
+        </a>
+        <a className="button-link" href="#/library">
+          浏览资料
+        </a>
+      </div>
+
+      <section className="home-state" aria-labelledby="state-heading">
+        <div className="home-state-head">
+          <h2 id="state-heading">本机状态</h2>
+          <p data-tone={shown.fully_closed ? "ok" : "info"} data-testid="closed-state">
+            {shown.fully_closed
+              ? "全部能力默认关闭"
+              : `已打开：${shown.open_capabilities.map(capabilityLabel).join("、")}`}
+          </p>
+        </div>
+        <dl className="state-list">
+          <div>
+            <dt>加密库</dt>
+            <dd data-tone={status.store_opened ? "ok" : "warn"}>{status.store_opened ? "已打开" : "没有打开"}</dd>
+          </div>
+          <div data-testid="collect-fact">
+            <dt>
+              <a href="#/collect">采集</a>
+            </dt>
+            <dd data-tone={collection.tone}>{collection.text}</dd>
+          </div>
+          <div>
+            <dt>
+              <a href="#/settings">模型端点</a>
+            </dt>
+            <dd data-tone={endpoint.tone}>{endpoint.text}</dd>
+          </div>
+          <div>
+            <dt>
+              <a href="#/files">已授权目录</a>
+            </dt>
+            <dd data-tone={shown.authorized_root_count > 0 ? "info" : "off"}>{shown.authorized_root_count} 个</dd>
+          </div>
+          <div>
+            <dt>
+              <a href="#/settings">云端深度分析</a>
+            </dt>
+            <dd data-tone="off">{shown.cloud.label}</dd>
+          </div>
+        </dl>
+        <p className="state-note" data-tone={storeNeedsLook ? "warn" : undefined} data-testid="store-notice">
           {status.store_notice}
         </p>
         {status.config_problem === null ? null : (
-          <p className="muted" data-testid="config-problem">
+          <p className="notice" data-tone="warn" data-testid="config-problem">
             {status.config_problem}
           </p>
         )}
