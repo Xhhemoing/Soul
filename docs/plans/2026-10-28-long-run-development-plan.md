@@ -482,6 +482,10 @@ if ($PSVersionTable.PSEdition -ne 'Core') { throw '需要 pwsh；停止，不退
   验证：push、远端回读、bundle verify/实际恢复、旧现场 status 与 q203 index 保留均通过；本片只有交接文档变化，不重跑应用或真实链路。明细与恢复方法见 [handoff](../../handoff.md#分支清理与恢复入口2026-11-04)。
   遗留：PR/CI 状态未知，原目录/voice/q203 文件及失效登记保留；M1、voice D1 与已有检查失败不因引用清理解除。
 
+- 2026-11-06 工作区收敛：按作者选择只保留 `E:/Project/Soul`（main）；Codex 集成工作树未提交的 v0.5 材料原样单独提交为 `4a470d2`，旧现场与 main 历史逐文件比对后切到 main，移除 Codex 工作树、`Soul-voice` 与 q203/q200 残留并 prune；另写[下一阶段开发建议](2026-11-06-next-stage-recommendations.md)。
+  验证：4 条备份引用与 bundle verify 通过，`git worktree list` 仅一项且工作区干净；只做 Git 与文档检查，未运行构建、测试或真实链路。明细与恢复方法见 [handoff](../../handoff.md#工作区收敛2026-11-06)。
+  遗留：本地 main 比 origin 多 2 个文档提交，未 push；M1、voice D1 与已有 denylist/advisories 失败不因整理解除。
+
 ## 附录 A：`/goal` 文本（已废止，见 D128）
 
 在附录 B 启动的会话里发送：

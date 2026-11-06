@@ -9,6 +9,7 @@
 | 产品定位与边界 | [PRODUCT_LOCK](PRODUCT_LOCK.md)（开头“当前定位”一节） |
 | 阶段框架（第 0–6 步）与阶段验收 | [项目重整计划](plans/2026-10-25-project-reset-plan.md) |
 | 当前执行顺序、作者待办、任务队列 | [长时间开发计划](plans/2026-10-28-long-run-development-plan.md)（D127；取代三线计划“当前执行顺序”一节） |
+| 下一阶段做什么（建议稿，待作者确认） | [下一阶段开发建议](plans/2026-11-06-next-stage-recommendations.md)；确认前队列仍以长计划为准 |
 | 本人声音与回复效果的当前切片 | [本人声音计划](plans/2026-10-30-owner-voice-plan.md)；总体队列仍在长计划 |
 | 评测设计、指标门槛与 D124 授权 | [三线自动评测计划](plans/2026-10-27-auto-replay-eval-plan.md)（曾取代重整计划 §19 的 B 组逐条评分排期） |
 | 架构、模块与工作线所有权 | [ARCHITECTURE](ARCHITECTURE.md) |

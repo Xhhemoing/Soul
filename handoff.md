@@ -1,5 +1,18 @@
 # Soul 交接
 
+## 工作区收敛（2026-11-06）
+
+本轮按作者要求“只保留一个最新的工作区”，属于重整计划第 0 步的入口维护。**现行唯一工作区是 `E:/Project/Soul`，在 main 上且干净，`git worktree list` 只剩这一项。**下方各节（含 2026-11-04 两节）写的“有效工作区”及原目录、voice、q203 现场只描述当时状态，以本节为准。
+
+- 合入：Codex 集成工作树中未提交的 v0.5 感知与建模材料（D129、PLAN_INDEX 入口、详细设计、11-04 采纳方向归档、评阅回执、框架图及其源文件）原样单独提交为 `4a470d2`；唯一改动是删去详细设计末尾两行空行，以通过 diff 检查。
+- 核对：旧现场 `E:/Project/Soul`（原在 `8aae8f3` detach）与 main 全部历史逐文件比对，不在 main 历史中的只有 8 个 pyc 缓存、被 D117 修订的旧 D3 文字、D128 已废止的 `/goal` 段与 `scripts/longrun` 启动器，以及被 `80fb07f`/`5769e5c` 取代的 autodev 早期稿；作者 D124 原文在 main 中逐字存在。核对后本目录切到 main，重算的工作区树与 HEAD 相同。
+- 移除：Codex 集成工作树 `C:/Users/86080/.codex/worktrees/soul-integration-20261029/Soul`、`E:/Project/Soul-voice`、q203 与 q200 残留目录（各只剩一份已在历史中的 `.cargo/config.toml`），以及 `.codex/worktrees` 下 4 个空目录（`branch-convergence` 等）；随后 `git worktree prune`。两处 `target/` 缓存合计约 6 GB 一并释放。
+- 备份：`refs/backup/20261106-workspace-consolidation/` 下 4 条引用，分别是旧现场、Codex 工作树、q203 残留的完整快照，以及 voice 原 HEAD `604bfc2`。仓外 `E:/Project/Soul-longrun-logs/workspace-consolidation-20261106/` 有 `workspace-backup.bundle`（含上述引用与 main，`git bundle verify` 通过）及移除前的 worktree 列表、status 与引用清单。恢复单个文件用 `git restore --source=<备份引用> -- <路径>`，恢复整个现场用 `git worktree add --detach <新目录> <备份引用>`。
+- 保留：`refs/t3/*`、`refs/codex/*` 与 4 个 stash；`soul-integration-20261029`、`soul-pilot-cleanup` 中 Codex 的名称标记文件；其他项目的 Codex 工作树；本目录被忽略的缓存（`target/`、`node_modules` 等）。T3 Code 或 Codex 中绑定旧路径的会话已找不到原目录，继续开发请在本目录新开会话。
+- 影响：引用 `E:/Project/Soul-voice` 或 Codex 工作树的作者命令，改在本目录运行，并先重建 `replay_eval_bridge` 与 `soul_eval_bridge`；`target/` 中现有的两者是 10-31 旧构建，早于 11-04 加固（`5cbd7bc`）。
+
+本轮只做 Git 引用、文件比对与文档检查，未运行应用测试、构建、真实采集或模型请求，未 push。下一阶段见[开发建议](docs/plans/2026-11-06-next-stage-recommendations.md)。
+
 ## 分支清理与恢复入口（2026-11-04）
 
 本轮由作者要求清理无用分支并把有用成果集中到 main，属于重整计划第 0 步及长计划 §8.3 的集成收尾。有效工作区为 `C:/Users/86080/.codex/worktrees/soul-integration-20261029/Soul`；下方各旧回合的“保留分支”“未 push”只描述当时状态，以本节结果为准。
