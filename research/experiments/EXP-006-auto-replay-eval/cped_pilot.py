@@ -9,7 +9,9 @@ import urllib.request, urllib.error, os, threading
 
 API = os.environ.get("SOUL_EVAL_ENDPOINT", "https://api.xhh.cloudns.be/v1/chat/completions")
 GEN_MODEL = sys.argv[1] if len(sys.argv) > 1 else "gpt-6.1-sol"
-JUDGE_MODEL = sys.argv[2] if len(sys.argv) > 2 else "gpt-5.6-sol"
+JUDGE_MODEL = sys.argv[2] if len(sys.argv) > 2 else "gpt-6-sol"
+if not {GEN_MODEL, JUDGE_MODEL} <= {"gpt-6.1-sol", "gpt-6-sol"}:
+    sys.exit("models are limited to gpt-6.1-sol and gpt-6-sol (D131)")
 OWNERS = ["吕子乔", "胡一菲", "童文洁"]
 N_PER_OWNER = 20
 CTX_TURNS = 8

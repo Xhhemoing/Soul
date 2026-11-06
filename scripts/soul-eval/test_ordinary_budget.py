@@ -136,7 +136,7 @@ class OrdinaryBudgetTests(unittest.TestCase):
         result, out = self.cli('unknown', extra=['--limit', '1'])
         self.assertEqual(result.returncode, 0, result.stderr)
         budget = json.loads(result.stdout)[0]['dispatch_budget']
-        self.assertEqual(budget['token_limit'], 4500000)
+        self.assertEqual(budget['token_limit'], 3000000)
         self.assertIsNone(budget['known_tokens'])
         self.assertEqual((budget['usage_known'], budget['usage_missing']), (0, 4))
 
@@ -150,13 +150,13 @@ class OrdinaryBudgetTests(unittest.TestCase):
             self.assertEqual(len(self.observed) - before, 1)
 
     def test_token_limit_positive_and_structured_explicitly_rejected(self):
-        for value in ('0', '-1', '1.5', 'true'):
+        for value in ('0', '-1', '1.5', 'true', '3000001'):
             with self.subTest(value=value), contextlib.redirect_stderr(io.StringIO()):
                 with self.assertRaises(SystemExit) as caught:
                     run.main(self.argv(self.root / 'invalid', extra=['--token-limit', value]))
                 self.assertEqual(caught.exception.code, 2)
         for mode in ('--paired-reply', '--context-eval', '--speaker-eval', '--judge-calibration'):
-            for value in ('100', '4500000'):
+            for value in ('100', '3000000'):
                 stderr = io.StringIO()
                 with contextlib.redirect_stderr(stderr), patch.object(run, 'private_directory') as filesystem:
                     code = run.main(self.argv(self.root / 'structured', extra=[mode, '--token-limit', value]))
@@ -229,7 +229,7 @@ class OrdinaryBudgetTests(unittest.TestCase):
                     bridge.call('draft', {'case_id': 'synthetic-' + str(index)}, [])
             self.assertEqual((popen.call_count, bridge.stop_reason), (1, 'APPROVAL_DENIED'))
 
-    def test_structured_thresholds_and_cooldown_are_unchanged(self):
+    def test_structured_thresholds_stay_within_the_d124_run_limit(self):
         import paired_reply
         import context_eval
         import speaker_eval
@@ -249,7 +249,7 @@ class OrdinaryBudgetTests(unittest.TestCase):
                 patch.object(speaker_eval, 'run_speaker_eval', return_value={'paired_n': 1, 'cases': 1}), \
                 patch.object(judge_calibration, 'run_judge_calibration', return_value={'complete_cases': 40}), \
                 contextlib.redirect_stdout(io.StringIO()):
-            for mode, limit in [('paired_reply', 4500000), ('context_eval', 3000000),
+            for mode, limit in [('paired_reply', 3000000), ('context_eval', 3000000),
                                 ('speaker_eval', 3000000), ('judge_calibration', 1000000)]:
                 for name in ('paired_reply', 'context_eval', 'speaker_eval', 'judge_calibration'):
                     setattr(args, name, name == mode)

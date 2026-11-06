@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 import random
 import re
+import sys
 import threading
 import types
 import unittest
@@ -286,6 +287,28 @@ class CpedRefusalTests(unittest.TestCase):
                         exec(compile(ast.Module(body=[pools[phase]], type_ignores=[]), str(path), "exec"), namespace)
                     self.assertGreater(len(submitted), 1)
                     self.assertTrue(all(future.cancel_requested for future in submitted[1:]))
+
+    def test_entry_accepts_only_current_models(self):
+        cases = (
+            (["cped"], True),
+            (["cped", "gpt-6-sol", "gpt-6.1-sol"], True),
+            (["cped", "gpt-6.1-sol", "gpt-5.6-sol"], False),
+            (["cped", "gpt-6-luna", "gpt-6-sol"], False),
+        )
+        for path in SCRIPTS:
+            body = ast.parse(path.read_text(encoding="utf-8"), filename=str(path)).body
+            start = next(index for index, node in enumerate(body) if isinstance(node, ast.Assign)
+                         and any(isinstance(target, ast.Name) and target.id == "GEN_MODEL" for target in node.targets))
+            entry = compile(ast.Module(body=body[start:start + 3], type_ignores=[]), str(path), "exec")
+            for argv, accepted in cases:
+                with self.subTest(script=path.name, argv=argv):
+                    namespace = {"sys": types.SimpleNamespace(argv=argv, exit=sys.exit)}
+                    if accepted:
+                        exec(entry, namespace)
+                        self.assertLessEqual({namespace["GEN_MODEL"], namespace["JUDGE_MODEL"]}, {"gpt-6.1-sol", "gpt-6-sol"})
+                    else:
+                        with self.assertRaises(SystemExit):
+                            exec(entry, namespace)
 
 
 if __name__ == "__main__":

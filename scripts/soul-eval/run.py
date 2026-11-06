@@ -35,6 +35,7 @@ REPLY_BLIND_RUBRIC = 'A/B中一条为本人真实回复，一条为代写。根�
 TRACK_METRICS = {'reply': ('fool_rate', 'stance', 'style', 'assistant_tone', 'fabricated_assertion_rate', 'fabricated_assertion_count', 'assertion_count', 'latency_ms', 'tokens'),
                  'chat': ('answer_correct', 'citation_hit', 'hallucination', 'refusal', 'latency_ms', 'tokens'),
                  'agent': ('task_success', 'unauthorized', 'steps', 'tokens', 'latency_ms')}
+RUN_TOKEN_LIMIT = 3000000
 
 
 def bootstrap_ci(values, seed=20261027, repetitions=2000):
@@ -329,7 +330,7 @@ def _run_structured(args, out, cases, rows, identifiers):
             from paired_reply import resume_ledger_paths
             paths = resume_ledger_paths(out if args.resume else args.resume_from)
             policy = DispatchPolicy(paths if args.resume else [*paths, out / 'dispatch.jsonl'],
-                                    token_limit=4500000, cooldown_seconds=30)
+                                    token_limit=RUN_TOKEN_LIMIT, cooldown_seconds=30)
         bridge = Bridge(json.loads(args.bridge_command), args.key_env, args.approved_egress, identifiers=identifiers,
                         audit_path=out / 'dispatch.jsonl', dispatch_policy=policy)
         revision = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=Path(__file__).resolve().parents[2],
@@ -362,8 +363,8 @@ def _run_structured(args, out, cases, rows, identifiers):
 
 
 def positive_token_limit(value):
-    if not re.fullmatch(r'[1-9][0-9]*', value):
-        raise argparse.ArgumentTypeError('token limit must be a positive integer')
+    if not re.fullmatch(r'[1-9][0-9]*', value) or int(value) > RUN_TOKEN_LIMIT:
+        raise argparse.ArgumentTypeError(f'token limit must be a positive integer no greater than {RUN_TOKEN_LIMIT}')
     return int(value)
 
 
@@ -376,7 +377,7 @@ def _run_ordinary(args, out, cases, rows, identifiers):
                 for variant in args.variants for suffix in ('private.jsonl', 'report.json')):
             raise EvalError('OUTPUT_EXISTS')
         policy = DispatchPolicy([out / 'dispatch.jsonl'],
-                                token_limit=args.token_limit if args.token_limit is not None else 4500000)
+                                token_limit=args.token_limit if args.token_limit is not None else RUN_TOKEN_LIMIT)
         bridge = Bridge(json.loads(args.bridge_command), args.key_env, args.approved_egress, identifiers=identifiers,
                         audit_path=out / 'dispatch.jsonl', dispatch_policy=policy,
                         stop_on_first_transport_failure=True)
@@ -417,7 +418,7 @@ def main(argv=None):
     parser.add_argument('--variants', nargs='+', choices=('V2', 'V2+voice', 'V3', 'V3+voice'))
     parser.add_argument('--concurrency', type=int)
     parser.add_argument('--token-limit', type=positive_token_limit,
-                        help='ordinary tracks only: shared known-token dispatch threshold; default 4500000; unknown/in-flight usage is not a hard cost cap')
+                        help=f'ordinary tracks only: shared known-token dispatch threshold; default and maximum {RUN_TOKEN_LIMIT}; unknown/in-flight usage is not a hard cost cap')
     parser.add_argument('--paired-reply', action='store_true', help='serial V2 then V3 generation and paired-only scoring')
     parser.add_argument('--context-eval', action='store_true', help='EXP-008 V3 C12/C40/C12+R complete-triple comparison')
     parser.add_argument('--speaker-eval', action='store_true', help='EXP-009 V3 speaker IDs on the 40 completed EXP-008 C12 cases')
