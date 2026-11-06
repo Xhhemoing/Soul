@@ -225,7 +225,7 @@ def main(argv=None):
         folder.mkdir()
         budget = Budget(args.max_tokens, folder / 'ledger.jsonl')
         bridge = Bridge(args.bridge, budget, folder, args.synthetic_endpoint, args.endpoint, identifiers)
-        from evaluation import calibrate, evaluate
+        from evaluation import PRIMARY_JUDGE, SECOND_JUDGE, calibrate, evaluate
         if args.calibrate:
             if args.split != 'dev':
                 raise ValueError('CALIBRATE_DEV_ONLY')
@@ -240,6 +240,8 @@ def main(argv=None):
                     or calibration.get('dev_case_ids') != [r['case_id'] for r in read_jsonl(Path(args.sets_dir) / 'dev.jsonl')]
                     or calibration.get('synthetic') != bool(args.synthetic_endpoint)):
                 raise ValueError('CALIBRATION_NOT_APPLICABLE')
+            if (calibration.get('primary_judge'), calibration.get('second_judge')) != (PRIMARY_JUDGE, SECOND_JUDGE):
+                raise StopRun('CALIBRATION_MODEL_MISMATCH')
             evaluate(cases, history, args.variants, bridge, folder, args.split)
         write_json(folder / 'completion.json', {'status': 'completed', 'tokens': budget.used,
                                                'max_tokens': budget.maximum,

@@ -15,7 +15,7 @@ from unittest.mock import patch
 import eval_common
 from eval_common import DispatchPolicy, EvalError, StopEgress, source_map
 from test_context_eval import context_cases
-from test_paired_reply import SEED
+from test_paired_reply import OLD_MODELS, SEED
 from test_speaker_eval import speaker_cache
 from test_support import module, synthetic_messages
 
@@ -445,6 +445,37 @@ class JudgeCalibrationTests(unittest.TestCase):
                     self.calibration.run_judge_calibration(items, rows, bridge, root / 'run', root / 'cache', resume=True)
                 self.assertEqual(bridge.calls, [])
 
+    def test_models_are_recorded_and_an_old_configuration_record_or_other_model_cache_is_refused(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            items, metadata, _ = make_cache(root)
+            self.calibration.run_judge_calibration(items, synthetic_messages(), CalibrationBridge(root / 'run'), root / 'run', root / 'cache')
+            config_path, checkpoint = root / 'run' / self.calibration.CONFIG, root / 'run' / self.calibration.CHECKPOINT
+            config = json.loads(config_path.read_text(encoding='utf-8'))
+            saved = [json.loads(line) for line in checkpoint.read_text(encoding='utf-8').splitlines()]
+            self.assertEqual(config['models'], eval_common.models())
+            self.assertEqual({json.dumps(record['models']) for record in saved if record['event'] == 'case'}, {json.dumps(config['models'])})
+            first_case = next(index for index, record in enumerate(saved) if record['event'] == 'case')
+            faults = {'configuration_without_models': ({key: value for key, value in config.items() if key != 'models'}, saved),
+                      'record_of_another_judge': (config, [record | {'models': OLD_MODELS} if index == first_case else record
+                                                           for index, record in enumerate(saved)])}
+            for fault, (configuration, records) in faults.items():
+                with self.subTest(fault=fault):
+                    config_path.write_text(json.dumps(configuration), encoding='utf-8')
+                    write_lines(checkpoint, records)
+                    original = checkpoint.read_bytes()
+                    bridge = CalibrationBridge(root / 'run')
+                    with self.assertRaisesRegex(EvalError, '^RESUME_MODEL_MISMATCH$'):
+                        self.calibration.run_judge_calibration(items, synthetic_messages(), bridge, root / 'run', root / 'cache', resume=True)
+                    self.assertEqual((bridge.calls, checkpoint.read_bytes()), ([], original))
+            metadata['models'] = OLD_MODELS
+            (root / 'cache' / 'c12-cache.metadata.json').write_text(json.dumps(metadata), encoding='utf-8')
+            bridge = CalibrationBridge(root / 'fresh')
+            with self.assertRaisesRegex(EvalError, '^CACHE_MODEL_MISMATCH$'):
+                self.calibration.run_judge_calibration(items, synthetic_messages(), bridge, root / 'fresh', root / 'cache')
+            self.assertEqual(bridge.calls, [])
+            self.assertEqual([path.name for path in (root / 'fresh').iterdir()], [self.calibration.LOCK_NAME])
+
     def test_cli_new_mode_runs_only_judges_and_rejects_changed_rubric_or_cohort(self):
         runner = module('run')
         with tempfile.TemporaryDirectory() as temporary:
@@ -507,6 +538,8 @@ class JudgeCalibrationTests(unittest.TestCase):
                 self.assertEqual(report['complete_cases'], 0)
                 self.assertEqual(len(observed), 1)
                 self.assertIn('reply_blind', json.dumps(observed[0]))
+                config = json.loads((root / 'run' / self.calibration.CONFIG).read_text(encoding='utf-8'))
+                self.assertEqual(observed[0]['model'], config['models']['judge'])
                 self.assertEqual(runner.main(args + ['--resume']), 2)
                 self.assertEqual(len(observed), 1)
 

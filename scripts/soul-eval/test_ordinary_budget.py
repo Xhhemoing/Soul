@@ -51,8 +51,7 @@ class OrdinaryBudgetTests(unittest.TestCase):
 
         class Handler(http.server.BaseHTTPRequestHandler):
             def do_POST(self):
-                self.rfile.read(int(self.headers['Content-Length']))
-                owner.observed.append(1)
+                owner.observed.append(json.loads(self.rfile.read(int(self.headers['Content-Length']))).get('model'))
                 if owner.mode == 'disconnect':
                     self.close_connection = True
                     return
@@ -118,6 +117,9 @@ class OrdinaryBudgetTests(unittest.TestCase):
         self.assertEqual(reports[0]['dispatch_budget']['known_tokens'], 20)
         self.assertEqual(reports[1]['dispatch_budget']['known_tokens'], 25)
         self.assertEqual(len(self.observed), 5)
+        models = json.loads((out / 'reply-V2.private.jsonl').read_text(encoding='utf-8').splitlines()[0])['source']['models']
+        self.assertEqual(models, common.models())
+        self.assertEqual(self.observed, [models['generator'], *[models['judge']] * 3, models['generator']])
 
     def test_first_transport_failure_starts_no_next_case_or_variant(self):
         self.mode = 'disconnect'

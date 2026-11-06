@@ -7,8 +7,8 @@ import random
 import time
 
 from context_eval import _differences
-from eval_common import (EvalError, StopEgress, anonymous_index, private_directory,
-                         project_case, safe_history, source_id)
+from eval_common import (EvalError, StopEgress, anonymous_index, models, private_directory, project_case,
+                         require_conditions_models, require_models, safe_history, source_id)
 from paired_reply import (SEED, STATES, _append_checkpoint, _contact_hash, _read_jsonl,
     _valid_condition, _CheckpointJudge, before_case, case_identity, ensure_run_ledger,
     run_configuration, write_numbered_report)
@@ -72,6 +72,7 @@ def _load_cache(directory, cases, seed, expected_count, rubric_version='v1'):
     try:
         metadata = json.loads((source / 'c12-cache.metadata.json').read_text(encoding='utf-8'))
         require_rubric(metadata, rubric_version)
+        require_models(metadata, 'CACHE_MODEL_MISMATCH')
         expected = {'format': 'soul-speaker-cache-v1', 'experiment': 'EXP-008', 'seed': seed, 'variant': 'V3', 'condition': 'C12'}
         if any(metadata.get(key) != value for key, value in expected.items()) or not isinstance(metadata.get('source_run'), str) or not metadata['source_run']:
             raise ValueError()
@@ -93,10 +94,12 @@ def _load_cache(directory, cases, seed, expected_count, rubric_version='v1'):
                 raise ValueError()
             if not _valid(value, 'C12', seed) or value['source'].get('kind') != 'exp008_complete' or value['source'].get('source_run') != metadata['source_run'] or not isinstance(value['source'].get('previous_source'), dict) or not value['source']['previous_source']:
                 raise ValueError()
+            require_models(value['source']['previous_source'], 'CACHE_MODEL_MISMATCH')
             cached[identifier] = value
         if set(cached) != set(identifiers):
             raise ValueError()
         require_conditions_rubric([{'conditions': cached}], rubric_version)
+        require_conditions_models([{'conditions': cached}], 'CACHE_MODEL_MISMATCH')
         return cached, metadata
     except (ValueError, KeyError, TypeError, OSError):
         raise EvalError('INVALID_SPEAKER_CACHE') from None
@@ -173,7 +176,7 @@ def run_speaker_eval(cases, rows, bridge, out, cache_dir, seed=SEED, resume=Fals
     policy = getattr(bridge, 'dispatch_policy', None)
     ensure_run_ledger(output, resume, policy)
     expected = {'format': 'soul-speaker-run-v1', 'seed': seed, 'variant': 'V3', 'conditions': list(CONDITIONS), 'rubric_version': rubric_version,
-        'source_revision': source_revision, 'token_limit': 3000000, 'expected_count': metadata['expected_count'],
+        'models': models(), 'source_revision': source_revision, 'token_limit': 3000000, 'expected_count': metadata['expected_count'],
         'judge_context': 'original C12 projection and identical time-safe history; no speaker_ids',
         'generation_change': 'speaker_ids only, aliases assigned by first identity appearance within this C12',
         'case_order': [case['case_id'] for case in ordered],
@@ -186,6 +189,7 @@ def run_speaker_eval(cases, rows, bridge, out, cache_dir, seed=SEED, resume=Fals
     checkpoint = output / CHECKPOINT
     saved = _load_records(checkpoint, ordered, seed) if resume else {}
     require_conditions_rubric(saved.values(), rubric_version)
+    require_conditions_models(saved.values(), 'RESUME_MODEL_MISMATCH')
     if not resume:
         with checkpoint.open('x', encoding='utf-8'):
             pass
@@ -215,7 +219,8 @@ def run_speaker_eval(cases, rows, bridge, out, cache_dir, seed=SEED, resume=Fals
             history = safe_history(rows, case)
             base, aliases = prepared[case['case_id']]
             condition = {'status': 'generating', 'metrics': {}, 'details': {},
-                'source': {'variant': 'V3', 'condition': 'C12+speaker', 'seed': seed, 'kind': 'new', 'rubric_version': rubric_version},
+                'source': {'variant': 'V3', 'condition': 'C12+speaker', 'seed': seed, 'kind': 'new', 'rubric_version': rubric_version,
+                           'models': models()},
                 'speaker_ids': aliases}
             record['conditions']['C12+speaker'] = condition
             _append_checkpoint(checkpoint, record)

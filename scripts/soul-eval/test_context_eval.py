@@ -12,9 +12,10 @@ from unittest.mock import patch
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).parent))
-from eval_common import EvalError, StopEgress, message_timestamp, project_case, safe_history, source_map
+import eval_common
+from eval_common import EvalError, StopEgress, message_timestamp, models, project_case, safe_history, source_map
 from test_support import module, synthetic_messages
-from test_paired_reply import SEED, SyntheticBridge, complete
+from test_paired_reply import OLD_MODELS, SEED, SyntheticBridge, complete
 
 
 def context_cases(count=3):
@@ -38,7 +39,7 @@ def case_source(case):
 def cache(directory, items, completed_ids=(), interrupted_ids=()):
     directory.mkdir()
     by_id = {case['case_id']: case for case in items}
-    metadata = {'format': 'soul-context-cache-v1', 'experiment': 'EXP-007', 'seed': SEED, 'variant': 'V3',
+    metadata = {'format': 'soul-context-cache-v1', 'experiment': 'EXP-007', 'seed': SEED, 'variant': 'V3', 'models': models(),
         'condition': 'C12', 'source_run': 'E:/Synthetic/EXP007', 'completed_case_ids': list(completed_ids),
         'interrupted_case_ids': list(interrupted_ids), 'case_sources': {
             identifier: case_source(by_id[identifier]) for identifier in (*completed_ids, *interrupted_ids)}}
@@ -117,6 +118,55 @@ class ContextEvalTests(unittest.TestCase):
             with self.assertRaises(EvalError):
                 self.context.run_context_eval(context_cases(), synthetic_messages(), bridge, root / 'run', root / 'cache')
             self.assertEqual(bridge.calls, [])
+
+    def test_cache_of_another_or_unrecorded_model_is_refused_before_dispatch(self):
+        for fault in ('metadata_other', 'metadata_missing', 'record_other', 'record_missing'):
+            with self.subTest(fault=fault), tempfile.TemporaryDirectory() as temporary:
+                root, items = Path(temporary), context_cases()
+                metadata = cache(root / 'cache', items, ['reply-1'])
+                path = root / 'cache' / 'c12-cache.private.jsonl'
+                record = json.loads(path.read_text(encoding='utf-8'))
+                holder = metadata if fault.startswith('metadata') else record['condition']['source']
+                if fault.endswith('other'):
+                    holder['models'] = OLD_MODELS
+                else:
+                    holder.pop('models')
+                (root / 'cache' / 'c12-cache.metadata.json').write_text(json.dumps(metadata), encoding='utf-8')
+                path.write_text(json.dumps(record) + '\n', encoding='utf-8')
+                bridge = ContextBridge()
+                with self.assertRaisesRegex(EvalError, '^CACHE_MODEL_MISMATCH$'):
+                    self.context.run_context_eval(items, synthetic_messages(), bridge, root / 'run', root / 'cache')
+                self.assertEqual(bridge.calls, [])
+                self.assertEqual([path.name for path in (root / 'run').iterdir()], [self.context.LOCK_NAME])
+
+    def test_in_place_resume_refuses_a_switched_judge_and_an_old_configuration_without_models(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            out = Path(temporary) / 'run'
+            self.context.run_context_eval(context_cases(), synthetic_messages(), ContextBridge(), out, max_completed=1)
+            config_path, checkpoint = out / self.context.CONFIG, out / self.context.CHECKPOINT
+            config, original = json.loads(config_path.read_text(encoding='utf-8')), checkpoint.read_bytes()
+            completed = [row for row in map(json.loads, original.decode('utf-8').splitlines()) if row['status'] == 'completed'][-1]
+            self.assertEqual(config['models'], models())
+            self.assertEqual([condition['source']['models'] for condition in completed['conditions'].values()], [models()] * 3)
+            bridge = ContextBridge()
+            with patch.object(eval_common, 'JUDGE', 'gpt-6.1-sol'), self.assertRaisesRegex(EvalError, '^RESUME_MODEL_MISMATCH$'):
+                self.context.run_context_eval(context_cases(), synthetic_messages(), bridge, out, max_completed=1, resume=True)
+            config_path.write_text(json.dumps({key: value for key, value in config.items() if key != 'models'}), encoding='utf-8')
+            with self.assertRaisesRegex(EvalError, '^RESUME_MODEL_MISMATCH$'):
+                self.context.run_context_eval(context_cases(), synthetic_messages(), bridge, out, max_completed=1, resume=True)
+            self.assertEqual(bridge.calls, [])
+            self.assertEqual(checkpoint.read_bytes(), original)
+            config_path.write_text(json.dumps(config), encoding='utf-8')
+            rows = [json.loads(line) for line in original.decode('utf-8').splitlines()]
+            rows[len(rows) - 1 - rows[::-1].index(completed)]['conditions']['C12+R']['source']['models'] = OLD_MODELS
+            relabelled = ''.join(json.dumps(row, ensure_ascii=False) + '\n' for row in rows).encode('utf-8')
+            checkpoint.write_bytes(relabelled)
+            with self.assertRaisesRegex(EvalError, '^RESUME_MODEL_MISMATCH$'):
+                self.context.run_context_eval(context_cases(), synthetic_messages(), bridge, out, max_completed=1, resume=True)
+            self.assertEqual((bridge.calls, checkpoint.read_bytes()), ([], relabelled))
+            checkpoint.write_bytes(original)
+            self.assertEqual(self.context.run_context_eval(context_cases(), synthetic_messages(), bridge, out, max_completed=1,
+                                                          resume=True)['triple_n'], 1)
 
     def test_c40_uses_whole_turn_boundaries_and_excludes_same_second(self):
         rows = synthetic_messages()

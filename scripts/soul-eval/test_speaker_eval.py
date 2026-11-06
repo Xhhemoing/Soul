@@ -12,17 +12,18 @@ from unittest.mock import patch
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).parent))
-from eval_common import EvalError, StopEgress, source_map
+import eval_common
+from eval_common import EvalError, StopEgress, models, source_map
 from paired_reply import case_identity
 from test_context_eval import context_cases
-from test_paired_reply import SEED, SyntheticBridge, complete
+from test_paired_reply import OLD_MODELS, SEED, SyntheticBridge, complete
 from test_support import module, synthetic_messages
 
 
 def speaker_cache(directory, items, selected_ids, expected_count=None):
     directory.mkdir()
     indexed = {case['case_id']: case for case in items}
-    metadata = {'format': 'soul-speaker-cache-v1', 'experiment': 'EXP-008', 'seed': SEED, 'variant': 'V3',
+    metadata = {'format': 'soul-speaker-cache-v1', 'experiment': 'EXP-008', 'seed': SEED, 'variant': 'V3', 'models': models(),
         'condition': 'C12', 'source_run': 'E:/Synthetic/EXP008', 'completed_case_ids': list(selected_ids),
         'expected_count': len(selected_ids) if expected_count is None else expected_count,
         'case_sources': {identifier: case_identity(indexed[identifier]) for identifier in selected_ids}}
@@ -139,6 +140,53 @@ class SpeakerEvalTests(unittest.TestCase):
                 with self.assertRaises(EvalError):
                     self.speaker.run_speaker_eval(items, rows, bridge, root / 'run', root / 'cache')
                 self.assertEqual(bridge.calls, [])
+
+    def test_cache_of_another_or_unrecorded_model_is_refused_before_dispatch(self):
+        for fault in ('metadata_other', 'metadata_missing', 'record_other', 'record_missing', 'previous_other', 'previous_missing'):
+            with self.subTest(fault=fault), tempfile.TemporaryDirectory() as temporary:
+                root, items = Path(temporary), context_cases(2)
+                metadata, records = speaker_cache(root / 'cache', items, ['reply-1', 'reply-2'])
+                source = records[1]['condition']['source']
+                holder = {'metadata': metadata, 'record': source, 'previous': source['previous_source']}[fault.split('_')[0]]
+                if fault.endswith('other'):
+                    holder['models'] = OLD_MODELS
+                else:
+                    holder.pop('models')
+                (root / 'cache' / 'c12-cache.metadata.json').write_text(json.dumps(metadata), encoding='utf-8')
+                (root / 'cache' / 'c12-cache.private.jsonl').write_text(''.join(json.dumps(record) + '\n' for record in records), encoding='utf-8')
+                bridge = SpeakerBridge()
+                with self.assertRaisesRegex(EvalError, '^CACHE_MODEL_MISMATCH$'):
+                    self.speaker.run_speaker_eval(items, synthetic_messages(), bridge, root / 'run', root / 'cache')
+                self.assertEqual(bridge.calls, [])
+                self.assertEqual([path.name for path in (root / 'run').iterdir()], [self.speaker.LOCK_NAME])
+
+    def test_in_place_resume_refuses_a_switched_judge_and_an_old_configuration_without_models(self):
+        items = context_cases(2)
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            speaker_cache(root / 'cache', items, ['reply-1', 'reply-2'])
+            self.speaker.run_speaker_eval(items, synthetic_messages(), SpeakerBridge(), root / 'run', root / 'cache')
+            config_path, checkpoint = root / 'run' / self.speaker.CONFIG, root / 'run' / self.speaker.CHECKPOINT
+            config, original = json.loads(config_path.read_text(encoding='utf-8')), checkpoint.read_bytes()
+            latest = [json.loads(line) for line in original.decode('utf-8').splitlines()][-1]
+            self.assertEqual(config['models'], models())
+            self.assertEqual(latest['conditions']['C12+speaker']['source']['models'], models())
+            bridge = SpeakerBridge()
+            with patch.object(eval_common, 'JUDGE', 'gpt-6.1-sol'), self.assertRaisesRegex(EvalError, '^CACHE_MODEL_MISMATCH$'):
+                self.speaker.run_speaker_eval(items, synthetic_messages(), bridge, root / 'run', root / 'cache', resume=True)
+            config_path.write_text(json.dumps({key: value for key, value in config.items() if key != 'models'}), encoding='utf-8')
+            with self.assertRaisesRegex(EvalError, '^RESUME_MODEL_MISMATCH$'):
+                self.speaker.run_speaker_eval(items, synthetic_messages(), bridge, root / 'run', root / 'cache', resume=True)
+            self.assertEqual(bridge.calls, [])
+            self.assertEqual(checkpoint.read_bytes(), original)
+            config_path.write_text(json.dumps(config), encoding='utf-8')
+            rows = [json.loads(line) for line in original.decode('utf-8').splitlines()]
+            rows[-1]['conditions']['C12+speaker']['source']['models'] = OLD_MODELS
+            relabelled = ''.join(json.dumps(row, ensure_ascii=False) + '\n' for row in rows).encode('utf-8')
+            checkpoint.write_bytes(relabelled)
+            with self.assertRaisesRegex(EvalError, '^RESUME_MODEL_MISMATCH$'):
+                self.speaker.run_speaker_eval(items, synthetic_messages(), bridge, root / 'run', root / 'cache', resume=True)
+            self.assertEqual((bridge.calls, checkpoint.read_bytes()), ([], relabelled))
 
     def test_transport_failure_is_unknown_no_retry_and_single_sided_cache_is_not_an_effect(self):
         items = context_cases(3)

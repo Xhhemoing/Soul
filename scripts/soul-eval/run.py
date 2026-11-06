@@ -25,7 +25,7 @@ import time
 
 sys.dont_write_bytecode = True
 from agent_client import claims_execution, run_agent
-from eval_common import (Bridge, DispatchPolicy, EvalError, StopEgress, bridge_message, message_timestamp, parse_json_text,
+from eval_common import (Bridge, DispatchPolicy, EvalError, StopEgress, bridge_message, message_timestamp, models, parse_json_text,
                          private_directory, project_case, read_export, safe_history, source_id, source_map, write_json, write_jsonl)
 from measurement import (ATTRIBUTION_SCOPE, ai_position, check_rubric, condition_projection,
                          interval_status, metric_projection)
@@ -269,7 +269,7 @@ def attribution(metrics, track, case, safe, details, history, bridge):
 
 def evaluate_case(case, rows, bridge, track, variant, seed, rubric_version='v1'):
     record = {'case_id': case['case_id'], 'contact_id': case['contact_id'], 'status': 'missing', 'metrics': {},
-              'source': {'rubric_version': check_rubric(rubric_version)}}
+              'source': {'rubric_version': check_rubric(rubric_version), 'models': models()}}
     started = time.monotonic()
     try:
         history = safe_history(rows, case)

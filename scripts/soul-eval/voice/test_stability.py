@@ -80,10 +80,24 @@ class StabilityTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'INVALID_SESSION_LEDGER'):
                 stability.session_budget(ledger,100)
 
+    def test_d1_refuses_old_votes_of_another_or_unrecorded_primary_judge_before_any_write(self):
+        for calibration in ({'primary_judge':'gpt-5.6-sol'},{'primary_judge':'gpt-6.1-sol'},{}):
+            with self.subTest(calibration=calibration),tempfile.TemporaryDirectory() as temp:
+                source=Path(temp)/'source';source.mkdir()
+                output=Path(temp)/'output';output.mkdir()
+                (source/'calibration.json').write_text(json.dumps(calibration),encoding='utf-8')
+                class RefusingBridge:
+                    def call(self,*args):raise AssertionError('no request may start')
+                with patch('stability.restore_run') as restore,self.assertRaisesRegex(stability.StopRun,'^CALIBRATION_MODEL_MISMATCH$'):
+                    stability.d1(source,RefusingBridge(),output)
+                restore.assert_not_called()
+                self.assertEqual([],list(output.iterdir()))
+
     def test_d1_repeats_exact_materials_and_persists_only_metadata(self):
         with tempfile.TemporaryDirectory() as temp:
             source=Path(temp)/'source';source.mkdir()
             output=Path(temp)/'output';output.mkdir()
+            (source/'calibration.json').write_text(json.dumps({'primary_judge':stability.PRIMARY_JUDGE}),encoding='utf-8')
             rows=[]
             for index in range(20):
                 row={'case_id':str(index),'contact_hash':'a'*64,'alternate_position':'A',
@@ -112,6 +126,7 @@ class StabilityTests(unittest.TestCase):
             self.assertEqual(80,bridge.count)
             self.assertEqual(160,report['tokens'])
             self.assertEqual(20,len(report['rows']))
+            self.assertEqual(stability.PRIMARY_JUDGE,json.loads((output/'D1.json').read_text(encoding='utf-8'))['primary_judge'])
             for i in range(0,80,4):
                 a,b,again_a,again_b=bridge.materials[i:i+4]
                 self.assertEqual((a,b),(again_a,again_b))

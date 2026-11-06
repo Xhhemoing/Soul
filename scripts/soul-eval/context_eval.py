@@ -7,7 +7,8 @@ import random
 import time
 
 from build_sets import merge_turns
-from eval_common import EvalError, StopEgress, private_directory, project_case, safe_history
+from eval_common import (EvalError, StopEgress, models, private_directory, project_case, require_conditions_models,
+                         require_models, safe_history)
 from paired_reply import (SEED, STATES, EFFECTS, _append_checkpoint, _contact_hash, _read_jsonl,
     _valid_condition, _ratio_difference, _CheckpointJudge, before_case, case_identity,
     run_configuration, write_numbered_report, ensure_run_ledger)
@@ -65,6 +66,7 @@ def _load_cache(directory, cases, seed, rubric_version='v1'):
     try:
         metadata = json.loads((source / 'c12-cache.metadata.json').read_text(encoding='utf-8'))
         require_rubric(metadata, rubric_version)
+        require_models(metadata, 'CACHE_MODEL_MISMATCH')
         expected = {'format': 'soul-context-cache-v1', 'experiment': 'EXP-007', 'seed': seed, 'variant': 'V3', 'condition': 'C12'}
         if any(metadata.get(key) != value for key, value in expected.items()) or not isinstance(metadata.get('source_run'), str):
             raise ValueError()
@@ -91,6 +93,7 @@ def _load_cache(directory, cases, seed, rubric_version='v1'):
         if set(cached) != set(completed):
             raise ValueError()
         require_conditions_rubric([{'conditions': cached}], rubric_version)
+        require_conditions_models([{'conditions': cached}], 'CACHE_MODEL_MISMATCH')
         return cached, set(unknown), metadata
     except (ValueError, KeyError, TypeError, OSError):
         raise EvalError('INVALID_C12_CACHE') from None
@@ -191,7 +194,7 @@ def run_context_eval(cases, rows, bridge, out, cache_dir=None, seed=SEED, resume
     ordered = list(cases)
     random.Random(seed).shuffle(ordered)
     expected = {'format': 'soul-context-run-v1', 'seed': seed, 'variant': 'V3', 'conditions': list(CONDITIONS), 'rubric_version': rubric_version,
-        'source_revision': source_revision, 'max_completed': max_completed, 'token_limit': 3000000,
+        'models': models(), 'source_revision': source_revision, 'max_completed': max_completed, 'token_limit': 3000000,
         'judge_context': 'original C12 projection and identical time-safe history for every condition',
         'dispatch_ledger_paths': [str(path) for path in policy.paths] if policy is not None else [str(output / 'dispatch.jsonl')],
         'case_order': [case['case_id'] for case in ordered], 'case_sources': {case['case_id']: case_identity(case) for case in cases},
@@ -202,6 +205,7 @@ def run_context_eval(cases, rows, bridge, out, cache_dir=None, seed=SEED, resume
     checkpoint = output / CHECKPOINT
     saved = _load_records(checkpoint, cases, seed) if resume else {}
     require_conditions_rubric(saved.values(), rubric_version)
+    require_conditions_models(saved.values(), 'RESUME_MODEL_MISMATCH')
     if not resume:
         with checkpoint.open('x', encoding='utf-8'):
             pass
@@ -236,7 +240,8 @@ def run_context_eval(cases, rows, bridge, out, cache_dir=None, seed=SEED, resume
                 if _valid(record['conditions'].get(name), name, seed):
                     continue
                 condition = {'status': 'generating', 'metrics': {}, 'details': {},
-                    'source': {'variant': 'V3', 'condition': name, 'seed': seed, 'kind': 'new', 'rubric_version': rubric_version},
+                    'source': {'variant': 'V3', 'condition': name, 'seed': seed, 'kind': 'new', 'rubric_version': rubric_version,
+                               'models': models()},
                     'selection': {'context_ids': [message['message_id'] for message in selected[name]['context']],
                                   'retrieved_ids': retrieved_ids if name == 'C12+R' else [], 'until': case['as_of'] - 1}}
                 record['conditions'][name] = condition

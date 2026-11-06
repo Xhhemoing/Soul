@@ -7,7 +7,7 @@ import sys
 import metrics
 from build_sets import _output_path
 from diagnostics import restore_run
-from evaluation import choice
+from evaluation import PRIMARY_JUDGE, choice
 from run import Bridge, Budget, StopRun, credential_source, load_identifiers, write_json
 
 SESSION_LIMIT = 1_500_000
@@ -88,11 +88,13 @@ def source_materials(source, rows):
 
 
 def d1(source, bridge, folder):
+    if json.loads((source/'calibration.json').read_text(encoding='utf-8')).get('primary_judge')!=PRIMARY_JUDGE:
+        raise StopRun('CALIBRATION_MODEL_MISMATCH')
     selected=select_d1(restore_run(source)['rows'])
     materials=source_materials(source,selected)
     path=folder/'D1.json'
     if path.exists():raise ValueError('STAGE_ALREADY_STARTED')
-    report={'stage':'D1','planned_new_calls':80,'status':'running','rows':[],
+    report={'stage':'D1','planned_new_calls':80,'status':'running','rows':[],'primary_judge':PRIMARY_JUDGE,
             'bootstrap_unit':'whole_case','bootstrap_samples':2000,'bootstrap_seed':20261030,
             'selection':'all 10 inconsistent and first 10 consistent from calibration-02; diagnostic strata, not population estimate',
             'credential_source':credential_source()}

@@ -4,6 +4,7 @@ from contextlib import redirect_stderr, redirect_stdout
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
 import random
 import sys
@@ -15,10 +16,12 @@ from unittest.mock import patch
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).parent))
 from test_support import module, synthetic_messages
-from eval_common import EvalError, StopEgress, message_timestamp
+import eval_common
+from eval_common import EvalError, StopEgress, message_timestamp, models
 
 
 SEED = 20261027
+OLD_MODELS = {'generator': 'gpt-6.1-sol', 'judge': 'gpt-5.6-sol'}
 
 
 def cases(count=3):
@@ -33,7 +36,7 @@ def complete(variant='V2', bad=0, count=0):
         'fabricated_assertion_count': bad, 'assertion_count': count,
         'fabricated_assertion_rate': bad / count if count else None, 'latency_ms': 1, 'tokens': 2},
         'details': {'candidate': 'SYNTHETIC PRIVATE CANDIDATE', 'blind': {}, 'quality': {}, 'assertions': []},
-        'attribution': None, 'source': {'variant': variant, 'seed': SEED}}
+        'attribution': None, 'source': {'variant': variant, 'seed': SEED, 'models': models()}}
 
 
 class SyntheticBridge:
@@ -73,11 +76,11 @@ class PairedReplyTests(unittest.TestCase):
         self.paired = module('paired_reply')
         self.assertIsNotNone(self.paired, 'paired reply runner is missing')
 
-    def legacy(self, directory, items, seed=SEED, variant='V2'):
+    def legacy(self, directory, items, seed=SEED, variant='V2', source=None):
         records = []
         for case in items:
             row = {'case_id': case['case_id'], 'contact_id': case['contact_id']} | complete()
-            row.pop('source')
+            row['source'] = {'models': models()} if source is None else source
             records.append(row)
         directory.mkdir()
         (directory / 'dispatch.jsonl').write_text('', encoding='utf-8')
@@ -401,6 +404,71 @@ class PairedReplyTests(unittest.TestCase):
             report = self.paired.run_paired(cases(1), synthetic_messages(), FailedBridge(), Path(temporary) / 'run')
             self.assertEqual(report['status_counts']['not_dispatched'], 1)
             self.assertEqual(report['cases_detail'][0]['reason'], 'BRIDGE_AUDIT_UNAVAILABLE')
+
+    def test_recorded_models_are_the_models_the_production_bridge_requests(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            script, log = root / 'bridge.py', root / 'requests.jsonl'
+            script.write_text(
+                "import json,sys\nr=json.loads(sys.stdin.readline())\n"
+                "open(sys.argv[1],'a',encoding='utf-8').write(json.dumps([r['operation'],r['model']])+'\\n')\n"
+                "task=(r.get('payload') or {}).get('task')\n"
+                "verdicts={'reply_blind':{'human_choice':'A'},'reply_quality':{'stance':1,'style':3,'assistant_tone':0},"
+                "'extract_assertions':{'assertions':[]}}\n"
+                "print(json.dumps({'id':r['id'],'ok':True,'text':json.dumps(verdicts[task]) if task else 'SYNTHETIC CANDIDATE',"
+                "'usage':{'total_tokens':2}}))\n", encoding='utf-8')
+            with patch.dict(os.environ, {'SYNTHETIC_EVAL_KEY': 'synthetic-only'}):
+                bridge = eval_common.Bridge([sys.executable, '-B', str(script), str(log)], 'SYNTHETIC_EVAL_KEY', True)
+                self.paired.run_paired(cases(1), synthetic_messages(), bridge, root / 'run', SEED)
+            requested = [json.loads(line) for line in log.read_text(encoding='utf-8').splitlines()]
+            config = json.loads((root / 'run' / self.paired.CONFIG).read_text(encoding='utf-8'))
+            latest = [json.loads(line) for line in (root / 'run' / self.paired.CHECKPOINT).read_text(encoding='utf-8').splitlines()][-1]
+            self.assertEqual(latest['status'], 'completed')
+            self.assertEqual(config['models'], models())
+            self.assertEqual([condition['source']['models'] for condition in latest['conditions'].values()], [config['models']] * 2)
+            self.assertEqual(len(requested), 8)
+            self.assertEqual({model for operation, model in requested if operation == 'draft'}, {config['models']['generator']})
+            self.assertEqual({model for operation, model in requested if operation == 'judge'}, {config['models']['judge']})
+
+    def test_in_place_resume_refuses_a_switched_judge_and_an_old_configuration_without_models(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            out = Path(temporary) / 'run'
+            self.paired.run_paired(cases(), synthetic_messages(), SyntheticBridge(fail_case='reply-1'), out, SEED)
+            config_path, checkpoint = out / self.paired.CONFIG, out / self.paired.CHECKPOINT
+            config, original = json.loads(config_path.read_text(encoding='utf-8')), checkpoint.read_bytes()
+            bridge = SyntheticBridge()
+            with patch.object(eval_common, 'JUDGE', 'gpt-6.1-sol'), self.assertRaisesRegex(EvalError, '^RESUME_MODEL_MISMATCH$'):
+                self.paired.run_paired(cases(), synthetic_messages(), bridge, out, SEED, resume=True)
+            config_path.write_text(json.dumps({key: value for key, value in config.items() if key != 'models'}), encoding='utf-8')
+            with self.assertRaisesRegex(EvalError, '^RESUME_MODEL_MISMATCH$'):
+                self.paired.run_paired(cases(), synthetic_messages(), bridge, out, SEED, resume=True)
+            self.assertEqual(bridge.calls, [])
+            self.assertEqual(checkpoint.read_bytes(), original)
+            config_path.write_text(json.dumps(config), encoding='utf-8')
+            self.assertEqual(self.paired.run_paired(cases(), synthetic_messages(), bridge, out, SEED, resume=True)['paired_n'], 2)
+
+    def test_import_refuses_old_results_of_another_judge_or_without_models_before_dispatch(self):
+        for fault in ('other_judge', 'no_models', 'legacy_other_judge', 'legacy_no_models'):
+            with self.subTest(fault=fault), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                old = root / 'old'
+                if fault == 'other_judge':
+                    with patch.object(eval_common, 'JUDGE', OLD_MODELS['judge']):
+                        self.paired.run_paired(cases(), synthetic_messages(), SyntheticBridge(), old, SEED)
+                elif fault == 'no_models':
+                    self.paired.run_paired(cases(), synthetic_messages(), SyntheticBridge(), old, SEED)
+                    rows = [json.loads(line) for line in (old / self.paired.CHECKPOINT).read_text(encoding='utf-8').splitlines()]
+                    for row in rows:
+                        for condition in row['conditions'].values():
+                            condition['source'].pop('models')
+                    (old / self.paired.CHECKPOINT).write_text(''.join(json.dumps(row) + '\n' for row in rows), encoding='utf-8')
+                else:
+                    self.legacy(old, cases(), source={'models': OLD_MODELS} if fault == 'legacy_other_judge' else {})
+                bridge = SyntheticBridge()
+                with self.assertRaisesRegex(EvalError, '^RESUME_MODEL_MISMATCH$'):
+                    self.paired.run_paired(cases(), synthetic_messages(), bridge, root / 'new', SEED, old)
+                self.assertEqual(bridge.calls, [])
+                self.assertEqual([path.name for path in (root / 'new').iterdir()], [self.paired.LOCK_NAME])
 
 
 if __name__ == '__main__':

@@ -33,6 +33,22 @@ class StopEgress(EvalError):
     pass
 
 
+def models():
+    return {'generator': GENERATOR, 'judge': JUDGE}
+
+
+def require_models(value, code):
+    # Never default missing models: older results may come from a banned judge.
+    if value.get('models') != models():
+        raise EvalError(code)
+
+
+def require_conditions_models(records, code):
+    for record in records:
+        for condition in record.get('conditions', {}).values():
+            require_models(condition.get('source', {}), code)
+
+
 def refusal_reason(error):
     """Classify bridge refusal metadata into a fixed stop reason, or None.
 

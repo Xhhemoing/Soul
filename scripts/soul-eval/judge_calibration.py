@@ -12,7 +12,8 @@ import json
 from pathlib import Path
 import random
 
-from eval_common import EvalError, StopEgress, FIXED_BRIDGE_ERRORS, DispatchPolicy, project_case, safe_history
+from eval_common import (EvalError, StopEgress, FIXED_BRIDGE_ERRORS, DispatchPolicy, models, project_case, require_models,
+                         safe_history)
 from measurement import paired_binary
 from paired_reply import (SEED, _append_checkpoint, _read_jsonl, before_case, case_identity,
                           ensure_run_ledger, write_durable_json, write_numbered_report)
@@ -80,7 +81,7 @@ def _stage_projection(record, stage):
 
 
 def _new_record(identifier):
-    return {'event': 'case', 'case_id': identifier, 'status': 'not_dispatched', 'reason': None,
+    return {'event': 'case', 'case_id': identifier, 'status': 'not_dispatched', 'reason': None, 'models': models(),
             'current_stage': None, 'stages': {stage: {'status': 'not_dispatched', 'ai_side': None,
             'human_choice': None, 'selected_ai': None} for stage in STAGES}}
 
@@ -91,6 +92,7 @@ def _configuration(path, expected, resume):
         return expected
     try:
         actual = json.loads(path.read_text(encoding='utf-8'))
+        require_models(actual, 'RESUME_MODEL_MISMATCH')
         if {key: value for key, value in actual.items() if key != 'source_revision'} != {
                 key: value for key, value in expected.items() if key != 'source_revision'}:
             raise ValueError()
@@ -134,6 +136,7 @@ def _load_records(path, order, positions, stats):
         identifier = item.get('case_id')
         if item.get('event') != 'case' or identifier not in order or type(item.get('status')) is not str or item['status'] not in CASE_STATES:
             raise EvalError('CALIBRATION_INVALID_CHECKPOINT')
+        require_models(item, 'RESUME_MODEL_MISMATCH')
         if item.get('reason') is not None and (type(item['reason']) is not str or item['reason'] not in ERROR_REASONS):
             raise EvalError('CALIBRATION_INVALID_CHECKPOINT')
         stages = item.get('stages')
@@ -225,7 +228,7 @@ def run_judge_calibration(cases, rows, bridge, out, cache_dir, seed=SEED, resume
             union[message['message_id']] = message
         prepared[identifier] = {'candidate': candidate, 'reference': reference, 'case': safe,
                                 'history_ids': [message['message_id'] for message in history]}
-    expected = {'format': 'soul-judge-calibration-v1', 'seed': seed, 'rubric_version': 'v1',
+    expected = {'format': 'soul-judge-calibration-v1', 'seed': seed, 'rubric_version': 'v1', 'models': models(),
         'source_revision': source_revision, 'case_order': order, 'initial_positions': positions,
         'identifiers': identifiers,
         'cohort': COHORT, 'max_calls': MAX_CALLS, 'token_limit': TOKEN_LIMIT,

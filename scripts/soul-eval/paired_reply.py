@@ -13,7 +13,8 @@ from pathlib import Path
 import random
 import time
 
-from eval_common import EvalError, StopEgress, private_directory, safe_history, write_json
+from eval_common import (EvalError, StopEgress, models, private_directory, require_conditions_models, require_models,
+                         safe_history, write_json)
 from run import aggregate, attribution, bootstrap_ci, evaluate_reply, generation_case, token_count
 from run_lock import LOCK_NAME, exclusive_run
 from measurement import (ATTRIBUTION_SCOPE, check_rubric, conditions_projection, enrich_differences,
@@ -141,6 +142,7 @@ def _load_resume(directory, cases, seed, rubric_version='v1'):
             if all(_valid_condition(record['conditions'].get(variant), variant, seed) for variant in VARIANTS):
                 record.update(status='completed', reason=None, stage=None)
         require_conditions_rubric(saved.values(), rubric_version)
+        require_conditions_models(saved.values(), 'RESUME_MODEL_MISMATCH')
         return saved
 
     try:
@@ -170,7 +172,9 @@ def _load_resume(directory, cases, seed, rubric_version='v1'):
         case, metadata = indexed[case_id], report_cases.get(case_id, {})
         condition = {key: copy.deepcopy(old[key]) for key in ('status', 'metrics', 'details', 'attribution') if key in old}
         require_rubric(old.get('source', {}), rubric_version)
-        condition['source'] = {'variant': 'V2', 'seed': seed, 'kind': 'legacy_complete', 'rubric_version': rubric_version}
+        require_models(old.get('source', {}), 'RESUME_MODEL_MISMATCH')
+        condition['source'] = {'variant': 'V2', 'seed': seed, 'kind': 'legacy_complete', 'rubric_version': rubric_version,
+                               'models': copy.deepcopy(old['source']['models'])}
         if old.get('contact_id') != case['contact_id'] or metadata.get('contact_hash') != _contact_hash(case['contact_id']):
             raise EvalError('RESUME_CASE_SOURCE_MISMATCH')
         if metadata.get('status') != 'ok' or metadata.get('metrics') != condition.get('metrics') or not _valid_condition(condition, 'V2', seed):
@@ -222,6 +226,7 @@ def run_configuration(path, expected, resume):
     try:
         actual = json.loads(Path(path).read_text(encoding='utf-8'))
         actual.setdefault('rubric_version', 'v1')
+        require_models(actual, 'RESUME_MODEL_MISMATCH')
         expected = {'rubric_version': 'v1', **expected}
         if {key: value for key, value in actual.items() if key not in ('case_order', 'source_revision')} != {
                 key: value for key, value in expected.items() if key not in ('case_order', 'source_revision')}:
@@ -367,7 +372,7 @@ def run_paired(cases, rows, bridge, out, seed=SEED, resume_from=None, resume=Fal
     ordered = list(cases)
     random.Random(seed).shuffle(ordered)
     expected = {'format': 'soul-paired-run-v1', 'seed': seed, 'variants': list(VARIANTS), 'rubric_version': rubric_version,
-                'source_revision': source_revision, 'case_order': [case['case_id'] for case in ordered],
+                'models': models(), 'source_revision': source_revision, 'case_order': [case['case_id'] for case in ordered],
                 'case_sources': {case['case_id']: case_identity(case) for case in cases},
                 'dispatch_ledger_paths': [str(path) for path in policy.paths] if policy is not None else [str(output / 'dispatch.jsonl')]}
     config = run_configuration(output / CONFIG, expected, resume)
@@ -400,7 +405,8 @@ def run_paired(cases, rows, bridge, out, seed=SEED, resume_from=None, resume=Fal
                     continue
                 started = time.monotonic()
                 condition = {'status': 'generating', 'metrics': {}, 'details': {},
-                             'source': {'variant': variant, 'seed': seed, 'kind': 'new', 'rubric_version': rubric_version}}
+                             'source': {'variant': variant, 'seed': seed, 'kind': 'new', 'rubric_version': rubric_version,
+                                        'models': models()}}
                 record['conditions'][variant] = condition
                 record['stage'] = variant + ':draft'
                 _append_checkpoint(checkpoint, record)

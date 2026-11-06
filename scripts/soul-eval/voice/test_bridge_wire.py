@@ -7,6 +7,7 @@ import tempfile
 import threading
 import unittest
 
+from evaluation import GENERATOR, PRIMARY_JUDGE, SECOND_JUDGE
 from run import Bridge, Budget, StopRun
 
 BINARY = Path(__file__).resolve().parents[3] / 'target/debug/examples/replay_eval_bridge.exe'
@@ -99,6 +100,7 @@ class WireTests(unittest.TestCase):
         path, value = self.requests[0]
         self.assertEqual(path, '/v1/chat/completions')
         self.assertEqual(value['model'], 'gpt-6.1-sol')
+        self.assertEqual(value['model'], GENERATOR)
         self.assertEqual(value['max_completion_tokens'], 2048)
         self.assertNotIn('合成甲', json.dumps(value, ensure_ascii=False))
         self.assertNotIn('13800138000', json.dumps(value))
@@ -132,6 +134,10 @@ class WireTests(unittest.TestCase):
                 self.assertEqual(json.loads(bridge.call({'case_id': 'c'}, operation,
                                   {'A': '合成甲', 'B': '合成乙'})), {'human': 'A'})
         self.assertEqual([r[1]['model'] for r in self.requests], ['gpt-6-sol', 'gpt-6.1-sol'])
+        self.assertEqual([r[1]['model'] for r in self.requests], [PRIMARY_JUDGE, SECOND_JUDGE])
+        for operation in ['score', 'extract', 'verify']:
+            self.assertTrue(self.dispatch(self.request(operation, material={'candidate': '合成回复'}))['ok'])
+        self.assertEqual([r[1]['model'] for r in self.requests[2:]], [PRIMARY_JUDGE] * 3)
 
     def test_dispatch_metadata_is_durable_before_the_socket(self):
         value = self.dispatch(self.request('blind', material={'A': '合成甲', 'B': '合成乙'}))

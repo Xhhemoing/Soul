@@ -5,6 +5,9 @@ import random
 import metrics
 from run import past_history, write_json
 
+# The replay bridge picks each operation's model; these only label its choice.
+GENERATOR, PRIMARY_JUDGE, SECOND_JUDGE = 'gpt-6.1-sol', 'gpt-6-sol', 'gpt-6.1-sol'
+
 
 def choice(text):
     value = json.loads(text)
@@ -93,7 +96,7 @@ def calibrate(cases, history, bridge, folder):
               'credential_source': bridge.credential_source,
               'human_controls_outside_context': True,
               'planned_pairs': len(pairs),
-              'primary_judge': 'gpt-6-sol', 'second_judge': 'gpt-6.1-sol', 'rows': rows}
+              'generator': GENERATOR, 'primary_judge': PRIMARY_JUDGE, 'second_judge': SECOND_JUDGE, 'rows': rows}
     for case, other in pairs:
         material, alternate = blind_material(case, other, rng)
         first = choice(bridge.call(case, 'blind', material))
@@ -167,6 +170,7 @@ def evaluate(cases, history, variants, bridge, folder, split):
                          'claims': len(assertions), 'fabricated': fabricated,
                          'tokens': bridge.budget.used - started})
             report = {'kind': 'reply_evaluation', 'split': split,
+                      'generator': GENERATOR, 'primary_judge': PRIMARY_JUDGE,
                       'sample_note': '样本不足、仅供参考' if split == 'test' and len(cases) < 40 else None,
                       'evidence_scope': 'authorized single-group text slice, strictly before each case',
                       'variants': {k: {'metrics': metrics.summarize(v), 'cases': v} for k, v in results.items() if v}}
