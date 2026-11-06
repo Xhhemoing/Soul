@@ -1,0 +1,44 @@
+flowchart TB
+  subgraph model_g0["来源与时间"]
+    direction LR
+    observation["原始观察<br/>谁 / 何时 / 对谁 / 说了什么<br/>引用、转述、玩笑、假设与否定<br/>历史命令不升级为当前指令"]:::known
+    provenance["可解引用的来源链<br/>根源与转述链 / 当前有效性<br/>发生 / 获取 / 所述时间<br/>同源复述不算独立证据"]:::mixed
+    statement["本人明确输入<br/>本人声明 / 确认 / 当前意图<br/>适用人物、场合与有效范围<br/>锁定与解锁由本人掌握"]:::mixed
+  end
+  subgraph model_g1["按需形成的语义职责"]
+    direction LR
+    claims["言语行为与断言<br/>他说已付款 ≠ 已经付款<br/>抽取忠实度 ≠ 命题真实性"]:::candidate
+    commit["承诺与事项<br/>提案 → 接受 → 条件 → 履行<br/>声明完成 / 证据完成 / 认可完成"]:::candidate
+    preference["记忆、偏好与目标<br/>本人确认 / 当次例外 / 历史倾向<br/>长期偏好不被当次任务隐式改写"]:::mixed
+    impression["印象与候选解释<br/>持有者 / 对象 / 方面 / 范围<br/>支持 + 反证 + 未知 + 替代解释"]:::candidate
+    prediction["限定条件的预测<br/>对象 / 情境 / 时限 / 结果定义<br/>预测时可得材料与实际结果"]:::candidate
+    versions["派生对象共同信息<br/>来源 / 处理版本 / 产生与有效时间<br/>范围 / 状态 / 替代关系"]:::design
+  end
+  subgraph model_g2["进入当前任务时的三类输入"]
+    direction LR
+    view["本人视角<br/>采用有归属的本人声明与设定<br/>锁定值不被机器自动翻转"]:::design
+    ev["证据视图<br/>支持 / 反驳 / 不足 / 来源有效性<br/>引用 ID 合法 ≠ 语义支持成立"]:::design
+    now["当前目标<br/>本次接受 / 拒绝 / 延后 / 仅回答<br/>当前意图优先于历史习惯"]:::known
+  end
+  resolve["按类型处理冲突<br/>当次例外不改写长期偏好<br/>新证据仅重开未锁定机器解释<br/>问本人 / 查证 / 等待 / 保留未知"]:::design
+  bundle["可检查的任务材料<br/>明确意图 + 有范围的个人信息<br/>来源与冲突说明 + 核心政策<br/>用于起草、回忆或事项回顾"]:::design
+  observation --> claims
+  provenance --> commit
+  statement --> preference
+  claims --> impression
+  commit --> prediction
+  preference --> versions
+  impression -. "仅本人明确确认后" .-> view
+  view --> resolve
+  ev --> resolve
+  now --> resolve
+  resolve --> bundle
+  statement -- "本人声明／明确确认" --> view
+  provenance -- "有效来源支撑" --> ev
+  statement -- "本次明确意图／指令" --> now
+  classDef known fill:#effaf4,stroke:#218567,color:#173c2a
+  classDef mixed fill:#eef6fd,stroke:#287bb5,color:#183b56
+  classDef design fill:#f4f1fd,stroke:#6c5ec7,color:#35295d
+  classDef candidate fill:#fffaec,stroke:#a37317,color:#5a421b,stroke-dasharray:5 4
+  classDef boundary fill:#fff2f3,stroke:#b94b57,color:#612936
+  classDef deferred fill:#f3f4f6,stroke:#667085,color:#344054,stroke-dasharray:5 4

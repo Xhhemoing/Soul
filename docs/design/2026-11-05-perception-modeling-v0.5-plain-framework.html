@@ -1,0 +1,404 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Soul v0.5 框架图</title>
+<style>
+:root{color-scheme:light dark;
+--_bg:#f6f6f3;--_fg:#1d2127;--_mut:#5b626c;--_card:#ffffff;--_line:#d7dae0;--_soft:#eef0f2;
+--_ok:#1b7c53;--_part:#2c67aa;--_plan:#8f6208;--_frz:#6f7682;--_edge:#ad3a48}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+--_bg:#131518;--_fg:#e5e7ea;--_mut:#a0a7b0;--_card:#1b1e22;--_line:#353a42;--_soft:#202429;
+--_ok:#4fc08b;--_part:#6ea7e6;--_plan:#ddae4e;--_frz:#959ca6;--_edge:#ea7280}}
+:root[data-theme="dark"]{
+--_bg:#131518;--_fg:#e5e7ea;--_mut:#a0a7b0;--_card:#1b1e22;--_line:#353a42;--_soft:#202429;
+--_ok:#4fc08b;--_part:#6ea7e6;--_plan:#ddae4e;--_frz:#959ca6;--_edge:#ea7280}
+:root{--bg:var(--background,var(--_bg));--fg:var(--foreground,var(--_fg));--mut:var(--muted-foreground,var(--_mut));
+--cardbg:var(--card,var(--_card));--line:var(--border,var(--_line));--soft:var(--secondary,var(--_soft));
+--ok:var(--success,var(--_ok));--part:var(--info,var(--_part));--plan:var(--warning,var(--_plan));--frz:var(--_frz);--edge:var(--destructive,var(--_edge));
+--rad:var(--radius,10px);--ff:var(--font-sans,system-ui,-apple-system,"Segoe UI","Microsoft YaHei UI","PingFang SC","Noto Sans CJK SC",sans-serif)}
+*{box-sizing:border-box}
+body{margin:0;color:var(--fg);font:15px/1.65 var(--ff)}
+h1,h2,h3,p{margin:0}
+a{color:var(--part)}
+.page{display:flex;flex-direction:column;gap:34px;min-width:0}
+.st-ready{--c:var(--ok)}.st-partial{--c:var(--part)}.st-design{--c:var(--plan)}.st-frozen{--c:var(--frz)}.st-boundary{--c:var(--edge)}
+.chip{display:inline-flex;align-items:center;gap:6px;font-size:12px;line-height:1.5;padding:0 8px;border-radius:999px;color:var(--c);border:1px solid color-mix(in srgb,var(--c) 45%,transparent);background:color-mix(in srgb,var(--c) 9%,var(--cardbg));white-space:nowrap}
+.chip::before{content:"";flex:none;width:8px;height:8px;border-radius:50%;background:var(--c);box-sizing:border-box}
+.chip.st-partial::before{background:linear-gradient(90deg,var(--c) 50%,transparent 50%);border:1.5px solid var(--c)}
+.chip.st-design::before{background:transparent;border:1.5px solid var(--c)}
+.chip.st-frozen::before{background:transparent;border:1.5px dashed var(--c)}
+.chip.st-boundary::before{border-radius:1px;width:7px;height:7px;transform:rotate(45deg)}
+header h1{font-size:24px;line-height:1.3}
+header .lead{font-size:16px;margin-top:8px}
+header .meta{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px;font-size:13px;color:var(--mut)}
+.pill{display:inline-flex;align-items:center;font-size:12px;padding:1px 10px;border-radius:999px;border:1px solid var(--line);background:var(--cardbg);font-weight:600;color:var(--fg)}
+.legend{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+section>h2{font-size:18px;line-height:1.4}
+section>.hint{margin:4px 0 14px;color:var(--mut);font-size:13.5px}
+.card{background:var(--cardbg);border:1px solid var(--line);border-radius:var(--rad);padding:16px}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.acct h3{font-size:16px}.acct .q{font-size:13px;color:var(--mut);margin-top:2px}
+.acct p{font-size:14px;margin-top:8px}.acct .ex{font-size:13px;margin-top:10px;padding:8px 10px;border-radius:8px;background:var(--soft)}
+.ladder{display:flex;flex-direction:column;gap:6px;margin:12px 0 0;padding:0}
+.ladder li{list-style:none;display:grid;grid-template-columns:28px minmax(0,1fr);gap:10px;align-items:start;padding:8px 10px;border-radius:8px;background:var(--soft)}
+.ladder li>span{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:700;background:var(--fg);color:var(--bg)}
+.ladder b{font-size:14px}.ladder small{display:block;color:var(--mut);font-size:12.5px}
+.flowwrap{background:var(--cardbg);border:1px solid var(--line);border-radius:var(--rad);padding:14px}
+.flow{position:relative;display:grid;grid-template-columns:repeat(var(--n,4),minmax(0,1fr));gap:30px}
+.flow .col{position:relative;z-index:1;display:flex;flex-direction:column;gap:20px;min-width:0;padding:10px;border-radius:var(--rad);background:var(--soft)}
+.flow .colhead{display:flex;gap:8px;align-items:flex-start}.flow .colhead div{min-width:0}
+.flow .colhead b{display:block;font-size:14px;line-height:1.4}.flow .colhead i{display:block;font-style:normal;font-size:12px;line-height:1.5;color:var(--mut)}
+.flow .band{grid-column:1/-1;flex-direction:row;flex-wrap:wrap;align-items:center;gap:10px 20px}
+.flow .band .colhead{flex:1 1 220px}.flow .band .node{flex:2 1 300px;width:auto}
+.note{font-size:13px;color:var(--mut);margin-top:10px}.note+.note{margin-top:4px}
+.path{font-size:13px;margin-top:8px}
+.lgl{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--mut);margin-left:6px}
+.lgl line{stroke:var(--mut);stroke-width:1.6}.lgl line.back{stroke:var(--part);stroke-dasharray:6 4}.lgl line.cond{stroke-dasharray:3 4}
+.flow .num{flex:none;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-size:11px;font-weight:700;background:var(--fg);color:var(--bg)}
+.node{position:relative;display:block;width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer;background:var(--cardbg);border:1.5px solid color-mix(in srgb,var(--c) 55%,var(--line));border-left:5px solid var(--c);border-radius:8px;padding:8px 10px;transition:opacity .15s,box-shadow .15s}
+.node.st-design,.node.st-frozen{border-style:dashed;border-left-style:solid}
+.node.st-frozen{color:var(--mut)}
+.node b{display:block;font-size:14px;line-height:1.4}
+.node span{display:block;font-size:12.5px;line-height:1.5;color:var(--mut);margin-top:2px}
+.node:hover{box-shadow:0 0 0 3px color-mix(in srgb,var(--c) 22%,transparent)}
+.node:focus-visible{outline:2px solid var(--ring,var(--part));outline-offset:2px}
+.node[aria-pressed="true"]{box-shadow:0 0 0 3px color-mix(in srgb,var(--c) 40%,transparent)}
+.flowwrap.dim .node:not(.on){opacity:.32}
+.node .step{position:absolute;top:-10px;right:-6px;min-width:22px;height:22px;padding:0 6px;border-radius:11px;display:none;place-items:center;font-size:11px;font-weight:700;background:var(--fg);color:var(--bg)}
+.node.on .step{display:grid}
+.wires{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none;z-index:2}
+.wires path{fill:none;stroke:var(--mut);stroke-width:1.6}
+.wires path.back,.wires path.fb{stroke:var(--part);stroke-dasharray:6 4}
+.wires path.cond{stroke-dasharray:3 4}
+.wires .ah{fill:var(--mut)}.wires .ah.back,.wires .ah.fb{fill:var(--part)}
+.wires text{font-size:12px;fill:var(--mut);paint-order:stroke;stroke:var(--cardbg);stroke-width:4px;stroke-linejoin:round}
+.wires text.back,.wires text.fb{fill:var(--part)}
+.strip{display:grid;gap:10px;margin-top:12px}
+.strip>h3{font-size:13.5px;display:flex;gap:8px;align-items:baseline}.strip>h3 i{font-style:normal;font-weight:400;color:var(--mut);font-size:12.5px}
+.strip .row{display:grid;grid-template-columns:repeat(var(--n,4),minmax(0,1fr));gap:10px}
+.scen{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+.scen>span{font-size:13px;color:var(--mut)}
+.btn{font:inherit;font-size:13px;cursor:pointer;padding:4px 12px;border-radius:999px;border:1px solid var(--line);background:var(--cardbg);color:var(--fg)}
+.btn[aria-pressed="true"]{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+.btn:focus-visible{outline:2px solid var(--ring,var(--part));outline-offset:2px}
+.panel{margin-top:12px;min-height:64px;border-radius:var(--rad);padding:12px 14px;background:var(--soft);font-size:14px}
+.panel h3{font-size:15px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.panel p{margin-top:6px}.panel .src{font-size:12.5px;color:var(--mut);margin-top:6px}
+.panel ol{margin:8px 0 0;padding-left:22px}.panel .two{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px}
+.panel .two div{padding:8px 10px;border-radius:8px;background:var(--cardbg);font-size:13.5px}.panel .two b{display:block;font-size:12.5px;color:var(--mut)}
+.bar{display:flex;height:40px;border-radius:8px;overflow:hidden;border:1px solid var(--line);margin-top:10px}
+.bar>div{display:grid;place-items:center;font-size:12px;font-weight:600;min-width:0;white-space:nowrap;overflow:hidden}
+.seg-mp{background:var(--ok);color:var(--cardbg)}.seg-op{background:color-mix(in srgb,var(--ok) 55%,var(--cardbg));color:var(--fg)}
+.seg-un{background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--plan) 30%,var(--cardbg)) 0 6px,var(--cardbg) 6px 12px);color:var(--fg)}
+.seg-on{background:color-mix(in srgb,var(--frz) 30%,var(--cardbg));color:var(--fg)}.seg-mn{background:color-mix(in srgb,var(--frz) 55%,var(--cardbg));color:var(--fg)}
+.brk{position:relative;padding-top:14px;margin-top:6px}
+.brk div{position:absolute;left:0;top:0;height:10px;border:2px solid var(--fg);border-top:0;border-radius:0 0 4px 4px}
+.brk span{display:block;font-size:12.5px;font-weight:600}
+.barkey{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:8px;font-size:12.5px;color:var(--mut)}
+.barkey i{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-2px;margin-right:5px;border:1px solid var(--line)}
+.rules{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.rule{border-left:4px solid var(--c);padding:12px 14px}
+.rule b{display:block;font-size:14.5px}.rule p{font-size:13.5px;margin-top:4px;color:var(--mut)}.rule small{display:block;margin-top:6px;font-size:12px;color:var(--mut)}
+.prog{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.prog .card{border-top:4px solid var(--c)}
+.prog h3{font-size:15px;display:flex;gap:6px;align-items:center}
+.prog ul{margin:8px 0 0;padding-left:18px;font-size:13.5px}.prog li+li{margin-top:4px}
+.prog p{font-size:13px;color:var(--mut);margin-top:4px}
+.decide{margin-top:12px}.decide h3{font-size:15px}
+.decide table,.cmp table{width:100%;border-collapse:collapse;font-size:13.5px;margin-top:8px}
+.decide th,.decide td,.cmp th,.cmp td{text-align:left;vertical-align:top;padding:8px 10px;border-top:1px solid var(--line)}
+.decide th,.cmp th{font-size:12.5px;color:var(--mut);font-weight:600}
+.decide code,.gl code{font:12px/1.4 var(--font-mono,ui-monospace,Consolas,monospace);padding:1px 5px;border-radius:5px;background:var(--soft)}
+.gl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 16px;margin-top:8px}
+.gl div{font-size:13.5px;padding:6px 0;border-top:1px solid var(--line)}.gl b{margin-right:6px}
+details.card>summary{cursor:pointer;font-weight:600;font-size:15px}
+details.card[open]>summary{margin-bottom:6px}
+.cmp td:first-child{color:var(--mut)}
+footer{font-size:13px;color:var(--mut);border-top:1px solid var(--line);padding-top:14px}
+footer p+p{margin-top:6px}
+@media (max-width:899px){.flow{grid-template-columns:1fr;gap:26px;padding-right:30px;padding-bottom:10px}
+.flow .col{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px 26px}.flow .col>.colhead{grid-column:1/-1}
+.flow .band{display:flex}}
+@media (max-width:880px){.grid3,.rules{grid-template-columns:1fr}.prog,.gl,.strip .row{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:560px){.grid2,.prog,.gl,.strip .row,.panel .two{grid-template-columns:1fr}header h1{font-size:21px}}
+@media (prefers-reduced-motion:reduce){.node{transition:none}}
+</style>
+<style id="page-shell">body{background:var(--bg)}.page{max-width:1200px;margin:0 auto;padding:28px 16px 56px}</style>
+</head>
+<body>
+<main class="page">
+<header>
+  <h1 id="title"></h1>
+  <p class="lead" id="lead"></p>
+  <div class="meta" id="meta"></div>
+  <div class="legend" id="legend" aria-label="图例"></div>
+</header>
+<section id="s-use"><h2>1 · 你能拿它做什么</h2><p class="hint">四种用途。每张卡写清现在已有什么、还缺什么。</p><div class="grid2" id="uses"></div></section>
+<section id="s-idea"><h2>2 · 核心思路：每次任务看三本账</h2><p class="hint">三本账分开记、分开用，不混成一个“人格分数”。</p><div class="grid3" id="accts"></div>
+  <div class="card" style="margin-top:12px"><b>冲突时听谁的（从上往下）</b><ol class="ladder" id="ladder"></ol><p class="note" id="ladder-note"></p></div></section>
+<section id="s-main"><h2>3 · 总体框架：材料怎么变成帮助</h2><p class="hint">点任意方框看详情和原文出处；点场景按钮，图上会按步骤编号高亮它走的路径。</p>
+  <div class="flowwrap" id="wrap-main"><div class="scen" id="scen-main"></div><div class="flow" id="flow-main"></div>
+  <div id="strips-main"></div><div class="panel" id="panel-main" aria-live="polite"></div></div></section>
+<section id="s-rules"><h2>4 · 安全规则</h2><p class="hint">原文分散在各节的限制，集中成正面规则。</p><div class="rules" id="rules"></div></section>
+<section id="s-research"><h2>5 · 研究支线：预测“会不会回”</h2><p class="hint" id="res-hint"></p>
+  <div class="flowwrap" id="wrap-res"><div class="flow" id="flow-res"></div><div id="strips-res"></div><div class="panel" id="panel-res" aria-live="polite"></div></div>
+  <div class="card" style="margin-top:12px" id="bounds"></div></section>
+<section id="s-prog"><h2>6 · 现在做到哪</h2><p class="hint" id="prog-hint"></p><div class="prog" id="prog"></div>
+  <div class="card decide" id="queue"></div><div class="card decide" id="decide"></div></section>
+<section id="s-ref"><h2>7 · 术语与原文对照</h2><p class="hint">内部代号集中在这里，正文尽量不用。</p>
+  <details class="card"><summary>术语表</summary><div class="gl" id="gloss"></div></details>
+  <details class="card cmp" style="margin-top:12px"><summary>原文难句 → 改写</summary><div id="cmp"></div></details>
+  <details class="card cmp" style="margin-top:12px"><summary>为什么旧图难懂</summary><div id="diag"></div></details>
+  <details class="card cmp" style="margin-top:12px"><summary>简化时容易说错的地方</summary><div id="traps"></div></details></section>
+<footer id="foot"></footer>
+<noscript><p>此页需要启用脚本才能显示图表。</p></noscript>
+</main>
+<script>
+const DATA = {};
+Object.assign(DATA,{
+title:"Soul v0.5 框架图（大白话版）",
+lead:"Soul 用你授权的本机聊天材料，按你这次的意思起草回复，帮你有出处地回忆和反思，回顾答应过的事，并研究你在限定条件下会不会回消息。产出都是草稿或候选解释：有出处、能纠正、能遗忘，发送由你自己做。",
+meta:[["pill","最终设计稿 · 暂不实施"],["t","D129 只采纳方向，A2 定为暂缓；文中新建议要你逐项决定后才生效"],["t","源码核对基点 8555658 · 页面整理 2026-11-05"]],
+status:{ready:"已能用",partial:"有基础，待验证",design:"只是设计",frozen:"后置／冻结",boundary:"安全边界"},
+uses:[
+{name:"按意图起草",st:"partial",want:"意思已经定了，组织语言和回忆背景费力。",have:"五种起草意图（答应、婉拒、延后、只回答、自定义）；手选记忆；全局语气。",miss:"真实草稿是否守住意图，还没有质量证据。风格像你却违背了这次意图，算失败。",src:"§1.1 / §2.1 / §7.2 U1"},
+{name:"回忆与反思",st:"partial",want:"想知道发生过什么、自己为什么这样看、有没有遗漏。",have:"资料库浏览与关键词查找；研究用的本人问答工具。",miss:"桌面上的正式入口；“引用编号有效”之外，还要核对材料真的支持结论。独立立项（A16）是新提议，未批准。",src:"§1.1 / §2.1 / §7.2 U2 / A16"},
+{name:"事项回顾",st:"partial",want:"记住答应过的事：前提、期限和下一步。",have:"手动建事项、设期限、绑定来源、自报完成、取消。",miss:"从聊天自动抽取承诺、核验是否真做完，都还没做。时间到了不等于履行或违约。",src:"§1.1 / §2.1 / §5.4 / §7.2 U3"},
+{name:"回复研究",st:"design",want:"理解自己在某些条件下的回复规律，学习预测与测量。",have:"现有回放诊断（EXP-010）能核对回放位置和引用目标，只输出计数。",miss:"整套研究只有设计。真实分析要先定开工（A2）、口径（A4）和数据来源（A5）。它可以先只回答“数据够不够用”。",src:"§1.1 / §6 / §7.3 / §9"}],
+accts:[
+{name:"你的看法",alias:"本人视角",q:"我怎么看这件事、这个人和我自己？",p:"包括你确认或锁定过的设定。你对外部事实的说法会标明“这是你说的”，反证另列在证据里。",ex:"你说“我现在不想和他合作”：Soul 尊重这个选择，不替你改主意。",src:"§0 / §3.2"},
+{name:"材料怎么说",alias:"证据视图",q:"材料支持什么、反驳什么、缺什么？",p:"同时列出其他可能的解释。引用要查两层：编号属于本次材料；材料确实支持这句话。同一来源被转述多次，只算一份证据。",ex:"你说“他每次都失约”：附上能核对的失约记录，也列出按时的记录和材料缺口。",src:"§0 / §4.6 / §5.3"},
+{name:"这次想要什么",alias:"当前目标",q:"我这次想达到什么结果？有什么边界？",p:"决定这次结果往哪个方向走。这次的指令只管这次，长期偏好保持原样。",ex:"你以前常答应，这次选了“婉拒”：草稿写婉拒，措辞照旧客气。",src:"§2.1 / §3.2"}],
+ladder:[
+["安全与授权规则","只写草稿；出网要批准；第三人数据默认留在本机。这次的指令也扩大不了可读来源、用途、接收方或操作许可。"],
+["你这次的明确意图","这次要婉拒，草稿就写婉拒，哪怕你过去常答应。"],
+["你确认过的长期偏好","例如确认过“对 A 用正式语气”。这次的例外不会悄悄改写它。"],
+["从历史推测的习惯","只作参考，可以影响措辞，不能改变这次的意思。"]],
+ladderNote:"另外两条：你锁定的值只由你修改、解锁或遗忘，新证据出现时只记成可见的冲突或另列一条机器候选；两条明确偏好在同一范围冲突时，只在影响这次结果时才问你。（§3.2 / §3.4）"
+});
+Object.assign(DATA,{main:{n:5,cols:[
+{id:"c1",t:"材料进来",s:"只读接入，本机加密",nodes:[
+{id:"ingest",st:"ready",l:"授权来源导入",p:"从你授权的本机来源只读导入聊天，整理成统一记录。",d:"当前登记的真实材料只有指定的 QQ 群切片。代码支持某种格式，不等于获准读取该来源。媒体、空正文、撤回都记作“存在但内容未知”，不当作不存在。",src:"§2.3 / §3.1 / §4.3"},
+{id:"store",st:"ready",l:"本机加密保存",p:"每条记录带来源和同意信息；正文按联系人的内容密钥加密。",d:"要分清三种时间：事情何时发生、系统何时拿到、内容说的是哪段时间。“何时拿到”现有记录不可靠，需要时再补。遗忘单位是记忆、联系人和内容密钥；单条消息遗忘本期不做。",src:"§2.2 / §4.1 / A6"}]},
+{id:"c2",t:"找与理解",s:"按任务找材料，整理成解释",nodes:[
+{id:"retrieve",st:"ready",l:"查找与选材",p:"在获准来源里按关键词找，也可以浏览来源、手选记忆。",d:"选材时核对时间、归属、矛盾和用途。有实际漏找的证据后，才考虑向量检索或知识图谱。",src:"§2.1 / §4.6"},
+{id:"model",st:"partial",l:"理解与个人模型",p:"把材料整理成有范围、可修订的解释，例如偏好、印象、承诺。",d:"已有记忆、档案和图谱纠正。断言、印象、承诺、预测等新对象，等具体用途需要时再加，不预建平台。过去的行为只作可撤销的参考，不当永久的人格结论。Memory 新功能当前仍冻结。",src:"§3.4 / §5.1 / §5.2"}]},
+{id:"c3",t:"三本账",s:"分开记，分开用",nodes:[
+{id:"owner",st:"design",l:"你的看法",p:"你的解释、确认过的设定和锁定值。",d:"即本人视角。你对外部事实的说法标明是你说的，反证照样另列。锁定值只由你修改、解锁或遗忘。它是逻辑职责，不预建新表。",src:"§3.2 / §3.4"},
+{id:"evidence",st:"design",l:"材料怎么说",p:"支持、反证、缺口和其他可能的解释。",d:"即证据视图。引用查两层：编号属于本次材料（可自动查）；材料确实支持这句话（需标注或人工核对）。同一来源的多次转述只算一份证据。",src:"§4.1 / §4.6 / §5.3"},
+{id:"goal",st:"partial",l:"这次想要什么",p:"这次的意图、范围和例外。",d:"即当前目标。五种起草意图已实现，真实输出是否遵守还缺证据。它不能扩大可读来源、接收方或外发许可。",src:"§2.1 / §3.2"}]},
+{id:"c4",t:"组合任务",s:"按优先顺序合成材料",nodes:[
+{id:"compose",st:"partial",l:"组合本次任务",p:"把三本账合成一份可检查的任务材料，冲突时按固定顺序取舍。",d:"现有起草已能合并意图、手选记忆和语气；三本账分开存放的完整规则还是设计。准备好的材料在批准前若被纠正或遗忘，要作废重备。",src:"§2.1 / §3.1 / §3.2 / §5.6"},
+{id:"egress",st:"boundary",l:"出网前把关",p:"要用外部模型时：发往指定地址，先脱敏，给你预览，再单次批准。",d:"不用外部模型时走本地模板，不出网。遇到拒绝、401 或预算不明就停止并报告，不换通道或凭据重试。第三人数据默认留在本机。",src:"§8.1 / §8.4"}]},
+{id:"c5",t:"交给你",s:"都是草稿或候选，你来定",nodes:[
+{id:"draft",st:"partial",l:"可编辑的草稿",p:"按这次的意图起草，交给你修改和发送。",d:"Soul 不替你发消息，也不知道你最终发了什么。风格像你却违背这次意图，算失败。",src:"§5.5 / §6.5 / §8.1"},
+{id:"recall",st:"partial",l:"回忆与候选解释",p:"相关经历、你的解释、其他可能的解释和缺口并排给你。",d:"解释只是候选，你可以拒绝或修订。你拒绝一个解释，系统只记“已拒绝”，不由此推出新的人格标签。",src:"§1.3 B / §5.5"},
+{id:"matters",st:"partial",l:"事项与状态",p:"分清提议、承诺、说做完了和有证据做完。",d:"“改到周一”先记成改期提议，“已经发了”先记成完成声明。自动抽取承诺需要另行授权。",src:"§1.3 C / §5.4"}]},
+{id:"c6",band:true,t:"你来纠正",s:"改了就生效，原始记录不改",nodes:[
+{id:"feedback",st:"partial",l:"确认 · 修订 · 拒绝 · 锁定",p:"你的纠正会更新受影响的解释、索引、缓存和准备材料，下一次同类任务随之改变。",d:"纠正要标明改的是抽取、事实、偏好、目标还是解释。偏好只来自你明确确认的内容，不从改稿推断，改稿正文不保存。后台结果提交前会再查一次是否已被纠正或遗忘。",src:"§3.2 / §5.3 / §5.5 / §5.6"}]}],
+edges:[["c1","c2"],["c2","c3"],["c3","c4"],["c4","c5"],["c5","c6"],["ingest","store"],["compose","egress","cond"],["c6","c3","back","确认／锁定"],["c6","c2","back","失效重算"]]}});
+Object.assign(DATA,{mainStrips:[
+{t:"贯穿全程的安全边界",s:"从入口到后台提交都要守住",nodes:[
+{id:"nosend",st:"boundary",l:"只写草稿",p:"发不发、怎么改，由你决定。",d:"“只写草稿”指不替你发消息；调用模型另走出网把关。之后的聊天里哪些受过 AI 影响，Soul 不知道，保留为未知。",src:"§6.5 / §8.1"},
+{id:"authz",st:"boundary",l:"权限只来自你",p:"网页、附件、旧 prompt、配置和模型输出都只当数据。",d:"历史聊天里的命令句只当引用材料。设计稿里写下的建议，也不自动变成许可或任务。",src:"§0 / §3.1 / §8.1"},
+{id:"forget",st:"boundary",l:"遗忘",p:"销毁主库内容密钥，派生的索引、缓存和准备材料同步失效。",d:"联系人身份摘要（墓碑）会保留，用来拒绝再次导入；它能被比对，不算匿名。部分事件行和时间、长度信息也可能保留，新统计要先排除已遗忘对象。",src:"§2.2 / §8.2 / §8.3 / A7"},
+{id:"copies",st:"boundary",l:"独立副本另处理",p:"导出文件、回放集、研究旁路在主库之外，要另行删除并分开报告。",d:"这些副本不受主库密钥控制。做不到定向清除就按许可整批删除；没有删除授权时先停用并报告。具体机制等 A3/A7 决定。",src:"§8.2 / A3 / A7"}]},
+{t:"怎样算做好了",s:"分开测，不用一个总分",nodes:[
+{id:"m_find",st:"design",l:"找对了吗",p:"来源、时间、人物对不对，必要材料有没有漏。",d:"反例：同名的人、过时的事实、引用套引用、来源已失效。",src:"§6.1"},
+{id:"m_use",st:"design",l:"用上了吗",p:"回答有没有遵守相关偏好和这次的意图。",d:"找到偏好、复述偏好、在新回答里遵守偏好，是三种能力。反例：过去答应、这次拒绝；只对某人正式。",src:"§0 / §6.1"},
+{id:"m_update",st:"design",l:"改了会变吗",p:"纠正、更改和遗忘，有没有影响下一次。",d:"反例：旧缓存、已批准的准备材料、后台迟到的写回；不该受影响的范围被改了。",src:"§6.1"},
+{id:"m_help",st:"design",l:"对你有帮助吗",p:"少查、少改，或者带来有价值的新理解。",d:"合成测试只证明程序逻辑，和真实质量分开记。裁判模型的分数代替不了你本人的评分。只觉得被迎合，不算有帮助。",src:"§6.1 / §6.5 / §6.6"}]}],
+scenarios:[
+{name:"过去常答应，这次想婉拒",path:["goal","retrieve","evidence","compose","egress","draft","nosend"],story:"同事又请你周末帮忙。你以前几乎都答应，这次想客气地拒绝。",does:"找回相关背景，按“婉拒”起草，用你平时客气的措辞。要用模型时先给你预览，等你单次批准。草稿交给你改和发。",wont:"不会因为你过去常答应就写成接受。这次的拒绝也不会自动存成长期偏好。",src:"§1.3 A / §3.2 / §8.1"},
+{name:"我为什么不想和他合作",path:["owner","retrieve","evidence","compose","recall","feedback"],story:"你想弄清楚，自己为什么对某位合作者越来越抵触。",does:"列出相关事件、你过去说过的看法、其他可能的解释和材料缺口。对“他每次都失约”附上可核对的支持和反证。",wont:"不替你下人格结论，也不需要先建完整的人格档案。这项功能目前只有研究用的问答工具，还没有正式入口。",src:"§1.3 B / §2.1 / §5.5"},
+{name:"收到材料后周五发报价",path:["store","retrieve","compose","matters","feedback"],story:"你答应过：等对方发来材料，你周五发报价。后来又说过“改到周一吧”和“已经发了”。",does:"分清前提、谁来做、为谁做、做什么和期限。“改到周一”记成改期提议，“已经发了”记成完成声明。你可以手动标记完成或取消。",wont:"时间到了，不据此判定履行或违约；一句“已经发了”也不算完成证据。",src:"§1.3 C / §5.4"},
+{name:"锁定后出现新证据",path:["feedback","owner","evidence","compose","draft"],story:"你锁定了“对 A 用正式语气”。后来的统计显示，你对 A 常用随意语气。",does:"在锁定的人物和场合里继续用正式语气。统计结果保留为观察，记成一条你看得见的冲突。",wont:"新证据不会改掉或解开你的锁定。修改、解锁、遗忘都只能由你发起。",src:"§3.2 / §3.4"},
+{name:"忘掉某个联系人",path:["forget","store","model","copies"],story:"你决定让 Soul 忘掉和某个人有关的内容。",does:"销毁该联系人的内容密钥，正文从此无法解密；相关索引、缓存和准备材料失效。报告分开列：本地已删、待处置、仍保留（含墓碑摘要）。",wont:"不会把“主库密钥已销毁”说成“所有副本也忘了”。导出文件和研究副本要另行处置。",src:"§2.2 / §8.2 / A7"}]});
+Object.assign(DATA,{rules:[
+{st:"boundary",r:"Soul 只写草稿，发送由你自己做。",w:"消息以你的名义发出，最后要由你确认。",src:"§8.1 / §6.5"},
+{st:"boundary",r:"材料出网只走一条路：指定地址 → 脱敏 → 你预览 → 单次批准。",w:"每次发给模型的内容都经你看过、批过，一次批准只用一次。",src:"§2.1 / §8.1"},
+{st:"boundary",r:"遇到审批拒绝、401 或预算不明，就停止并报告。",w:"换通道、换凭据或换参数重试，等于绕过你的决定。",src:"§8.4"},
+{st:"boundary",r:"第三人的数据默认留在本机。",w:"你收到别人的信息，不等于对方同意交给第三方服务分析。",src:"§8.1 / §8.5"},
+{st:"boundary",r:"权限只来自你本人和核心政策。",w:"网页、附件、旧 prompt、配置、模型输出和历史命令句都只当数据，防止材料里的文字冒充授权。",src:"§0 / §3.1 / §8.1"},
+{st:"design",r:"你锁定的值由你修改、解锁或遗忘。",w:"机器可以提出异议，记成可见的冲突或另列候选，但不能悄悄推翻你的设定。",src:"§3.2 / §3.4"},
+{st:"design",r:"偏好只来自你明确确认的设置；改稿正文不保存。",w:"D109 规定不从编辑文字推断偏好，避免一次性修改被误当成长期习惯。",src:"§5.5 / D109"},
+{st:"boundary",r:"人物／场合语气只自动用于本地模板。",w:"它背后那条文字说明现在能被手选进外发材料（仍经脱敏、预览、批准），和产品说明有出入，待你澄清（A15）。",src:"§2.1 / §5.5 / A15"},
+{st:"boundary",r:"遗忘销毁主库密钥；独立副本另行处置，结果分开报告。",w:"副本不受主库密钥控制，单独处理后才能如实说清遗忘到了哪一步。",src:"§8.2"},
+{st:"design",r:"开发与自动验证先用合成数据和临时库。",w:"读取真实数据、调用真实模型，要你按具体任务授权。",src:"§7.4 / §8.1"},
+{st:"design",r:"研究里“没回”只用于描述和预测会不会回。",w:"值不值得回，由你这次的目标和消息内容决定；看不全的结局记作未知，不填成“没回”。",src:"§4.3 / §6.2 / §6.4"},
+{st:"design",r:"设计稿里的新建议只是提议。",w:"开工、新数据来源和外发范围，都要你逐项决定后才生效。文档审查也不等于效果验收。",src:"§9 / D129"}],
+resHint:"问题只有一个：别人明确找你之后，你在固定时限 H 内，有没有在同一渠道回应。只问会不会回，不问该不该回。整条支线都只是设计，暂缓开工。",
+res:{n:4,cols:[
+{id:"r1",t:"开工前提",s:"先定口径和数据",nodes:[
+{id:"r_scope",st:"boundary",l:"先定口径与来源",p:"哪个渠道、什么对象、时限 H 多长、用哪份数据。",d:"对应待决定项：A2 开工（现为暂缓）、A4 口径与时限、A5 来源。现有许可只覆盖指定 QQ 群；私聊或 Telegram 要另外授权。",src:"§2.3 / §6.2 / §9"},
+{id:"r_meta",st:"design",l:"补齐结构信息（可选）",p:"旁路文件记下每条消息谁发、何时、引用谁、@ 了谁，以及撤回和缺口。",d:"即 C1/C2，候选，需 A3 决定字段与用途。“没有 @”和“@ 解析失败”分开记。不含正文，但含身份和时间，不算匿名；冻结的导出格式保持不变。",src:"§4.3 / §4.4 / §8.2 / A3"}]},
+{id:"r2",t:"挑出事件",s:"规则事先定好，和结局无关",nodes:[
+{id:"r_event",st:"design",l:"找出候选事件",p:"有人明确找你时开启一个事件，起点记为 t0。",d:"私聊看你的下一次发言；群聊看你是否引用或 @ 回触发者，两种不混算。追加消息不改起点。同一会话、同一人的连续事件互相关联，不当独立样本重复计数。",src:"§4.5"},
+{id:"r_check",st:"design",l:"整段看得全吗",p:"从 t0 到 t0+H 整段记录完整、相关字段可靠，才合格。",d:"即使中途已经看到你回了，也要查满整段。这样“回了”和“没回”用同一把尺子筛，避免只留下容易确认的“回了”。",src:"§4.5 / §6.2"}]},
+{id:"r3",t:"分成两组",s:"看不全的单独列",nodes:[
+{id:"r_main",st:"design",l:"主分析（看得全）",p:"H 内回了记 1，可靠地没回记 0。",d:"预测评分和校准只在这一组上算。结果只代表这个观测范围，不代表手机、其他渠道或整个生活。",src:"§6.2"},
+{id:"r_side",st:"design",l:"另列（有缺口）",p:"分成确认回了、确认没回、不知道三类。",d:"后来看到你回了，也不放回主分析。这一组只用来算回复率的可能范围。",src:"§4.5 / §6.2"}]},
+{id:"r4",t:"得出结果",s:"先看数据够不够",nodes:[
+{id:"r_predict",st:"design",l:"固定时限预测",p:"先报告数据够不够用，再和简单对照比较。",d:"即 C5，候选。对照：总体回复率、联系人历史回复率。训练与测试按时间先后切分，特征只用预测时已知的信息。报告概率评分、校准和不可评比例。",src:"§6.2 / §7.3 C5"},
+{id:"r_range",st:"design",l:"回复率可能范围",p:"把“不知道”全当没回得到下限，全当回了得到上限。",d:"范围只覆盖识别出的候选事件；因撤回或解析失败没识别出的事件，不在其中。计算方法见下方例子。",src:"§6.2"}]}],
+edges:[["r1","r2"],["r2","r3"],["r3","r4"],["r_scope","r_meta","cond"],["r_event","r_check"]]},
+resStrips:[{t:"另外两条线",s:"与新研究分开",nodes:[
+{id:"r_diag",st:"partial",l:"现有回放诊断",p:"EXP-010 核对回放位置和引用目标，只输出计数，不需要新旁路。",d:"已排队的 M1-4（真实读取链核验）和 M1-7（真实计数）照原范围继续，由你在本人终端运行。超出这两项的新诊断工作，仍受 D129 和 A2/A3 约束。",src:"§2.1 / §7.3 C4"},
+{id:"r_later",st:"frozen",l:"撤回与多时点",p:"把撤回当结局、多时点模型、利用不完整事件，都排在后面。",d:"撤回要先确认能查到真实撤回时间和原触发人，再经 A4 选定，才能当结局；那时也不能直接套常用的生存曲线。利用不完整事件要另立队列，结果不和主分析互证。",src:"§4.4 / §6.3"}]}],
+bounds:{segs:[["mp",30,"主分析 · 回了"],["op",10,"另列 · 确认回了"],["un",35,"另列 · 不知道"],["on",5,"另列 · 确认没回"],["mn",20,"主分析 · 没回"]],
+lo:40,hi:75}});
+Object.assign(DATA,{progHint:"进度以 STATUS（2026-11-04）和长计划第 5 节为准。“已能用”来自源码静态核查，不是本轮运行验收。",
+prog:[
+{st:"ready",t:"现在已能用",p:"本地工作台已有：",items:["只读导入、资料浏览、查找与手选","按起草意图写草稿","脱敏预览与单次批准","生成可取消，结果可回读","纠正与遗忘（记忆／联系人／内容密钥）","手动事项：期限、来源、完成与取消"]},
+{st:"partial",t:"有基础，待验证",p:"有代码或准备，缺真实证据：",items:["草稿是否守住意图：缺真实质量证据","回忆问答：只有研究用工具，没有正式入口","回放诊断：核心已有，真实读取链与计数等你运行","voice 线停在 D1：第二次盲判传输失败、用量未知，按规则停止"]},
+{st:"design",t:"只是设计，暂缓",p:"按 D129／A2 暂不开工：",items:["三本账分开保存的完整规则","分层测效果","遗忘传播到独立副本的机制","整套回复研究（C1–C3、C5）","回忆与反思独立立项（A16 提议）"]},
+{st:"frozen",t:"后置或冻结",p:"满足各自条件后才重新考虑：",items:["完整语义层、个人模型微调","多端同步、多模型路由","MCP 保持冻结","亲密圈特质推断、单条消息遗忘：本期不做"]}],
+queue:{t:"已经在排队的事（长计划 M1，与 v0.5 无关，照原计划继续）",rows:[
+["M1-1、M1-2、M1-5","已完成","逐例评测报告、MCP 遇 403 即停、裁判校准准备"],
+["M1-3","等你运行 #3","逐例指标转写：脚本已备好，你在本人终端运行后，会话只读输出"],
+["M1-4","等你私有验证 #4","回放诊断接现有只读读取链；四个新入口已提交，真实运行时验证由你做"],
+["M1-6","等你运行 #6","裁判校准真实运行；旧命令用了已禁用的模型，要按现行配置重给"],
+["M1-7","等 M1-3/M1-4 与 #5","EXP-010 真实计数入库"],
+["M1-8","等前面全部完成","M1 检查点，起草 M2 实验卡（只写设计）"]]},
+decide:{t:"等你决定的事（只在要做对应的事时才需要决定）",rows:[
+["开工与范围","A2 已定为暂缓。以后要开工，由会话明确交互式任务，或另行调整 autodev 范围。","A2"],
+["研究要不要做、怎么做","新字段与用途、副本生命周期；口径、时限 H、撤回能否被看到；新的数据来源。","A3 · A4 · A5"],
+["遗忘做到多彻底","遗忘后的元数据与独立副本怎么清；墓碑摘要保留还是清除（关系到能否拒绝再导入）。","A7"],
+["草稿与外发","草稿与真实历史的关联与留存；测试期是否扩大外发；后台抽取是否常设外发许可。","A8 · A9 · A10"],
+["新提议","人物／场合语气扩展到外发，并先澄清说明记忆的手选路径；回忆与反思能否独立立项。","A15 · A16"],
+["既有待办","出网审计的来源条目编号；DECISIONS 里两份 D124 原文待统一，统一前按更严格的一方执行。","A13 · A14"],
+["已定，不用再答","A1 方向已采纳；A11 MCP 保持冻结；A6 单条消息遗忘、A12 亲密圈特质推断本期不做。","A1 · A6 · A11 · A12"]]},
+gloss:[["D129","作者的决定：用 v0.5 替代 v0.4 作为方向，暂停实施。"],["A1–A16","设计稿第 9 节的待决定事项编号。"],["本人视角","你怎么看这件事、这个人和你自己，带“这是你说的”标记。"],["证据视图","材料实际支持什么、反驳什么、缺什么，还有哪些别的解释。"],["当前目标","你这次想达到的结果，以及必须守住的边界。"],["ReplyIntent","起草意图：答应、婉拒、延后、只回答或自定义。"],["voice","全局语气：你的整体说话风格设置。"],["OwnerChat","研究用的本人问答工具，还不是桌面上的正式功能。"],["U1–U3","三种候选用途：按意图起草、回忆与反思、事项回顾。"],["BM25","按关键词匹配程度给结果排序的查找方法。"],["CK","内容密钥：按联系人给正文加密。遗忘时销毁，正文再也打不开。"],["E1","把材料发给外部模型的那条路径，每次都要脱敏、预览、批准。"],["origin","允许 Soul 发送材料的指定模型服务地址。"],["redactor","脱敏器：出网前遮掉敏感信息。不能假定它会去掉所有内部编号。"],["D109","你确认“对某人在某场合用某种语气”后，本地模板自动照做，直到你更改或遗忘。"],["说明 Memory","创建 D109 偏好时顺带生成的文字记忆；能被手选进外发材料，待澄清（A15）。"],["墓碑 / value_hash","遗忘联系人后保留的身份摘要，用来拒绝再次导入；能被比对，不算匿名。"],["独立副本","主库之外的导出 JSONL、回放集、旁路和研究输出，不会自动跟着遗忘。"],["旁路文件","和导出并列、只放结构信息（谁发、何时、引用、@、撤回）的文件。"],["C1–C5","回复研究的五块候选工作：覆盖记录、引用与撤回、事件表、回放诊断、预测研究。"],["EXP-010","现有回放诊断实验，核对回放位置和引用目标，只输出计数。"],["M1-x","长计划里已排队的任务编号。"],["H / t0","H 是事先定好的观察时限（具体时长未定）；t0 是事件起点。"],["at_only","只靠 @ 对上、没有引用触发消息的回应，单独标记。"],["主分析队列","整段看得全的事件。入选规则事先固定，主要结论只在它们上面算。"],["敏感性范围","把不知道结局的事件分别当作全没回、全回了，得到下限和上限。"],["Brier 分数","衡量概率预测准不准的分数，越低越好。"],["校准","预测“70% 会回”的那些事件，实际上是不是约七成回了。"],["W","对方可靠地撤回全部触发消息，事件提前结束。要先确认能查到，并经 A4 选定。"],["删失 / KM / IPCW","记录中断后还没看到结局；常用生存曲线；给中断事件加权纠偏。都排在后面。"],["合成夹具","人工编造的测试数据，只证明程序逻辑，不证明真实效果。"]]});
+Object.assign(DATA,{cmp:[
+["§0","三者分别保存和使用。在核心授权与安全政策允许的范围内，本人明确的目标、指令与适用范围优先于从历史行为推测的倾向。","三本账分开记、分开用。冲突时：先看安全和授权规则，再看你这次的明确意图，最后参考过去的习惯。"],
+["头部状态","本文新增的排序建议、能力扩展和研究口径不因写入文档自动成为产品决定、数据许可或开发任务。","文中的新建议只是提议。开工、用哪些数据、做哪些功能，由你逐项决定。"],
+["§3.2","被本人纠正并锁定的值，只能由本人解锁或修改，或按本人要求遗忘；新证据不能自动覆盖。","你锁定的值只听你的。出现新证据时，系统把冲突记下来，等你查看。"],
+["§4.5","主分析资格统一检查固定区间 [t0, t0 + H] 的结构覆盖及上述相关字段，不因较早出现 R 或 W 就提前结束质量检查。","每个事件都查满从起点到时限结束的整段记录，哪怕中途已经看到你回了。"],
+["§6.2","出现相关字段未知、首次时间未知或缺口的事件全部退出主队列，包括后来出现已绑定 R 的事件。","记录有缺口的事件一律另列，哪怕后来看到你回了。只留下“看到回复”的事件，回复率会偏高。"],
+["§6.4","不得直接将未回应当作建议忽略的监督真值。","“没回”只用来研究你会不会回。值不值得回，由你这次的目标和消息内容决定。"],
+["§7.3","技术上不依赖 C1–C3。现有 M1-4/M1-7 按原范围继续，不是新 C4 授权。","现有回放诊断不必等新文件。已排队的两项照原范围继续；此外的新诊断工作仍要等你决定。"],
+["§8.2","旁路、研究事件表、现有正文导出 JSONL、回放集和 EXP-010 输出均为独立副本，不受主库 CK 自动控制。","遗忘销毁主库密钥。导出文件、回放集和研究文件是单独的拷贝，要另行删除，结果分开报告。"],
+["§8.2","联系人墓碑仍保留不加密钥的 value_hash……散列不保证身份不可链接。","遗忘联系人后，仍保留一个由账号算出的摘要，用来拒绝再导入。拿到账号原值的人能比对出来，所以不算匿名。"],
+["§6.3","带 W 时，不能把 W 当普通删失后用 1 − Kaplan–Meier 解释为现实中的回应累计概率。","如果撤回也会结束事件，要用专门处理“两种结局互相抢先”的方法。这一步排在后面。"]],
+diag:[
+["节点文字过密","“② 本地加密证据 / SoulEvent / 来源 / 同意 / CK / 发生时间 ≠ 获取时间 ≠ 所述时间”挤在一个框里。","标签 ≤10 字，配一句说明；细节点开再看。"],
+["否定套否定","“不因写入文档自动成为产品决定、数据许可或开发任务”。","改写成正面规则，集中到安全规则一节。"],
+["代号直接上图","“A2 / A3 / A4 / A15 / A16 按项决定”“C1 / C2 → C3 → C5”。","主图只用大白话，代号收进术语表。"],
+["三层内容挤一张图","产品骨架、研究支线和授权状态画在同一张总体图上。","产品、研究、进度分成三处。"],
+["关键节点悬空","四个用途节点、安全边界和测量节点都没有连线。","先讲用途，再用流程把内部各层接到用途上。"],
+["状态分类太多","六类图例；统计规则用了“授权边界”的颜色。","收成五种，安全边界只用于安全和授权。"],
+["统计术语没铺垫","“F̂_R(H) = 二项阳性比例”“IPCW”直接出现在图上。","用 100 个事件的例子算出 40%–75%，公式只放详情。"],
+["入口放错","开头先讲审查轮次和 Git 检查点。","首屏只讲是什么、能做什么、什么状态；版本放页尾。"]],
+traps:[
+["“v0.5 已采纳，可以开工”","D129 只采纳方向并暂停实施，A2 已定为暂缓；新增建议、A15/A16 和研究口径都未批准。"],
+["“本次意图说了算”","本次意图优先于历史习惯，但排在安全与授权规则之后。"],
+["“本人说的就当事实”","采用你的说法并标明是你说的；反证在证据里单列。"],
+["“只起草不发送，所以什么都不出网”","不替你发消息；模型材料可在脱敏、预览、单次批准后发往指定地址。"],
+["“遗忘就全删了”","主库密钥销毁、派生结果失效；独立副本另行处置；墓碑摘要和部分元数据仍保留。"],
+["“回放诊断不依赖新旁路，所以新诊断可以直接开工”","技术上不依赖不等于获得授权。只有 M1-4、M1-7 照原范围继续。"],
+["“40%–75% 是真实回复率的上下限”","只覆盖识别出的候选事件；没识别出的事件不在其中。只用另列里的阳性算会错成 10%–45%。"],
+["“撤回已经能当作事件结束”","要先确认能查到真实撤回时间和原触发人，再经 A4 选定。"],
+["“例子里的时限就是研究时限”","H 由问题和数据决定，具体时长待 A4。"],
+["“已能用 = 已运行验证”","能力地图来自源码静态核查，不是本轮运行验收。"],
+["“设计已经 Opus 签字定稿”","做过两轮独立审查；末轮两处文字小修由主线程核验，没有第三轮。"]],
+foot:[["依据",[["v0.5 详细设计","2026-11-04-perception-modeling-v0.5.md"],["详细框架图（原版）","2026-11-05-perception-modeling-v0.5-framework.html"],["审查回执","../reviews/2026-11-05-perception-modeling-v0.5-review.md"],["STATUS","../STATUS.md"],["长计划","../plans/2026-10-28-long-run-development-plan.md"]]]],
+footNote:"本页只整理表述，不新增能力、许可或任务；与原文有出入时以原文为准。版本关系：v0.4 是作者附件；D129 采纳的是 11-04 初稿（存档于 docs/archive）；本页依据的是 11-05 详细稿。"});
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const NODES={};
+const chip=st=>`<span class="chip st-${st}">${DATA.status[st]}</span>`;
+function nodeBtn(n,panel){NODES[n.id]=Object.assign({panel},n);
+  return `<button type="button" class="node st-${n.st}" data-id="${n.id}" aria-pressed="false"><i class="step" aria-hidden="true"></i><b>${esc(n.l)}</b><span>${esc(n.p)}</span></button>`}
+function buildFlow(el,spec,panel){
+  el.style.setProperty("--n",spec.n);
+  el.innerHTML=spec.cols.map((c,i)=>`<div class="col${c.band?" band":""}" data-col="${c.id}"><div class="colhead"><span class="num">${c.band?"↺":i+1}</span><div><b>${esc(c.t)}</b><i>${esc(c.s)}</i></div></div>${c.nodes.map(n=>nodeBtn(n,panel)).join("")}</div>`).join("")+`<svg class="wires" aria-hidden="true"></svg>`;
+  el._edges=spec.edges}
+function buildStrips(el,strips,panel){
+  el.innerHTML=strips.map(s=>`<div class="strip"><h3>${esc(s.t)}<i>${esc(s.s)}</i></h3><div class="row" style="--n:${s.nodes.length}">${s.nodes.map(n=>nodeBtn(n,panel)).join("")}</div></div>`).join("")}
+function box(el,root){const a=el.getBoundingClientRect(),b=root.getBoundingClientRect();return{l:a.left-b.left,t:a.top-b.top,r:a.right-b.left,b:a.bottom-b.top,w:a.width,h:a.height}}
+function wide(el){return getComputedStyle(el).gridTemplateColumns.split(" ").length>1}
+function pick(el,id){return el.querySelector(`[data-col="${id}"]`)||el.querySelector(`[data-id="${id}"]`)}
+function route(a,b,kind,lane,W){
+  const ox=Math.max(a.l,b.l),oX=Math.min(a.r,b.r),oy=Math.max(a.t,b.t),oY=Math.min(a.b,b.b);
+  if(kind==="back"){
+    if(W){const x=(Math.max(a.l,b.l)+Math.min(a.r,b.r))/2;return[[x,a.t],[x,b.b]]}
+    return[[a.r,a.t+a.h/2],[lane,a.t+a.h/2],[lane,b.t+Math.min(b.h/2,60)],[b.r,b.t+Math.min(b.h/2,60)]]}
+  if(b.l>=a.r-1){
+    if(oY-oy>16){const y=(oy+oY)/2;return[[a.r,y],[b.l,y]]}
+    const x=(a.r+b.l)/2,y1=a.t+a.h/2,y2=b.t+b.h/2;return[[a.r,y1],[x,y1],[x,y2],[b.l,y2]]}
+  if(b.t>=a.b-1){
+    if(oX-ox>16){const x=(ox+oX)/2;return[[x,a.b],[x,b.t]]}
+    const y=(a.b+b.t)/2,x1=a.l+a.w/2,x2=b.l+b.w/2;return[[x1,a.b],[x1,y],[x2,y],[x2,b.t]]}
+  return[[a.l+a.w/2,a.b],[b.l+b.w/2,b.t]]}
+function draw(el){
+  const svg=el.querySelector(".wires"),W=wide(el),fb=box(el,el);let lanes=0,out="";
+  for(const [f,t,kind="main",label=""] of el._edges){
+    const A=pick(el,f),B=pick(el,t);if(!A||!B)continue;
+    const lane=fb.w-10-(lanes*8);if(kind==="back"&&!W)lanes++;
+    const pts=route(box(A,el),box(B,el),kind,lane,W),n=pts.length,[x1,y1]=pts[n-2],[x2,y2]=pts[n-1];
+    const ang=Math.atan2(y2-y1,x2-x1),hl=Math.min(8,Math.hypot(x2-x1,y2-y1)*.6),cx=Math.cos(ang),sy=Math.sin(ang);
+    pts[n-1]=[x2-cx*hl,y2-sy*hl];
+    const cls=kind==="main"?"":kind;
+    out+=`<path class="${cls}" d="M${pts.map(p=>p[0].toFixed(1)+" "+p[1].toFixed(1)).join(" L")}"/>`;
+    out+=`<polygon class="ah ${cls}" points="${x2},${y2} ${x2-cx*hl-sy*4.5},${y2-sy*hl+cx*4.5} ${x2-cx*hl+sy*4.5},${y2-sy*hl-cx*4.5}"/>`;
+    if(label&&(W||kind!=="back")){let s=0,k=0;for(let i=1;i<n;i++){const d=Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]);if(d>s){s=d;k=i}}
+      const [p,q]=[pts[k-1],pts[k]],mx=(p[0]+q[0])/2,my=(p[1]+q[1])/2,vert=Math.abs(p[0]-q[0])<1;
+      out+=vert?`<text class="${cls}" x="${(mx+6).toFixed(1)}" y="${(my+4).toFixed(1)}">${esc(label)}</text>`:`<text class="${cls}" x="${mx.toFixed(1)}" y="${(my-6).toFixed(1)}" text-anchor="middle">${esc(label)}</text>`}}
+  svg.setAttribute("viewBox",`0 0 ${fb.w} ${fb.h}`);svg.innerHTML=out}
+const PANEL_HINT='<p class="src">点任意方框看详情；点场景按钮看它在图上的路径。</p>';
+function showNode(id){const n=NODES[id],p=$(n.panel);
+  document.querySelectorAll(`${n.panel.replace("panel","wrap")} .node[aria-pressed="true"]`).forEach(b=>b.setAttribute("aria-pressed","false"));
+  document.querySelector(`[data-id="${id}"]`).setAttribute("aria-pressed","true");
+  p.innerHTML=`<h3>${esc(n.l)} ${chip(n.st)}</h3><p>${esc(n.p)}</p><p>${esc(n.d)}</p><p class="src">原文出处：${esc(n.src)}</p>`}
+document.addEventListener("click",e=>{const b=e.target.closest(".node");if(b)showNode(b.dataset.id)});
+function setScenario(i){const wrap=$("#wrap-main"),btns=document.querySelectorAll("#scen-main .btn");
+  btns.forEach((b,j)=>b.setAttribute("aria-pressed",String(j===i)));
+  wrap.querySelectorAll(".node").forEach(n=>{n.classList.remove("on");n.querySelector(".step").textContent=""});
+  if(i<0){wrap.classList.remove("dim");$("#panel-main").innerHTML=PANEL_HINT;return}
+  const s=DATA.scenarios[i],steps={};s.path.forEach((id,k)=>(steps[id]=steps[id]||[]).push(k+1));
+  for(const id in steps){const n=wrap.querySelector(`[data-id="${id}"]`);if(n){n.classList.add("on");n.querySelector(".step").textContent=steps[id].join("·")}}
+  wrap.classList.add("dim");
+  $("#panel-main").innerHTML=`<h3>场景：${esc(s.name)}</h3><p>${esc(s.story)}</p><p class="path">路径：${s.path.map((id,k)=>`${k+1} ${esc(NODES[id].l)}`).join(" → ")}</p><div class="two"><div><b>它会做</b>${esc(s.does)}</div><div><b>它不会做</b>${esc(s.wont)}</div></div><p class="src">原文出处：${esc(s.src)}</p>`}
+$("#title").textContent=DATA.title;$("#lead").textContent=DATA.lead;
+$("#meta").innerHTML=DATA.meta.map(([k,v])=>k==="pill"?`<span class="pill">${esc(v)}</span>`:`<span>${esc(v)}</span>`).join("");
+$("#legend").innerHTML=Object.keys(DATA.status).map(chip).join("")+
+  [["","主流程"],["back","纠正回流"],["cond","有条件（如需你批准）"]].map(([c,t])=>`<span class="lgl"><svg width="28" height="8" aria-hidden="true"><line class="${c}" x1="0" y1="4" x2="28" y2="4"/></svg>${t}</span>`).join("");
+$("#uses").innerHTML=DATA.uses.map(u=>`<div class="card acct"><h3>${esc(u.name)} ${chip(u.st)}</h3><p class="q">${esc(u.want)}</p><p><b>已有：</b>${esc(u.have)}</p><p><b>还缺：</b>${esc(u.miss)}</p><p class="src note">原文出处：${esc(u.src)}</p></div>`).join("");
+$("#accts").innerHTML=DATA.accts.map(a=>`<div class="card acct"><h3>${esc(a.name)}</h3><p class="q">${esc(a.alias)} · ${esc(a.q)}</p><p>${esc(a.p)}</p><p class="ex">例：${esc(a.ex)}</p><p class="note">原文出处：${esc(a.src)}</p></div>`).join("");
+$("#ladder").innerHTML=DATA.ladder.map(([t,s],i)=>`<li><span>${i+1}</span><div><b>${esc(t)}</b><small>${esc(s)}</small></div></li>`).join("");
+$("#ladder-note").textContent=DATA.ladderNote;
+$("#scen-main").innerHTML=`<span>场景：</span>`+DATA.scenarios.map((s,i)=>`<button type="button" class="btn" data-s="${i}" aria-pressed="false">${esc(s.name)}</button>`).join("")+`<button type="button" class="btn" data-s="-1" aria-pressed="false">清除</button>`;
+$("#scen-main").addEventListener("click",e=>{const b=e.target.closest(".btn");if(b)setScenario(Number(b.dataset.s))});
+buildFlow($("#flow-main"),DATA.main,"#panel-main");buildStrips($("#strips-main"),DATA.mainStrips,"#panel-main");
+buildFlow($("#flow-res"),DATA.res,"#panel-res");buildStrips($("#strips-res"),DATA.resStrips,"#panel-res");
+$("#panel-main").innerHTML=PANEL_HINT;$("#panel-res").innerHTML=PANEL_HINT.replace("；点场景按钮看它在图上的路径","");
+$("#rules").innerHTML=DATA.rules.map(r=>`<div class="card rule st-${r.st}"><b>${esc(r.r)}</b><p>${esc(r.w)}</p><small>原文出处：${esc(r.src)}</small></div>`).join("");
+$("#res-hint").textContent=DATA.resHint;
+{const B=DATA.bounds,tot=B.segs.reduce((s,x)=>s+x[1],0);
+ $("#bounds").innerHTML=`<b>例子：100 个候选事件，回复率的可能范围怎么算</b>
+ <p class="note">50 个整段看得全（主分析）：30 个回了，20 个没回。另 50 个有缺口（另列）：10 个确认回了，5 个确认没回，35 个不知道。</p>
+ <div class="bar" role="img" aria-label="${B.segs.map(s=>s[2]+" "+s[1]).join("，")}">${B.segs.map(([k,v,t])=>`<div class="seg-${k}" style="flex:${v}" title="${esc(t)}：${v}">${v}</div>`).join("")}</div>
+ <div class="brk"><div style="width:${B.lo/tot*100}%"></div><span style="left:0">下限 ${B.lo}%：只算确认回了的 (30+10)/100</span></div>
+ <div class="brk"><div style="width:${B.hi/tot*100}%"></div><span style="left:0">上限 ${B.hi}%：再把“不知道”的 35 个全算回了 (30+10+35)/100</span></div>
+ <div class="barkey">${B.segs.map(([k,v,t])=>`<span><i class="seg-${k}"></i>${esc(t)} ${v}</span>`).join("")}</div>
+ <p class="note">预测评分和校准只用主分析的 50 个事件。这个范围只覆盖识别出的 100 个候选；没识别出的事件不在其中。常见算错：只用另列里确认回了的 10 个，得到 10%–45%。（§6.2）</p>`}
+$("#prog-hint").textContent=DATA.progHint;
+$("#prog").innerHTML=DATA.prog.map(g=>`<div class="card st-${g.st}"><h3>${chip(g.st)}</h3><p>${esc(g.p)}</p><ul>${g.items.map(x=>`<li>${esc(x)}</li>`).join("")}</ul></div>`).join("");
+const table=(t,head,rows)=>`<h3>${esc(t)}</h3><table><thead><tr>${head.map(h=>`<th>${h}</th>`).join("")}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map((c,i)=>`<td>${i===r.length-1&&head.length===3&&head[2]==="编号"?`<code>${esc(c)}</code>`:esc(c)}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+$("#queue").innerHTML=table(DATA.queue.t,["任务","状态","内容"],DATA.queue.rows);
+$("#decide").innerHTML=table(DATA.decide.t,["方面","要决定什么","编号"],DATA.decide.rows);
+$("#gloss").innerHTML=DATA.gloss.map(([t,p])=>`<div><b><code>${esc(t)}</code></b>${esc(p)}</div>`).join("");
+$("#cmp").innerHTML=`<table><thead><tr><th>出处</th><th>原文</th><th>改写</th></tr></thead><tbody>${DATA.cmp.map(([s,o,r])=>`<tr><td>${esc(s)}</td><td>${esc(o)}</td><td>${esc(r)}</td></tr>`).join("")}</tbody></table>`;
+$("#diag").innerHTML=`<table><thead><tr><th>问题</th><th>旧图里的例子</th><th>本页怎么改</th></tr></thead><tbody>${DATA.diag.map(r=>`<tr>${r.map(c=>`<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+$("#traps").innerHTML=`<table><thead><tr><th>容易说错</th><th>原文的正确说法</th></tr></thead><tbody>${DATA.traps.map(r=>`<tr>${r.map(c=>`<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+$("#foot").innerHTML=DATA.foot.map(([t,ls])=>`<p>${esc(t)}：${ls.map(([n,h])=>`<a href="${esc(h)}">${esc(n)}</a>`).join(" · ")}</p>`).join("")+`<p>${esc(DATA.footNote)}</p>`;
+const FLOWS=[$("#flow-main"),$("#flow-res")];let raf=0;
+const redraw=()=>{cancelAnimationFrame(raf);raf=requestAnimationFrame(()=>FLOWS.forEach(draw))};
+const ro=new ResizeObserver(redraw);FLOWS.forEach(f=>ro.observe(f));
+if(document.fonts)document.fonts.ready.then(redraw);redraw();
+</script>
+</body>
+</html>

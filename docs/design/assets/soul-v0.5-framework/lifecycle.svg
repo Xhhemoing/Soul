@@ -1,0 +1,114 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1240" width="1080" height="1240" role="img" aria-labelledby="lifecycle-title lifecycle-desc"><title id="lifecycle-title">Soul v0.5 — 05 · 纠正、授权与遗忘</title><desc id="lifecycle-desc">所有后台与前台路径沿共享核心边界；独立副本不能靠主库密钥销毁自动清除。 实线是关系或数据流，不代表全链已交付；虚线是条件性路径。状态由节点颜色与详情标明。</desc><style>svg{font-family:var(--font-sans,"Microsoft YaHei","PingFang SC",Arial,sans-serif);color:var(--foreground,#202a3c)}
+.frame{fill:var(--card,#f6f8fb);fill-opacity:.65;stroke:var(--border,#ccd4df);stroke-width:1.2}
+.groupTitle{fill:var(--foreground,#202a3c);font-size:19px;font-weight:700}
+.groupSub{fill:var(--muted-foreground,#667085);font-size:13px}
+.box{fill:var(--background,#fff);stroke-width:1.7}
+.node{cursor:pointer}.node:hover .box,.node:focus .box{stroke-width:3.2}
+.nodeTitle{fill:var(--foreground,#202a3c);font-size:18px;font-weight:650}
+.nodeLine{fill:var(--foreground,#364259);font-size:14.8px}
+.edge{fill:none;stroke:var(--muted-foreground,#7b879a);stroke-width:1.6;stroke-linejoin:round}
+.edgeLabel{fill:var(--muted-foreground,#5e6e85);font-size:12.5px;paint-order:stroke;stroke:var(--background,#fff);stroke-width:4px;stroke-linejoin:round}
+.note{fill:var(--muted-foreground,#667085);font-size:15px}</style><defs><marker id="lifecycle-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto-start-reverse"><path d="M1,1 L7,4 L1,7 Z" fill="var(--muted-foreground,#7b879a)"/></marker></defs>
+<rect class="frame" x="12" y="12" width="1056" height="250" rx="14"/><text class="groupTitle" x="28" y="40">纠正：不改写原始证据，不自动翻转本人锁定</text>
+<rect class="frame" x="12" y="300" width="1056" height="198" rx="14"/><text class="groupTitle" x="28" y="328">外发：每次任务的实际接收方与材料</text>
+<rect class="frame" x="12" y="542" width="1056" height="490" rx="14"/><text class="groupTitle" x="28" y="570">遗忘：主库、派生物、独立副本分别处置</text>
+<path class="edge" d="M354,133 L378,133"  marker-end="url(#lifecycle-arrow)"/>
+<path class="edge" d="M704,133 L728,133"  marker-end="url(#lifecycle-arrow)"/>
+<path class="edge" d="M354,413 L378,413"  marker-end="url(#lifecycle-arrow)"/>
+<path class="edge" d="M704,413 L728,413"  marker-end="url(#lifecycle-arrow)"/>
+<path class="edge" d="M354,662 L378,662" stroke-dasharray="6 5" marker-end="url(#lifecycle-arrow)"/>
+<text class="edgeLabel" x="365" y="590" text-anchor="middle">候选清除机制</text>
+<path class="edge" d="M704,662 L728,662" stroke-dasharray="6 5" marker-end="url(#lifecycle-arrow)"/>
+<text class="edgeLabel" x="716" y="590" text-anchor="middle">受控处置</text>
+<path class="edge" d="M191,722 L191,800"  marker-end="url(#lifecycle-arrow)"/>
+<text class="edgeLabel" x="186" y="754" text-anchor="middle">现有遗忘</text>
+<path class="edge" d="M541,722 L541,800" stroke-dasharray="6 5" marker-end="url(#lifecycle-arrow)"/>
+<text class="edgeLabel" x="540" y="770" text-anchor="middle">不得靠摘要保证清除</text>
+<path class="edge" d="M890,722 L890,800"  marker-end="url(#lifecycle-arrow)"/>
+<path class="edge" d="M191,920 L190,1002 L540,1002 L541,1060"  marker-end="url(#lifecycle-arrow)"/>
+<path class="edge" d="M541,920 L541,1060"  marker-end="url(#lifecycle-arrow)"/>
+<path class="edge" d="M890,920 L890,1002 L540,1002 L541,1060"  marker-end="url(#lifecycle-arrow)"/>
+<g class="node" data-node="change" tabindex="0" role="button" aria-label="本人明确纠正，已有基础 + 待验证／扩展，不同类别不共用无类型‘用户说了算’开关；外部事实反证不因本人设定而删除。"><title>已有基础 + 待验证／扩展 · §3.2 / §5.3
+不同类别不共用无类型‘用户说了算’开关；外部事实反证不因本人设定而删除。</title><rect class="box" x="28" y="70" width="326" height="126" rx="10" style="stroke:var(--info,#287bb5)" /><circle cx="342" cy="82" r="3.5" style="fill:var(--info,#287bb5)"/><text class="nodeTitle" x="42" y="97">本人明确纠正</text>
+<text class="nodeLine" x="42" y="122">抽取 / 事实 / 偏好 / 目标 / 解释</text>
+<text class="nodeLine" x="42" y="143">明确对象、范围和锁定状态</text>
+<text class="nodeLine" x="42" y="164">修改 / 解锁 / 遗忘由本人发起</text>
+</g>
+<g class="node" data-node="locked" tabindex="0" role="button" aria-label="本人锁定对象，授权／数据边界，明确声明保持本人视角归属，不自动变为已证实事实。"><title>授权／数据边界 · §3.2–3.4
+明确声明保持本人视角归属，不自动变为已证实事实。</title><rect class="box" x="378" y="70" width="326" height="126" rx="10" style="stroke:var(--destructive,#b94b57)" /><circle cx="692" cy="82" r="3.5" style="fill:var(--destructive,#b94b57)"/><text class="nodeTitle" x="392" y="97">本人锁定对象</text>
+<text class="nodeLine" x="392" y="122">任务按范围采用本人设定</text>
+<text class="nodeLine" x="392" y="143">新证据仅形成可见冲突</text>
+<text class="nodeLine" x="392" y="164">不会自动重开或覆盖锁定</text>
+</g>
+<g class="node" data-node="refresh" tabindex="0" role="button" aria-label="受影响的派生状态，设计规则／逻辑职责，后台提交前核验输入版本、用途与遗忘状态；具体切片按需要实现，不预建通用任务平台。"><title>设计规则／逻辑职责 · §5.3 / §5.6 / §8.3
+后台提交前核验输入版本、用途与遗忘状态；具体切片按需要实现，不预建通用任务平台。</title><rect class="box" x="728" y="70" width="324" height="126" rx="10" style="stroke:var(--primary,#6c5ec7)" /><circle cx="1040" cy="82" r="3.5" style="fill:var(--primary,#6c5ec7)"/><text class="nodeTitle" x="742" y="97">受影响的派生状态</text>
+<text class="nodeLine" x="742" y="122">解释 / 索引 / 缓存 / 预测</text>
+<text class="nodeLine" x="742" y="143">准备材料 / 批准有效性 / 后台提交</text>
+<text class="nodeLine" x="742" y="164">失效或重算，防迟到写回</text>
+</g>
+<g class="node" data-node="scope" tabindex="0" role="button" aria-label="授权范围，授权／数据边界，历史 prompt、源文本、模型输出不能授予权限；审查文档不授权读取聊天。"><title>授权／数据边界 · §8.1 / §8.4
+历史 prompt、源文本、模型输出不能授予权限；审查文档不授权读取聊天。</title><rect class="box" x="28" y="358" width="326" height="110" rx="10" style="stroke:var(--destructive,#b94b57)" /><circle cx="342" cy="370" r="3.5" style="fill:var(--destructive,#b94b57)"/><text class="nodeTitle" x="42" y="385">授权范围</text>
+<text class="nodeLine" x="42" y="410">来源 / 会话 / 类别 / 用途</text>
+<text class="nodeLine" x="42" y="431">接收方 / 预算 / 有效期 / 停止条件</text>
+</g>
+<g class="node" data-node="egress" tabindex="0" role="button" aria-label="核心外发路径，现有能力，只起草不发送指消息发送；模型材料外发仍需既有批准。"><title>现有能力 · §8.1
+只起草不发送指消息发送；模型材料外发仍需既有批准。</title><rect class="box" x="378" y="358" width="326" height="110" rx="10" style="stroke:var(--success,#218567)" /><circle cx="692" cy="370" r="3.5" style="fill:var(--success,#218567)"/><text class="nodeTitle" x="392" y="385">核心外发路径</text>
+<text class="nodeLine" x="392" y="410">指定 origin → redactor → 预览</text>
+<text class="nodeLine" x="392" y="431">单次批准有效才发送材料</text>
+<text class="nodeLine" x="392" y="452">第三人数据默认不出本机</text>
+</g>
+<g class="node" data-node="recipient" tabindex="0" role="button" aria-label="接收方与回执，授权／数据边界，上游不训练或留存政策不自动约束中转；缺证据写未知，不重试绕过。"><title>授权／数据边界 · §8.4 / A13
+上游不训练或留存政策不自动约束中转；缺证据写未知，不重试绕过。</title><rect class="box" x="728" y="358" width="324" height="110" rx="10" style="stroke:var(--destructive,#b94b57)" /><circle cx="1040" cy="370" r="3.5" style="fill:var(--destructive,#b94b57)"/><text class="nodeTitle" x="742" y="385">接收方与回执</text>
+<text class="nodeLine" x="742" y="410">中转与实际上游分别核对</text>
+<text class="nodeLine" x="742" y="431">拒绝 / 401 / usage 未知按任务停止</text>
+<text class="nodeLine" x="742" y="452">不写正文的审计</text>
+</g>
+<g class="node" data-node="forget" tabindex="0" role="button" aria-label="本人请求遗忘，现有能力，主库请求不能因等候副本清除而无限延迟；删除用户数据需相应授权。"><title>现有能力 · §2.2 / §8.2 / A6
+主库请求不能因等候副本清除而无限延迟；删除用户数据需相应授权。</title><rect class="box" x="28" y="602" width="326" height="120" rx="10" style="stroke:var(--success,#218567)" /><circle cx="342" cy="614" r="3.5" style="fill:var(--success,#218567)"/><text class="nodeTitle" x="42" y="629">本人请求遗忘</text>
+<text class="nodeLine" x="42" y="654">当前单位：Memory / Contact / CK</text>
+<text class="nodeLine" x="42" y="675">停止使用相关材料与旧副本</text>
+<text class="nodeLine" x="42" y="696">单条消息独立密钥语义本期不新增</text>
+</g>
+<g class="node" data-node="command" tabindex="0" role="button" aria-label="独立副本清除准备，候选，暂不实施，A3/A7 决定内存或加密暂存、位置、权限及恢复；不得留下新的明文身份映射。"><title>候选，暂不实施 · §8.2 / A3 / A7
+A3/A7 决定内存或加密暂存、位置、权限及恢复；不得留下新的明文身份映射。</title><rect class="box" x="378" y="602" width="326" height="120" rx="10" style="stroke:var(--warning,#a37317)" stroke-dasharray="5 4"/><circle cx="692" cy="614" r="3.5" style="fill:var(--warning,#a37317)"/><text class="nodeTitle" x="392" y="629">独立副本清除准备</text>
+<text class="nodeLine" x="392" y="654">候选：CK 销毁前解析必要 UID</text>
+<text class="nodeLine" x="392" y="675">一次性指令受保护、短期处理</text>
+<text class="nodeLine" x="392" y="696">完成或整批删除后销毁指令</text>
+</g>
+<g class="node" data-node="copies" tabindex="0" role="button" aria-label="独立文件／研究副本，授权／数据边界，可可靠定向清除则按授权执行；否则整份删除受影响批次，授权未明确先停用并报告。"><title>授权／数据边界 · §8.2
+可可靠定向清除则按授权执行；否则整份删除受影响批次，授权未明确先停用并报告。</title><rect class="box" x="728" y="602" width="324" height="120" rx="10" style="stroke:var(--destructive,#b94b57)" /><circle cx="1040" cy="614" r="3.5" style="fill:var(--destructive,#b94b57)"/><text class="nodeTitle" x="742" y="629">独立文件／研究副本</text>
+<text class="nodeLine" x="742" y="654">JSONL / 回放集 / EXP-010 输出</text>
+<text class="nodeLine" x="742" y="675">旁路 / 事件表 / 后续派生文件</text>
+<text class="nodeLine" x="742" y="696">不受主库 CK 自动控制</text>
+</g>
+<g class="node" data-node="destroy" tabindex="0" role="button" aria-label="主库 CK 销毁与派生失效，已有基础 + 待验证／扩展，现有销毁与拒绝语义保留；扩展对象需接入来源失效，不以界面隐藏替代遗忘。"><title>已有基础 + 待验证／扩展 · §8.2–8.3
+现有销毁与拒绝语义保留；扩展对象需接入来源失效，不以界面隐藏替代遗忘。</title><rect class="box" x="28" y="800" width="326" height="120" rx="10" style="stroke:var(--info,#287bb5)" /><circle cx="342" cy="812" r="3.5" style="fill:var(--info,#287bb5)"/><text class="nodeTitle" x="42" y="827">主库 CK 销毁与派生失效</text>
+<text class="nodeLine" x="42" y="852">正文不可解密；索引缓存需同步处理</text>
+<text class="nodeLine" x="42" y="873">准备与后台结果不得回写旧信息</text>
+<text class="nodeLine" x="42" y="894">这不证明所有副本已删除</text>
+</g>
+<g class="node" data-node="tombstone" tabindex="0" role="button" aria-label="仍保留的墓碑摘要，授权／数据边界，清除摘要会牵动再导入拒绝；A7 决定取舍，不能承诺‘不可反推／完全匿名’。"><title>授权／数据边界 · §8.2 / A7
+清除摘要会牵动再导入拒绝；A7 决定取舍，不能承诺‘不可反推／完全匿名’。</title><rect class="box" x="378" y="800" width="326" height="120" rx="10" style="stroke:var(--destructive,#b94b57)" /><circle cx="692" cy="812" r="3.5" style="fill:var(--destructive,#b94b57)"/><text class="nodeTitle" x="392" y="827">仍保留的墓碑摘要</text>
+<text class="nodeLine" x="392" y="852">value_hash 无密钥、可链接</text>
+<text class="nodeLine" x="392" y="873">已知标识可比对；低熵可枚举</text>
+<text class="nodeLine" x="392" y="894">用于拒绝遗忘身份再导入</text>
+</g>
+<g class="node" data-node="fallback" tabindex="0" role="button" aria-label="清除失败／无法识别批次，设计规则／逻辑职责，没有删除授权先停用并报告待处置范围；CK 销毁后 identity_ref 不可解密。"><title>设计规则／逻辑职责 · §8.2
+没有删除授权先停用并报告待处置范围；CK 销毁后 identity_ref 不可解密。</title><rect class="box" x="728" y="800" width="324" height="120" rx="10" style="stroke:var(--primary,#6c5ec7)" /><circle cx="1040" cy="812" r="3.5" style="fill:var(--primary,#6c5ec7)"/><text class="nodeTitle" x="742" y="827">清除失败／无法识别批次</text>
+<text class="nodeLine" x="742" y="852">停止使用 → 按许可整批删除</text>
+<text class="nodeLine" x="742" y="873">无法控制的另行副本写明未知</text>
+<text class="nodeLine" x="742" y="894">不能用事后 hash 比对保证找全</text>
+</g>
+<g class="node" data-node="report" tabindex="0" role="button" aria-label="分别报告处置结果，设计规则／逻辑职责，本地墓碑摘要列为仍保留；不承诺 SSD 物理擦除、管理员取证防护或远端无法验证的删除。"><title>设计规则／逻辑职责 · §8.2–8.3
+本地墓碑摘要列为仍保留；不承诺 SSD 物理擦除、管理员取证防护或远端无法验证的删除。</title><rect class="box" x="378" y="1060" width="326" height="122" rx="10" style="stroke:var(--primary,#6c5ec7)" /><circle cx="692" cy="1072" r="3.5" style="fill:var(--primary,#6c5ec7)"/><text class="nodeTitle" x="392" y="1087">分别报告处置结果</text>
+<text class="nodeLine" x="392" y="1112">本地已删 / 待处置 / 仍保留</text>
+<text class="nodeLine" x="392" y="1133">提供方删除或到期状态</text>
+<text class="nodeLine" x="392" y="1154">不可验证、不可控制的副本</text>
+</g>
+<circle cx="28" cy="1224" r="4" style="fill:var(--success,#218567)"/><text class="groupSub" x="38" y="1228">现有能力</text>
+<circle cx="180" cy="1224" r="4" style="fill:var(--info,#287bb5)"/><text class="groupSub" x="190" y="1228">已有基础 / 待验证</text>
+<circle cx="412" cy="1224" r="4" style="fill:var(--primary,#6c5ec7)"/><text class="groupSub" x="422" y="1228">设计规则</text>
+<circle cx="614" cy="1224" r="4" style="fill:var(--warning,#a37317)"/><text class="groupSub" x="624" y="1228">候选未实施</text>
+<circle cx="806" cy="1224" r="4" style="fill:var(--destructive,#b94b57)"/><text class="groupSub" x="816" y="1228">边界</text>
+<circle cx="960" cy="1224" r="4" style="fill:var(--muted-foreground,#667085)"/><text class="groupSub" x="970" y="1228">后置 / 冻结</text>
+</svg>

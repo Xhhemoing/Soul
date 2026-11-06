@@ -1,0 +1,56 @@
+flowchart TB
+  subgraph overview_g0["人的需要 → 完整使用结果"]
+    direction LR
+    u1["U1 按当前意图表达<br/>找回材料 → 形成可编辑草稿"]:::candidate
+    u2["U2 回忆与反思<br/>有出处的回顾、解释与修订"]:::candidate
+    u3["U3 事项回顾<br/>区分提案、承诺、完成证据"]:::candidate
+    u4["行为研究<br/>限定渠道、时期、对象与 H"]:::candidate
+  end
+  subgraph overview_g1["三类输入分别保存、分别使用"]
+    direction LR
+    owner["本人视角<br/>我的解释、已确认偏好、纠正锁"]:::design
+    evidence["证据视图<br/>支持 · 反证 · 来源 · 缺口 · 未知"]:::design
+    goal["当前目标<br/>本次意图、范围、例外与约束"]:::known
+  end
+  subgraph overview_g2["既有运行骨架与按需扩展"]
+    direction LR
+    source["① 授权接入与规范化<br/>来源 / 会话 / 窗口 / 分区<br/>媒体、空正文、未知状态不等于不存在"]:::known
+    store["② 本地加密证据<br/>SoulEvent / 来源 / 同意 / CK<br/>发生时间 ≠ 获取时间 ≠ 所述时间"]:::known
+    model["③ 分析、确认与个人模型<br/>已有 Memory / 档案 / 图谱纠正<br/>候选语义能力按具体场景进入"]:::mixed
+    retrieve["④ 检索与选材<br/>BM25 / 来源浏览 / 手选 Memory<br/>校验时间、归属、冲突与用途"]:::known
+    control["⑤ 当前任务控制<br/>组合目标 + 本人视角 + 证据<br/>预览 / 批准 / 取消 / 结果结算"]:::mixed
+    assist["⑥ 表达与辅助结果<br/>草稿 · 回忆答复 · 事项提案<br/>结果仍可纠正，不自动变成事实"]:::mixed
+    semantic["候选语义对象<br/>言语行为 / 断言 / 记忆<br/>承诺 / 印象 / 偏好 / 目标 / 预测<br/>按消费者进入，不预建完整平台"]:::candidate
+    feedback["⑦ 反馈、纠正与失效<br/>明确确认 → 更新受影响对象<br/>索引 / 缓存 / 准备 / 后台提交<br/>本人锁定不被新证据自动覆盖"]:::mixed
+    measure["分层测量<br/>提取检索 / 应用 / 更新<br/>本人价值与负担 / 研究预测<br/>真实质量与合成接线分别验收"]:::design
+  end
+  subgraph overview_g3["贯穿边界：从入口到后台提交都要检查"]
+    direction LR
+    policy["核心政策与出网<br/>指定 origin + 生产 redactor<br/>单次批准 / 拒绝路径 / 第三人默认本地"]:::boundary
+    forget["遗忘与独立副本<br/>主库 CK + 派生失效<br/>JSONL / 回放 / 旁路需分别处置"]:::boundary
+    scope["状态与授权边界<br/>现行队列继续；新切片暂缓<br/>A2 / A3 / A4 / A15 / A16 按项决定"]:::boundary
+  end
+  subgraph overview_g4["研究支线与技术依赖"]
+    direction LR
+    c123["C1 / C2 → C3 → C5<br/>覆盖、关系 → 事件 → 未来预测"]:::candidate
+    c4["C4 · EXP-010 诊断<br/>原回放 / 导出 → 严格引用核对"]:::mixed
+    later["后置能力<br/>完整语义层 / 微调 / 多端 / MCP"]:::deferred
+  end
+  source --> store
+  store --> model
+  model --> retrieve
+  retrieve --> control
+  control --> assist
+  assist -- "明确反馈" --> feedback
+  feedback -. "失效 / 重算" .-> control
+  model -. "按需展开" .-> semantic
+  assist -- "结果证据" --> measure
+  goal -. "三类输入共同进入任务" .-> control
+  owner -.-> control
+  evidence -.-> control
+  classDef known fill:#effaf4,stroke:#218567,color:#173c2a
+  classDef mixed fill:#eef6fd,stroke:#287bb5,color:#183b56
+  classDef design fill:#f4f1fd,stroke:#6c5ec7,color:#35295d
+  classDef candidate fill:#fffaec,stroke:#a37317,color:#5a421b,stroke-dasharray:5 4
+  classDef boundary fill:#fff2f3,stroke:#b94b57,color:#612936
+  classDef deferred fill:#f3f4f6,stroke:#667085,color:#344054,stroke-dasharray:5 4

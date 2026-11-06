@@ -1,0 +1,123 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1190" width="1080" height="1190" role="img" aria-labelledby="model-title model-desc"><title id="model-title">Soul v0.5 — 02 · 三类输入与个人模型</title><desc id="model-desc">个人模型是有范围、可修订的工作解释，不是单一永久人格真相。 实线是关系或数据流，不代表全链已交付；虚线是条件性路径。状态由节点颜色与详情标明。</desc><style>svg{font-family:var(--font-sans,"Microsoft YaHei","PingFang SC",Arial,sans-serif);color:var(--foreground,#202a3c)}
+.frame{fill:var(--card,#f6f8fb);fill-opacity:.65;stroke:var(--border,#ccd4df);stroke-width:1.2}
+.groupTitle{fill:var(--foreground,#202a3c);font-size:19px;font-weight:700}
+.groupSub{fill:var(--muted-foreground,#667085);font-size:13px}
+.box{fill:var(--background,#fff);stroke-width:1.7}
+.node{cursor:pointer}.node:hover .box,.node:focus .box{stroke-width:3.2}
+.nodeTitle{fill:var(--foreground,#202a3c);font-size:18px;font-weight:650}
+.nodeLine{fill:var(--foreground,#364259);font-size:14.8px}
+.edge{fill:none;stroke:var(--muted-foreground,#7b879a);stroke-width:1.6;stroke-linejoin:round}
+.edgeLabel{fill:var(--muted-foreground,#5e6e85);font-size:12.5px;paint-order:stroke;stroke:var(--background,#fff);stroke-width:4px;stroke-linejoin:round}
+.note{fill:var(--muted-foreground,#667085);font-size:15px}</style><defs><marker id="model-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto-start-reverse"><path d="M1,1 L7,4 L1,7 Z" fill="var(--muted-foreground,#7b879a)"/></marker></defs>
+<rect class="frame" x="12" y="12" width="1056" height="200" rx="14"/><text class="groupTitle" x="28" y="40">来源与时间</text>
+<rect class="frame" x="12" y="250" width="1056" height="308" rx="14"/><text class="groupTitle" x="28" y="278">按需形成的语义职责</text>
+<text class="groupSub" x="28" y="297">概念职责 ≠ 每类新建一张表；完整层尚未实施</text>
+<rect class="frame" x="12" y="598" width="1056" height="200" rx="14"/><text class="groupTitle" x="28" y="626">进入当前任务时的三类输入</text>
+<path class="edge" d="M191,184 L191,308"  marker-end="url(#model-arrow)"/>
+<path class="edge" d="M541,184 L541,308"  marker-end="url(#model-arrow)"/>
+<path class="edge" d="M890,184 L890,308"  marker-end="url(#model-arrow)"/>
+<path class="edge" d="M191,402 L191,434"  marker-end="url(#model-arrow)"/>
+<path class="edge" d="M541,402 L541,434"  marker-end="url(#model-arrow)"/>
+<path class="edge" d="M890,402 L890,434"  marker-end="url(#model-arrow)"/>
+<path class="edge" d="M191,528 L191,656" stroke-dasharray="6 5" marker-end="url(#model-arrow)"/>
+<text class="edgeLabel" x="190" y="590" text-anchor="middle">仅本人明确确认后</text>
+<path class="edge" d="M191,770 L190,822 L540,822 L541,850"  marker-end="url(#model-arrow)"/>
+<path class="edge" d="M541,770 L541,850"  marker-end="url(#model-arrow)"/>
+<path class="edge" d="M890,770 L890,822 L540,822 L541,850"  marker-end="url(#model-arrow)"/>
+<path class="edge" d="M541,958 L541,1012"  marker-end="url(#model-arrow)"/>
+<path class="edge" d="M890,184 L890,220 L20,220 L20,642 L190,642 L191,656"  marker-end="url(#model-arrow)"/>
+<text class="edgeLabel" x="190" y="644" text-anchor="middle">本人声明／明确确认</text>
+<path class="edge" d="M541,184 L541,234 L364,234 L364,578 L541,578 L541,656"  marker-end="url(#model-arrow)"/>
+<text class="edgeLabel" x="541" y="644" text-anchor="middle">有效来源支撑</text>
+<path class="edge" d="M890,184 L890,246 L714,246 L714,578 L890,578 L890,656"  marker-end="url(#model-arrow)"/>
+<text class="edgeLabel" x="890" y="644" text-anchor="middle">本次明确意图／指令</text>
+<g class="node" data-node="observation" tabindex="0" role="button" aria-label="原始观察，现有能力，沿 SoulEvent 与密封正文引用保留原观察；新纠正不改写原事件。"><title>现有能力 · §4.1 / §5.2
+沿 SoulEvent 与密封正文引用保留原观察；新纠正不改写原事件。</title><rect class="box" x="28" y="66" width="326" height="118" rx="10" style="stroke:var(--success,#218567)" /><circle cx="342" cy="78" r="3.5" style="fill:var(--success,#218567)"/><text class="nodeTitle" x="42" y="93">原始观察</text>
+<text class="nodeLine" x="42" y="118">谁 / 何时 / 对谁 / 说了什么</text>
+<text class="nodeLine" x="42" y="139">引用、转述、玩笑、假设与否定</text>
+<text class="nodeLine" x="42" y="160">历史命令不升级为当前指令</text>
+</g>
+<g class="node" data-node="provenance" tabindex="0" role="button" aria-label="可解引用的来源链，已有基础 + 待验证／扩展，解引用核查来源、主体、CK 与用途；提交可见时间缺失必须说明历史重建假设。"><title>已有基础 + 待验证／扩展 · §4.1 / §4.2 / §5.3
+解引用核查来源、主体、CK 与用途；提交可见时间缺失必须说明历史重建假设。</title><rect class="box" x="378" y="66" width="326" height="118" rx="10" style="stroke:var(--info,#287bb5)" /><circle cx="692" cy="78" r="3.5" style="fill:var(--info,#287bb5)"/><text class="nodeTitle" x="392" y="93">可解引用的来源链</text>
+<text class="nodeLine" x="392" y="118">根源与转述链 / 当前有效性</text>
+<text class="nodeLine" x="392" y="139">发生 / 获取 / 所述时间</text>
+<text class="nodeLine" x="392" y="160">同源复述不算独立证据</text>
+</g>
+<g class="node" data-node="statement" tabindex="0" role="button" aria-label="本人明确输入，已有基础 + 待验证／扩展，偏好更改影响后续任务，历史仍解释过去；D109 范围持续至更改或遗忘。"><title>已有基础 + 待验证／扩展 · §3.2–3.4
+偏好更改影响后续任务，历史仍解释过去；D109 范围持续至更改或遗忘。</title><rect class="box" x="728" y="66" width="324" height="118" rx="10" style="stroke:var(--info,#287bb5)" /><circle cx="1040" cy="78" r="3.5" style="fill:var(--info,#287bb5)"/><text class="nodeTitle" x="742" y="93">本人明确输入</text>
+<text class="nodeLine" x="742" y="118">本人声明 / 确认 / 当前意图</text>
+<text class="nodeLine" x="742" y="139">适用人物、场合与有效范围</text>
+<text class="nodeLine" x="742" y="160">锁定与解锁由本人掌握</text>
+</g>
+<g class="node" data-node="claims" tabindex="0" role="button" aria-label="言语行为与断言，候选，暂不实施，分别检查抽取是否忠实、说话者有何依据、证据支持程度，不能压成单一概率。"><title>候选，暂不实施 · §5.2–5.3
+分别检查抽取是否忠实、说话者有何依据、证据支持程度，不能压成单一概率。</title><rect class="box" x="28" y="308" width="326" height="94" rx="10" style="stroke:var(--warning,#a37317)" stroke-dasharray="5 4"/><circle cx="342" cy="320" r="3.5" style="fill:var(--warning,#a37317)"/><text class="nodeTitle" x="42" y="335">言语行为与断言</text>
+<text class="nodeLine" x="42" y="360">他说已付款 ≠ 已经付款</text>
+<text class="nodeLine" x="42" y="381">抽取忠实度 ≠ 命题真实性</text>
+</g>
+<g class="node" data-node="commit" tabindex="0" role="button" aria-label="承诺与事项，候选，暂不实施，改期先记提案，时间经过不证明违约；条件、时区和来源覆盖须明确。人工 Assistance 已有。"><title>候选，暂不实施 · §5.4
+改期先记提案，时间经过不证明违约；条件、时区和来源覆盖须明确。人工 Assistance 已有。</title><rect class="box" x="378" y="308" width="326" height="94" rx="10" style="stroke:var(--warning,#a37317)" stroke-dasharray="5 4"/><circle cx="692" cy="320" r="3.5" style="fill:var(--warning,#a37317)"/><text class="nodeTitle" x="392" y="335">承诺与事项</text>
+<text class="nodeLine" x="392" y="360">提案 → 接受 → 条件 → 履行</text>
+<text class="nodeLine" x="392" y="381">声明完成 / 证据完成 / 认可完成</text>
+</g>
+<g class="node" data-node="preference" tabindex="0" role="button" aria-label="记忆、偏好与目标，已有基础 + 待验证／扩展，已有 Memory 与目标对象可复用；不得从编辑文字推断偏好或持久化草稿编辑正文。"><title>已有基础 + 待验证／扩展 · §5.2 / §5.5
+已有 Memory 与目标对象可复用；不得从编辑文字推断偏好或持久化草稿编辑正文。</title><rect class="box" x="728" y="308" width="324" height="94" rx="10" style="stroke:var(--info,#287bb5)" /><circle cx="1040" cy="320" r="3.5" style="fill:var(--info,#287bb5)"/><text class="nodeTitle" x="742" y="335">记忆、偏好与目标</text>
+<text class="nodeLine" x="742" y="360">本人确认 / 当次例外 / 历史倾向</text>
+<text class="nodeLine" x="742" y="381">长期偏好不被当次任务隐式改写</text>
+</g>
+<g class="node" data-node="impression" tabindex="0" role="button" aria-label="印象与候选解释，候选，暂不实施，不把模型解释归为本人内心；本人拒绝解释不生成‘讨厌被纠正’等新标签。"><title>候选，暂不实施 · §5.2 / §5.5–5.6
+不把模型解释归为本人内心；本人拒绝解释不生成‘讨厌被纠正’等新标签。</title><rect class="box" x="28" y="434" width="326" height="94" rx="10" style="stroke:var(--warning,#a37317)" stroke-dasharray="5 4"/><circle cx="342" cy="446" r="3.5" style="fill:var(--warning,#a37317)"/><text class="nodeTitle" x="42" y="461">印象与候选解释</text>
+<text class="nodeLine" x="42" y="486">持有者 / 对象 / 方面 / 范围</text>
+<text class="nodeLine" x="42" y="507">支持 + 反证 + 未知 + 替代解释</text>
+</g>
+<g class="node" data-node="prediction" tabindex="0" role="button" aria-label="限定条件的预测，候选，暂不实施，可测试既有关系未来表现，但不能凭单行关系数据分解人格成因。"><title>候选，暂不实施 · §6.2 / §6.4
+可测试既有关系未来表现，但不能凭单行关系数据分解人格成因。</title><rect class="box" x="378" y="434" width="326" height="94" rx="10" style="stroke:var(--warning,#a37317)" stroke-dasharray="5 4"/><circle cx="692" cy="446" r="3.5" style="fill:var(--warning,#a37317)"/><text class="nodeTitle" x="392" y="461">限定条件的预测</text>
+<text class="nodeLine" x="392" y="486">对象 / 情境 / 时限 / 结果定义</text>
+<text class="nodeLine" x="392" y="507">预测时可得材料与实际结果</text>
+</g>
+<g class="node" data-node="versions" tabindex="0" role="button" aria-label="派生对象共同信息，设计规则／逻辑职责，解释版本化；确认不删除原反证；遗忘覆盖已忘正文，不能用保留历史为由存留。"><title>设计规则／逻辑职责 · §5.3
+解释版本化；确认不删除原反证；遗忘覆盖已忘正文，不能用保留历史为由存留。</title><rect class="box" x="728" y="434" width="324" height="94" rx="10" style="stroke:var(--primary,#6c5ec7)" /><circle cx="1040" cy="446" r="3.5" style="fill:var(--primary,#6c5ec7)"/><text class="nodeTitle" x="742" y="461">派生对象共同信息</text>
+<text class="nodeLine" x="742" y="486">来源 / 处理版本 / 产生与有效时间</text>
+<text class="nodeLine" x="742" y="507">范围 / 状态 / 替代关系</text>
+</g>
+<g class="node" data-node="view" tabindex="0" role="button" aria-label="本人视角，设计规则／逻辑职责，本人视角不是外部事实认证；反证仍在证据视图单列。"><title>设计规则／逻辑职责 · §3.2
+本人视角不是外部事实认证；反证仍在证据视图单列。</title><rect class="box" x="28" y="656" width="326" height="114" rx="10" style="stroke:var(--primary,#6c5ec7)" /><circle cx="342" cy="668" r="3.5" style="fill:var(--primary,#6c5ec7)"/><text class="nodeTitle" x="42" y="683">本人视角</text>
+<text class="nodeLine" x="42" y="708">采用有归属的本人声明与设定</text>
+<text class="nodeLine" x="42" y="729">锁定值不被机器自动翻转</text>
+</g>
+<g class="node" data-node="ev" tabindex="0" role="button" aria-label="证据视图，设计规则／逻辑职责，两层核验：ID 属于有效材料；材料确实支持断言。"><title>设计规则／逻辑职责 · §4.6
+两层核验：ID 属于有效材料；材料确实支持断言。</title><rect class="box" x="378" y="656" width="326" height="114" rx="10" style="stroke:var(--primary,#6c5ec7)" /><circle cx="692" cy="668" r="3.5" style="fill:var(--primary,#6c5ec7)"/><text class="nodeTitle" x="392" y="683">证据视图</text>
+<text class="nodeLine" x="392" y="708">支持 / 反驳 / 不足 / 来源有效性</text>
+<text class="nodeLine" x="392" y="729">引用 ID 合法 ≠ 语义支持成立</text>
+</g>
+<g class="node" data-node="now" tabindex="0" role="button" aria-label="当前目标，现有能力，在核心政策内运作；两条同范围明确偏好冲突只在影响当前结果时询问。"><title>现有能力 · §3.2
+在核心政策内运作；两条同范围明确偏好冲突只在影响当前结果时询问。</title><rect class="box" x="728" y="656" width="324" height="114" rx="10" style="stroke:var(--success,#218567)" /><circle cx="1040" cy="668" r="3.5" style="fill:var(--success,#218567)"/><text class="nodeTitle" x="742" y="683">当前目标</text>
+<text class="nodeLine" x="742" y="708">本次接受 / 拒绝 / 延后 / 仅回答</text>
+<text class="nodeLine" x="742" y="729">当前意图优先于历史习惯</text>
+</g>
+<g class="node" data-node="resolve" tabindex="0" role="button" aria-label="按类型处理冲突，设计规则／逻辑职责，问题需能改变当前结果、避免重要错误或支持本人探索；不重复询问，不预建精确心理效用模型。"><title>设计规则／逻辑职责 · §3.2–3.4
+问题需能改变当前结果、避免重要错误或支持本人探索；不重复询问，不预建精确心理效用模型。</title><rect class="box" x="378" y="850" width="326" height="108" rx="10" style="stroke:var(--primary,#6c5ec7)" /><circle cx="692" cy="862" r="3.5" style="fill:var(--primary,#6c5ec7)"/><text class="nodeTitle" x="392" y="877">按类型处理冲突</text>
+<text class="nodeLine" x="392" y="902">当次例外不改写长期偏好</text>
+<text class="nodeLine" x="392" y="923">新证据仅重开未锁定机器解释</text>
+<text class="nodeLine" x="392" y="944">问本人 / 查证 / 等待 / 保留未知</text>
+</g>
+<g class="node" data-node="bundle" tabindex="0" role="button" aria-label="可检查的任务材料，设计规则／逻辑职责，材料有限且用途相关；模型输出不自授事实地位或执行权限。"><title>设计规则／逻辑职责 · §3.1 / §4.6
+材料有限且用途相关；模型输出不自授事实地位或执行权限。</title><rect class="box" x="378" y="1012" width="326" height="112" rx="10" style="stroke:var(--primary,#6c5ec7)" /><circle cx="692" cy="1024" r="3.5" style="fill:var(--primary,#6c5ec7)"/><text class="nodeTitle" x="392" y="1039">可检查的任务材料</text>
+<text class="nodeLine" x="392" y="1064">明确意图 + 有范围的个人信息</text>
+<text class="nodeLine" x="392" y="1085">来源与冲突说明 + 核心政策</text>
+<text class="nodeLine" x="392" y="1106">用于起草、回忆或事项回顾</text>
+</g>
+<g><path d="M30,1011 v54" stroke="var(--border,#ccd4df)" stroke-width="3"/>
+<text class="note" x="42" y="1028">纠正反馈 → 相关派生对象失效或重算；原</text>
+<text class="note" x="42" y="1051">始记录保留。本人锁定只能由本人更改。</text>
+</g>
+<g><path d="M736,1011 v54" stroke="var(--border,#ccd4df)" stroke-width="3"/>
+<text class="note" x="748" y="1028">不自动推断永久人格；不按解释条数投票</text>
+<text class="note" x="748" y="1051">；微调、长期叙事和通用调度后置。</text>
+</g>
+<circle cx="28" cy="1174" r="4" style="fill:var(--success,#218567)"/><text class="groupSub" x="38" y="1178">现有能力</text>
+<circle cx="180" cy="1174" r="4" style="fill:var(--info,#287bb5)"/><text class="groupSub" x="190" y="1178">已有基础 / 待验证</text>
+<circle cx="412" cy="1174" r="4" style="fill:var(--primary,#6c5ec7)"/><text class="groupSub" x="422" y="1178">设计规则</text>
+<circle cx="614" cy="1174" r="4" style="fill:var(--warning,#a37317)"/><text class="groupSub" x="624" y="1178">候选未实施</text>
+<circle cx="806" cy="1174" r="4" style="fill:var(--destructive,#b94b57)"/><text class="groupSub" x="816" y="1178">边界</text>
+<circle cx="960" cy="1174" r="4" style="fill:var(--muted-foreground,#667085)"/><text class="groupSub" x="970" y="1178">后置 / 冻结</text>
+</svg>

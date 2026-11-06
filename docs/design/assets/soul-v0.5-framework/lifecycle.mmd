@@ -1,0 +1,41 @@
+flowchart TB
+  subgraph lifecycle_g0["纠正：不改写原始证据，不自动翻转本人锁定"]
+    direction LR
+    change["本人明确纠正<br/>抽取 / 事实 / 偏好 / 目标 / 解释<br/>明确对象、范围和锁定状态<br/>修改 / 解锁 / 遗忘由本人发起"]:::mixed
+    locked["本人锁定对象<br/>任务按范围采用本人设定<br/>新证据仅形成可见冲突<br/>不会自动重开或覆盖锁定"]:::boundary
+    refresh["受影响的派生状态<br/>解释 / 索引 / 缓存 / 预测<br/>准备材料 / 批准有效性 / 后台提交<br/>失效或重算，防迟到写回"]:::design
+  end
+  subgraph lifecycle_g1["外发：每次任务的实际接收方与材料"]
+    direction LR
+    scope["授权范围<br/>来源 / 会话 / 类别 / 用途<br/>接收方 / 预算 / 有效期 / 停止条件"]:::boundary
+    egress["核心外发路径<br/>指定 origin → redactor → 预览<br/>单次批准有效才发送材料<br/>第三人数据默认不出本机"]:::known
+    recipient["接收方与回执<br/>中转与实际上游分别核对<br/>拒绝 / 401 / usage 未知按任务停止<br/>不写正文的审计"]:::boundary
+  end
+  subgraph lifecycle_g2["遗忘：主库、派生物、独立副本分别处置"]
+    direction LR
+    forget["本人请求遗忘<br/>当前单位：Memory / Contact / CK<br/>停止使用相关材料与旧副本<br/>单条消息独立密钥语义本期不新增"]:::known
+    command["独立副本清除准备<br/>候选：CK 销毁前解析必要 UID<br/>一次性指令受保护、短期处理<br/>完成或整批删除后销毁指令"]:::candidate
+    copies["独立文件／研究副本<br/>JSONL / 回放集 / EXP-010 输出<br/>旁路 / 事件表 / 后续派生文件<br/>不受主库 CK 自动控制"]:::boundary
+    destroy["主库 CK 销毁与派生失效<br/>正文不可解密；索引缓存需同步处理<br/>准备与后台结果不得回写旧信息<br/>这不证明所有副本已删除"]:::mixed
+    tombstone["仍保留的墓碑摘要<br/>value_hash 无密钥、可链接<br/>已知标识可比对；低熵可枚举<br/>用于拒绝遗忘身份再导入"]:::boundary
+    fallback["清除失败／无法识别批次<br/>停止使用 → 按许可整批删除<br/>无法控制的另行副本写明未知<br/>不能用事后 hash 比对保证找全"]:::design
+  end
+  report["分别报告处置结果<br/>本地已删 / 待处置 / 仍保留<br/>提供方删除或到期状态<br/>不可验证、不可控制的副本"]:::design
+  change --> locked
+  locked --> refresh
+  scope --> egress
+  egress --> recipient
+  forget -. "候选清除机制" .-> command
+  command -. "受控处置" .-> copies
+  forget -- "现有遗忘" --> destroy
+  command -. "不得靠摘要保证清除" .-> tombstone
+  copies --> fallback
+  destroy --> report
+  tombstone --> report
+  fallback --> report
+  classDef known fill:#effaf4,stroke:#218567,color:#173c2a
+  classDef mixed fill:#eef6fd,stroke:#287bb5,color:#183b56
+  classDef design fill:#f4f1fd,stroke:#6c5ec7,color:#35295d
+  classDef candidate fill:#fffaec,stroke:#a37317,color:#5a421b,stroke-dasharray:5 4
+  classDef boundary fill:#fff2f3,stroke:#b94b57,color:#612936
+  classDef deferred fill:#f3f4f6,stroke:#667085,color:#344054,stroke-dasharray:5 4

@@ -1,0 +1,40 @@
+flowchart TB
+  subgraph task_g0["执行分路：本地与 E1 共用核心边界"]
+    direction LR
+    local["本地确定性模板<br/>D109 typed 人物／场合语域<br/>精确范围 / 显式确认<br/>持续到更改或遗忘"]:::known
+    approval["E1 外发前核验<br/>指定 origin / 生产 redactor<br/>预览 / 单次批准 / 拒绝路径<br/>第三人数据默认留在本机"]:::boundary
+    endpoint["获准模型端点<br/>仅发送本次批准材料<br/>接收方、预算、用途按任务限定"]:::known
+    d109["D109 说明 Memory 的歧义<br/>普通手选 → E1 材料路径存在<br/>产品表述与 UUID 脱敏待澄清"]:::boundary
+    stop["拒绝／失效／取消<br/>不出网或终止本次操作<br/>保留停止原因，不填成功"]:::boundary
+    output["模型结果<br/>引用、意图与边界再核查<br/>结果不是新授权或永久事实"]:::design
+  end
+  request["本人发起当前任务<br/>目标、人物／场合、意图和范围<br/>桌面 / 本地 API / 脚本共享核心"]:::known
+  selection["检索与材料选择<br/>来源浏览 / BM25 / 手选 Memory<br/>时间、身份、冲突、许可核对"]:::known
+  intent["当前意图与确认偏好<br/>ReplyIntent / 全局 voice / 档案<br/>明确目标优先于历史倾向"]:::mixed
+  sourcecheck["两层引用核验<br/>ID 属于本次有效材料<br/>材料是否真正支持该断言"]:::design
+  prepare["准备任务材料<br/>目标 + 本人视角 + 证据<br/>主体 / 用途 / 来源 / 版本有效性"]:::mixed
+  draft["交付可检查的结果<br/>草稿 / 回忆答复 / 事项提案<br/>本人查看、编辑或放弃"]:::mixed
+  feedback["明确反馈与纠正<br/>确认 / 修订 / 拒绝 / 遗忘<br/>使同范围后续任务实际改变<br/>不从改稿自动抽取偏好"]:::mixed
+  evaluation["按结果测量<br/>检索是否正确 → 是否实际会用<br/>事实与承诺 / 当前意图 / 表达<br/>本人负担与反思价值"]:::design
+  future["草稿与真实历史关联<br/>仅为后续候选 A8<br/>相似不证明作者或采用<br/>留存、期限与遗忘另定"]:::deferred
+  request --> selection
+  selection --> prepare
+  intent --> prepare
+  sourcecheck --> prepare
+  prepare -- "本地" --> local
+  prepare -- "E1" --> approval
+  approval -- "批准有效" --> endpoint
+  approval -- "拒绝 / 失效" --> stop
+  endpoint --> output
+  d109 -. "仅普通手选；需澄清" .-> approval
+  local --> draft
+  output --> draft
+  draft --> feedback
+  draft --> evaluation
+  draft -. "另行批准后" .-> future
+  classDef known fill:#effaf4,stroke:#218567,color:#173c2a
+  classDef mixed fill:#eef6fd,stroke:#287bb5,color:#183b56
+  classDef design fill:#f4f1fd,stroke:#6c5ec7,color:#35295d
+  classDef candidate fill:#fffaec,stroke:#a37317,color:#5a421b,stroke-dasharray:5 4
+  classDef boundary fill:#fff2f3,stroke:#b94b57,color:#612936
+  classDef deferred fill:#f3f4f6,stroke:#667085,color:#344054,stroke-dasharray:5 4

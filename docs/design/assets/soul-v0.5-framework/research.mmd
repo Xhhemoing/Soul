@@ -1,0 +1,44 @@
+flowchart TB
+  subgraph research_g0["若选用 W：竞争风险，不是把 W 当普通删失"]
+    direction LR
+    hazards["联合风险<br/>pR(j) + pW(j) ≤ 1<br/>每段互斥；仍活动才进入风险集"]:::candidate
+    survival["活动概率<br/>S(j) = S(j−1) × [1−pR(j)−pW(j)]"]:::candidate
+    cif["回应累积发生概率<br/>FR(t) = Σ S(j−1) × pR(j)<br/>有 W 时不能套 1−KM"]:::candidate
+  end
+  licensed["明确来源与研究口径<br/>渠道 / 对象 / 窗口 / 分区 / H<br/>A2 开工；A3 字段；A4 口径；A5 来源"]:::boundary
+  existing["现有原回放与导出<br/>指定原窗口与原分区<br/>缺来源关联时停止"]:::known
+  c12["C1 + C2 或等价获准元数据<br/>全部结构行与覆盖依据<br/>作者、时间、顺序、引用、@ 集合<br/>无字段 ≠ 未解析；W 可观测待验证"]:::candidate
+  wtest["W 的前置条件<br/>原触发身份 + 真实撤回时间 + 顺序<br/>A4 选定全部有效触发撤回为终止<br/>不通过：相关灰提示为未知"]:::boundary
+  c4["C4 · EXP-010 严格引用诊断<br/>核心已有；不依赖 C1–C3<br/>M1-4 真实链 / M1-7 真实计数<br/>新增 C4 仍受 D129、A2/A3"]:::mixed
+  event["C3 · 可识别候选事件<br/>t0 为首次合格触发，追加不重置<br/>私聊：下一本人发言<br/>群聊：事件内引用 / 显式 @"]:::candidate
+  state["状态机：何时关闭<br/>最早 R / 合格 W / H / 覆盖结束<br/>下一合格触发可重开；t0 不移动<br/>缺口与窗口边界不得猜新起点"]:::design
+  hidden["可能隐藏的开启<br/>未解析他人 @ / 引用<br/>历史撤回抹去原触发<br/>单列数量与范围，不虚构分母"]:::boundary
+  quality["独立检查主队列资格<br/>t0 已知；完整 [t0, t0 + H] 覆盖<br/>相关作者 / 引用 / @ / 顺序可靠<br/>即使早有 R 或 W 也检查至 H"]:::boundary
+  main["主分析队列<br/>同一事件集：主二项 + 主时间<br/>已知 R 且在 H 内、W 前 = 1<br/>先 W 或可靠全程无 R = 0"]:::design
+  outside["主队列外：敏感性集合<br/>已知阳性 / 已知阴性 / 未知<br/>后来出现 R 也不重返主队列<br/>首次时间可已知或只知区间"]:::design
+  bounds["全候选集合的回应率界限<br/>阳性数 = 主队列阳性<br/>＋ 队列外已知阳性<br/>下界：阳性 / 全候选<br/>上界：(阳性 + 未知) / 全候选"]:::design
+  predict["C5 · 先可行性，再固定 H<br/>时间走前留出 / 简单对照<br/>Brier / 校准 / 区分能力 / 不确定性<br/>不可评比例与相关簇一并报告"]:::candidate
+  time["首轮主时间分析<br/>沿同一可靠主队列，分析到 H<br/>经验 F̂_R(H) = 二项阳性比例<br/>模型预测偏差属于校准问题"]:::candidate
+  extensions["后续扩展：另定队列和方法<br/>区间删失 / 随访缺口 / IPCW<br/>额外假设与支持范围须说明<br/>不同队列结果不能互相印证"]:::deferred
+  licensed --> c12
+  existing --> c4
+  c12 --> event
+  wtest --> state
+  event -. "定义状态" .-> state
+  event --> quality
+  state -. "状态不缩短质量检查" .-> quality
+  quality -- "全部合格" --> main
+  quality -- "任一不可靠" --> outside
+  outside -- "合并已知计数" --> bounds
+  main -. "计入主队列阳性" .-> bounds
+  main --> predict
+  main -. "同一队列" .-> time
+  outside -. "未来另行设计" .-> extensions
+  hazards --> survival
+  survival --> cif
+  classDef known fill:#effaf4,stroke:#218567,color:#173c2a
+  classDef mixed fill:#eef6fd,stroke:#287bb5,color:#183b56
+  classDef design fill:#f4f1fd,stroke:#6c5ec7,color:#35295d
+  classDef candidate fill:#fffaec,stroke:#a37317,color:#5a421b,stroke-dasharray:5 4
+  classDef boundary fill:#fff2f3,stroke:#b94b57,color:#612936
+  classDef deferred fill:#f3f4f6,stroke:#667085,color:#344054,stroke-dasharray:5 4

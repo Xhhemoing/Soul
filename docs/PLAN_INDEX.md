@@ -23,6 +23,7 @@
 | --- | --- |
 | 长时间开发（当前工作线） | [计划](plans/2026-10-28-long-run-development-plan.md)：[作者待办](plans/2026-10-28-long-run-development-plan.md#4-作者待办)、[任务队列](plans/2026-10-28-long-run-development-plan.md#5-任务队列) |
 | 无人值守执行与交互恢复 | [autodev](operations/autodev.md)（D128）、[handoff](../handoff.md)（恢复快照，当前状态看 STATUS） |
+| 感知与建模架构（D129：采纳方向，暂不实施） | [v0.5 修订稿](design/2026-11-04-perception-modeling-v0.5.md)，替代作者附件 v0.4；开工前先定其第 9 节 A2、A3 |
 | 三线自动回放评测 | [计划](plans/2026-10-27-auto-replay-eval-plan.md)、EXP-006–010（见[实验总表](../research/registry.md)）、[评测 harness](../scripts/soul-eval/README.md) |
 | QQ 本机读取（接入线） | [方法与已知问题](operations/qq-local-reading.md)、[脚本](../scripts/qq-readonly/README.md) |
 | S1 回复（阶段 3 前置材料） | [R0–R7 计划与回执](plans/2026-10-24-s1-reply-development.md)、[S1 API 计划](plans/2026-10-25-s1-api-implementation.md)、[反馈工具](../scripts/s1-feedback/README.md) |
