@@ -757,7 +757,8 @@ pub fn closed_session() -> (DraftSession, PolicySession) {
     )
 }
 
-/// The names in this store, as the one set both redactors are given.
+/// The names and contact ids in this store, as the one set both redactors are
+/// given.
 ///
 /// The other end of what [`closed_session`] cannot do. Shape matching catches
 /// what looks like an identifier — an address, an `@handle`, a run of digits
@@ -766,7 +767,17 @@ pub fn closed_session() -> (DraftSession, PolicySession) {
 /// of the names this machine actually holds can, and the display labels on the
 /// contact rows are that list.
 ///
-/// Four kinds of row are left out, and each omission is a decision:
+/// Every row's `contact_id` goes in as an account, whatever its class or
+/// forget state. Owner text can quote one, and an owner memory can outlive the
+/// person it names; forgetting leaves their row behind as a tombstone, so the
+/// id is not something the forget destroyed. The scrub matches exact text:
+/// what is registered is the hyphenated lowercase form `Uuid`'s `Display`
+/// writes, and an id retyped in another case or shape is not caught. Names
+/// are scrubbed before accounts, so a registered name that occurs inside an
+/// id — `bead`, `55` — is replaced first and leaves pieces the account no
+/// longer matches.
+///
+/// Four kinds of row contribute no name, and each omission is a decision:
 ///
 /// * [`ContactClass::Owner`]. PRODUCT_LOCK's placeholder is for 第三人姓名;
 ///   registering the user's own name would redact them out of their own
@@ -792,6 +803,7 @@ pub fn closed_session() -> (DraftSession, PolicySession) {
 pub fn known_identifiers(store: &SqlCipherStore) -> StoreResult<KnownIdentifiers> {
     let mut identifiers = KnownIdentifiers::new();
     for contact in store.list_contacts()? {
+        identifiers.add_account(&contact.contact_id.to_string());
         if contact.contact_class == ContactClass::Owner
             || contact.forget_state != ForgetState::Active
         {

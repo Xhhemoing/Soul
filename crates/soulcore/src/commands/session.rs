@@ -1636,7 +1636,7 @@ impl Session {
             .unwrap_or_else(DraftBrief::neutral)
     }
 
-    /// Give both redactors the names this store holds.
+    /// Give both redactors the names and contact ids this store holds.
     ///
     /// WP10 left the shell's [`KnownIdentifiers`] empty and said why: filling
     /// it needs the contact rows, and the contact rows need an open store. The
