@@ -14,7 +14,7 @@
 
 数据限定：仅只读 E:/SoulFeedback/qq-intake-20261023-225855/soul-import-v1.jsonl；先核对存在、soul-import-v1 header、3,468行。核对已通过：3,468行含header、3,467条消息；593个合格位置，dev/test候选504/89，分层采样240/60，被回复方6/8人；产物 E:/SoulVoiceLab/20261030/reply-sets。不读同目录其他文件，不重新导出。它是单个 QQ 群文字切片；本人回复前最近一位他人的连续发言为被回复方，上下文保留前12轮多人对话。样本不足不凑数；test<40时标“样本不足、仅供参考”并继续。
 
-指标：fool_rate 随机 A/B 盲判；stance、style 1–5、assistant_tone、待补率、断言级编造（先抽人/地/时/数/经历/承诺，再对照上下文和早于用例的本人历史）、长度比及 token，均给 bootstrap 95% CI。报告只含指标、用例 id、联系人哈希；正文只在本机仓库外运行目录。
+指标：fool_rate 随机 A/B 盲判；stance、style 1–5、assistant_tone、待补率、断言级编造（先抽人/地/时/数/经历/承诺，再对照上下文和早于用例的本人历史）、长度比及 token，均给 bootstrap 95% CI。报告只含指标、用例 id、联系人匿名标识（现有对方 uid 的未加盐哈希不算，见长计划 #16）；正文只在本机仓库外运行目录。
 校准失败先修评测，两次修复无效即停；同一门槛连续两次不达标即停并给归因建议；同一错误修复超过两次即停。
 401、审批拒绝、将超 --max-tokens 立即停，不换通道/凭据/参数重试。新真实数据源、提高授权上限、遗忘/授权语义变化、push/远端合并/Actions 均停。校准前不跑质量基线，代回复未过线不做 M4/M5。
 不改锁文件、不全仓格式化、不清缓存；只跑受影响检查；B 页与 fake host 功能冻结。安全底座改动安排独立只读评审，其他改动不另设独立评审流程。
@@ -73,3 +73,40 @@ D3预登记四条件（运行中不改）：①全部120次A选择率的case-boo
 - 本片完成：`5cbd7bc` 已提交并快进本地 main；批准/审计/输入输出脱敏、显式标识表、降级停止与已知用量结算完成；独立评审的内部 JSON 转义反例先 RED 后修复并定向复核，无具体阻塞。
 - 验证：桥 19+7、Python 72+222、policy/egress/core 168 项及重建 exit 0；布局修复后桥与 wire/audit 15+6 再通过；严格 Clippy/fmt/schema/E0 exit 0，denylist 原 7 项 exit 1。完整命令/退出码在 `E:/Project/Soul-longrun-logs/replay-hardening-20261104/verification-results.json`，首次依赖编译 29m28s 与全部 RED 保留。
 - 遗留：真实调用 0，D1 停止及旧未知消耗不变，M1 未完成；advisories 旧失败未重跑，根/桌面完整 workspace、真实 QQ/VFS、平台门禁和人工验收未运行；未安装、改锁或 push，原工作区与分支引用保留。
+
+## 2026-11-06 D1 重跑授权材料（#15，未运行）
+
+本节供作者决定与复制，本身不构成授权。agent 没有发起真实调用，只核对了 `8fda8f8` 的代码和 `E:/SoulVoiceLab/20261030` 下的目录名，没有读目录内容。
+
+- 现在只能跑 D1：`stability.py` 只有 `--stage D1`，D2–D4 的入口尚未实现（长计划第 5 节“语音 D2–D4 入口”）。D1 跑完照样先停下报告。
+- 10-30 的 `calibration-03` 留有一笔未结算预留，入口拒绝在原目录续跑。重跑要用以 `calibration-03` 开头的新目录；新会话从零记账，不承接旧会话已知的 4,994 tokens 和那一次未知用量。
+- `--max-tokens` 只接受 1,500,000，加上 10-30 会话仍低于 D124 的单次 3,000,000。D1 计划 80 次串行盲判，按 10-30 唯一一次已知用量估算约 40 万 tokens。
+- 停止规则不变：401、审批拒绝、将超上限、本次用量未知或传输失败即停，不重试，不换通道、凭据或参数。按历史约 1.4% 的传输失败率，80 次一次跑完的概率约三分之一；改用容错派发须先实现（开发建议 4.4 第 2 项），并由作者决定。开发建议还建议先做只发合成内容的传输自检（4.4 第 1 项，未实现），作者可以选择不等。
+- 真实入口必须带 `--identifiers`：由作者从已获准来源准备、放在仓库外的 JSON，格式见 [voice README](../../scripts/soul-eval/voice/README.md)。
+- bridge 是 `E:\Project\Soul\target\debug\examples\replay_eval_bridge.exe`，11-06 07:38 构建，含 D131 模型白名单。构建时工作区里还有另一会话未提交的 `commands/draft.rs` 改动，不在回放桥路径上。D1 前请会话在工作区没有未提交 Rust 改动时重建，并跑回放桥测试；作者不要在有未提交改动时自行重建。
+- `D1.json` 与账本只在仓库外；其中每行的 `contact_hash` 是对方 uid 的未加盐哈希（#16）。#16 定下之前，提交进仓库的记录只放指标、计数与 case_id，不带 `contact_hash`。
+
+授权回复（方括号按实际填写）：`作者已处理第4节 #15：授权语音 D1 重跑一次，会话目录 E:/SoulVoiceLab/20261030/［calibration-03-r2］，上限 1,500,000，停止规则不变；由［作者本人终端／agent 在本机］运行；标识表为［完整路径］。`
+
+作者终端命令（新开的 pwsh 或 Windows PowerShell 5.1 均可；只改 `$session` 与 `$identifiers` 两行，不会打印密钥）：
+
+```powershell
+$ErrorActionPreference = 'Stop'
+$session = 'E:/SoulVoiceLab/20261030/calibration-03-r2'
+$identifiers = '<作者私有标识表的完整路径>'
+$repo = 'E:\Project\Soul'
+$bridge = Join-Path $repo 'target\debug\examples\replay_eval_bridge.exe'
+if (-not (Test-Path -LiteralPath $bridge)) { throw 'bridge 不存在：停止' }
+if (-not (Test-Path -LiteralPath $identifiers)) { throw '标识表不存在：停止' }
+if (Test-Path -LiteralPath $session) { throw '会话目录已存在：停止，换一个新目录名' }
+$modulePath = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'SoulProjectTools/Xhhemoing-Soul/model-endpoint/ProjectModelCredential.psm1'
+Import-Module $modulePath -Force
+$info = Get-SoulProjectModelCredentialInfo
+$python = (Get-Command python -ErrorAction Stop).Source
+$script = Join-Path $repo 'scripts\soul-eval\voice\stability.py'
+$arguments = @('-B', $script, '--stage', 'D1', '--session-dir', $session, '--bridge', $bridge, '--endpoint', $info.Endpoint, '--identifiers', $identifiers, '--max-tokens', '1500000')
+$exitCode = Invoke-SoulProjectModelCommand -FilePath $python -ArgumentList $arguments
+if ($exitCode -ne 0) { throw ('D1 停止，exit ' + $exitCode + '：不重试') }
+```
+
+运行后只回传终端最后一行（阶段、调用数、tokens 与指标）和会话目录里的 `completion.json`；不要粘贴请求、响应、审计文件或标识表。
