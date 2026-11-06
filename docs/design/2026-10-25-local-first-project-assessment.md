@@ -36,7 +36,7 @@ Soul 已积累加密存储、导入事务、来源证据、遗忘、受控模型
 - 数据：`crates/soulcore/src/commands/session_import.rs:314`、`crates/soul-memory/src/selection.rs:67` 与 `:345`、`crates/soul-memory/src/task_context.rs:1`、`crates/soul-draft/src/template.rs:28`。
 - 当前调用链：`apps/desktop/src-tauri/src/commands.rs:83`、`crates/soul-runtime/src/lib.rs:25`、`crates/soul-api/src/transport.rs:196`。根 `Cargo.toml` 有 22 个成员，桌面仍是独立 workspace；`ARCHITECTURE.md:3` 仍将已有 Runtime/API 描述为下一阶段设计，历史图中的 18 个模块不能当当前事实。
 - 实际进展：[STATUS](../STATUS.md) 与 [S1 当前记录](../plans/2026-10-24-s1-reply-development.md)。读取时最新批次为 2 次尝试、0 次评分、1 次未开始，不能据此估计模型总体成功率；工程百分比是作者主观估计，本页不把它用于排期。
-- 科研与协作：[记录规则](../operations/repository-workflow.md#记录与周期整理)、[战略研究安排](../plans/2026-10-23-long-term-strategy.md#10-研究与优化)、[开放任务实验](2026-10-22-open-task-flow.md)。已有合成对照和复跑材料不等于真实用户效果。
+- 科研与协作：[记录规则](../operations/repository-workflow.md#记录与周期整理)、[战略研究安排](../plans/2026-10-23-long-term-strategy.md#10-研究与优化)、[开放任务实验](../archive/void-20261106/design/2026-10-22-open-task-flow.md)。已有合成对照和复跑材料不等于真实用户效果。
 
 当前没有完整工时或编译阶段测量，因而“文档花时多于代码”“研究探针是构建慢的主要原因”只能列为待验证假设。代码/测试行数、提交分类和文档数量不能证明时间花在何处，也不能证明相应测试无用。
 

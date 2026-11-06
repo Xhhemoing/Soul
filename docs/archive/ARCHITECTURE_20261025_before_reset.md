@@ -4,7 +4,7 @@
 
 2026-10-23 新方向：[本地 API 与共享 runtime 架构](../architecture/local-api.md)、[ADR-002](../decisions/ADR-002-local-api-runtime.md)。这是下一阶段设计；现有实现仍由下列对应日期的说明描述，未把拟新增 crate 标成已经接入。
 
-**2026-10-19 当前框架：** `codex/soul-rebuild-20261019` 保留 W1–W5，按[统一辅助原计划](../design/2026-10-16-unified-assistance.md)实现 U1–U6，并补充 U7 合成贯通与百项积压检查。最终检查与同步结果以 [STATUS](../STATUS.md) 和[实施验证](../design/2026-10-19-unified-assistance-implementation.md)为准；源码、合成验证、原生平台与真实任务效用分别记录，开发分支未合并。
+**2026-10-19 当前框架：** `codex/soul-rebuild-20261019` 保留 W1–W5，按[统一辅助原计划](void-20261106/design/2026-10-16-unified-assistance.md)实现 U1–U6，并补充 U7 合成贯通与百项积压检查。最终检查与同步结果以 [STATUS](../STATUS.md) 和[实施验证](void-20261106/design/2026-10-19-unified-assistance-implementation.md)为准；源码、合成验证、原生平台与真实任务效用分别记录，开发分支未合并。
 
 | 统一辅助工作面 | 当前实现与边界 | 源码入口 |
 | --- | --- | --- |
@@ -13,9 +13,9 @@
 | U4 提醒与通知 | 默认关闭、独立 schedule CAS、完整来源/时间核验后一次 attempt；Windows 通用指针通知、精确撤回代次；实际提交/展示/打开/撤回分列，未知不重投 | [reminders](../../crates/soulcore/src/commands/session_reminders.rs)、[notification runtime](../../apps/desktop/src-tauri/src/notification_runtime/mod.rs) |
 | U5 本地准备 | 仅明确目标逐项启用；后台准备已有语气开场模板，只存元数据；显式 owned 预览重验精确事项/来源/偏好/四项语气，保留正文占位，不自动采用或批准 E1 | [local preparation](../../crates/soulcore/src/commands/session_preparation.rs)、[local panel](../../apps/desktop/src/routes/AssistanceLocalPreparation.tsx) |
 | U6 明确反馈 | 独立 helpful/not_relevant/clear CAS 与两类静默/恢复；不改事实、人格、语气、批准或完成，恢复不补发积压 | [feedback metadata](../../crates/soul-store-api/src/reminders.rs)、[notification panel](../../apps/desktop/src/routes/AssistanceNotifications.tsx) |
-| U7 集成 | 合成 SQLCipher/Session、实际后台 driver、MockHTTP 与状态机检查；100 项样本只验证一致性，不推算吞吐、时延或效用；原生平台和真实任务仍待执行 | [unified flow](../../crates/soulcore/tests/unified_assistance_flow.rs)、[实施验证](../design/2026-10-19-unified-assistance-implementation.md) |
+| U7 集成 | 合成 SQLCipher/Session、实际后台 driver、MockHTTP 与状态机检查；100 项样本只验证一致性，不推算吞吐、时延或效用；原生平台和真实任务仍待执行 | [unified flow](../../crates/soulcore/tests/unified_assistance_flow.rs)、[实施验证](void-20261106/design/2026-10-19-unified-assistance-implementation.md) |
 
-**W1–W5 基础层：** 以下能力此前在 `b66f093a1407887eb873fe33defe984906252d29` 上续写，保留其原计划和实现边界；不是本轮测试数字的来源。入口为 [HTML 框架页](../framework-design.html) 与[剩余模块计划](../design/2026-10-16-remaining-implementation.md)。
+**W1–W5 基础层：** 以下能力此前在 `b66f093a1407887eb873fe33defe984906252d29` 上续写，保留其原计划和实现边界；不是本轮测试数字的来源。入口为 [HTML 框架页](void-20261106/framework-design.html) 与[剩余模块计划](void-20261106/design/2026-10-16-remaining-implementation.md)。
 
 | 模块 | 当前实现与边界 | 源码入口 |
 | --- | --- | --- |
@@ -27,25 +27,25 @@
 
 W2 的 64 KiB 上限由实际请求所用 JSON serializer 计算完整脱敏请求的字节数；超限按整条记忆裁剪，并重算预览、引用、保留 UUID 与 Owner 勾选。它不是 token 数，也不授予长期用途或研究许可。起草及人物摘要继续使用 prepare / 锁外 execute / complete，先审计已发生请求再决定接收；旧结果和已显示来源在相关变更后失效。已发许可仍可能完成出网，失效不等于撤回已发字节。
 
-W3/W4 的来源选择已补提交后刷新：新 namespace 在提交事务中持久化，页面由共享回执变化重读选项，切页期间提交完成同样生效。初读和显式核对沿同一有归属的读取路径，旧成功/失败不得覆盖新列表；读取错误只提示重试，不改变持久提交结果。界面不自动选择来源，下一次准备仍由用户明确选择。见[修复与验证](../design/2026-10-16-import-source-refresh.md)。
+W3/W4 的来源选择已补提交后刷新：新 namespace 在提交事务中持久化，页面由共享回执变化重读选项，切页期间提交完成同样生效。初读和显式核对沿同一有归属的读取路径，旧成功/失败不得覆盖新列表；读取错误只提示重试，不改变持久提交结果。界面不自动选择来源，下一次准备仍由用户明确选择。见[修复与验证](void-20261106/design/2026-10-16-import-source-refresh.md)。
 
-W5 的候选可通过既有 contact/evidence UUID 定位到唯一当前关系和指定证据元数据，使用已有标识提示并聚焦关系标题。最多 64 个唯一引用、8192 字符；超过容量不生成精确链接，也不裁剪后冒称完整依据。定位只核对当前元数据存在，不认证历史陈述仍最新，不解密原始材料或自动请求摘要。连续性回归、页面时序及现代导入审计修复见[计划与结果](../design/2026-10-16-workflow-continuity.md)。
+W5 的候选可通过既有 contact/evidence UUID 定位到唯一当前关系和指定证据元数据，使用已有标识提示并聚焦关系标题。最多 64 个唯一引用、8192 字符；超过容量不生成精确链接，也不裁剪后冒称完整依据。定位只核对当前元数据存在，不认证历史陈述仍最新，不解密原始材料或自动请求摘要。连续性回归、页面时序及现代导入审计修复见[计划与结果](void-20261106/design/2026-10-16-workflow-continuity.md)。
 
-D76 将有效 bundle 中一个联系人的完整可信 A2 统计接入独立本次起草上下文，与手写记忆互斥，不转换成 memory。默认本地核对，另选 includeCounts 后才把匿名派生计数纳入既有 E1 最终预览与单次批准。完整统计及引用通过既有实际 JSON 预算或整项拒绝，准备/派发/接收均复验完整来源；元数据定位子集不能充当用途许可。页面和端点不获得来源原文；统计引用不为整篇生成草稿逐句背书。见[契约与实际结果](../design/2026-10-16-insight-draft-context.md)、[Session 实现](../../crates/soulcore/src/commands/session_insight.rs)与[起草面板](../../apps/desktop/src/routes/DraftInsights.tsx)。
+D76 将有效 bundle 中一个联系人的完整可信 A2 统计接入独立本次起草上下文，与手写记忆互斥，不转换成 memory。默认本地核对，另选 includeCounts 后才把匿名派生计数纳入既有 E1 最终预览与单次批准。完整统计及引用通过既有实际 JSON 预算或整项拒绝，准备/派发/接收均复验完整来源；元数据定位子集不能充当用途许可。页面和端点不获得来源原文；统计引用不为整篇生成草稿逐句背书。见[契约与实际结果](void-20261106/design/2026-10-16-insight-draft-context.md)、[Session 实现](../../crates/soulcore/src/commands/session_insight.rs)与[起草面板](../../apps/desktop/src/routes/DraftInsights.tsx)。
 
-D77 为有精确现代导入索引的证据提供单条本地来源核对：先读元数据，再明确选择一条消息。每次重验当前 self↔peer 关系、Graph 用途、事件的真实 namespace / sender / 会话与密钥，身份及正文解封前核对真实密封行归属和长度。旧数据缺索引、遗忘、撤销或超出查看容量时不猜来源。单条纯文本只供当前页面核对，关闭、来源或地址变化清除并拒收迟到结果；不进入 D76、Memory、E1 或研究。身份解封与消息正文读取分开，元数据路径不打开正文。具体阶段与实际结果见[方案](../design/2026-10-16-local-evidence-view.md)和 STATUS，入口为[核心读取](../../crates/soulcore/src/commands/sources.rs)与[查看面板](../../apps/desktop/src/routes/EvidenceSourceViewer.tsx)。
+D77 为有精确现代导入索引的证据提供单条本地来源核对：先读元数据，再明确选择一条消息。每次重验当前 self↔peer 关系、Graph 用途、事件的真实 namespace / sender / 会话与密钥，身份及正文解封前核对真实密封行归属和长度。旧数据缺索引、遗忘、撤销或超出查看容量时不猜来源。单条纯文本只供当前页面核对，关闭、来源或地址变化清除并拒收迟到结果；不进入 D76、Memory、E1 或研究。身份解封与消息正文读取分开，元数据路径不打开正文。具体阶段与实际结果见[方案](void-20261106/design/2026-10-16-local-evidence-view.md)和 STATUS，入口为[核心读取](../../crates/soulcore/src/commands/sources.rs)与[查看面板](../../apps/desktop/src/routes/EvidenceSourceViewer.tsx)。
 
 本轮未改变 T4D/A0–A3、默认出网或只起草不代发边界。静态 Tauri 命令断言不能当作原生 IPC；当前环境缺原生 GTK/WebKit 开发依赖。完整 G-L 继续暂缓，G-W/G-M 未运行，Goal 1、正式 Goal 2 与 Wave 1 均未关闭。最终测试数量由 STATUS 记录，本页不预报。
 
 ## 固定历史图与研究基线
 
-以下系统图、操作图及 [architecture.html](../architecture.html) 保留 10 月 15 日固定基线；其中“待迁移”“尚未接入”只描述当时版本。起草图和[起草验证](../design/2026-10-16-draft-implementation.md)、[导入/摘要接线记录](../design/2026-10-16-import-summary-continuation.md)也各有自己的版本范围，不能替代上方 W1–W5 现状。
+以下系统图、操作图及 [architecture.html](void-20261106/architecture.html) 保留 10 月 15 日固定基线；其中“待迁移”“尚未接入”只描述当时版本。起草图和[起草验证](void-20261106/design/2026-10-16-draft-implementation.md)、[导入/摘要接线记录](void-20261106/design/2026-10-16-import-summary-continuation.md)也各有自己的版本范围，不能替代上方 W1–W5 现状。
 
-[打开离线 HTML 架构地图](../architecture.html)：下载后在浏览器打开，可切换四张图、点击节点阅读职责、缩放浏览、筛选 18 个模块，并下载 SVG 或 Mermaid 源文件。页面内嵌全部资源，不自动联网；说明固定在 `b47ddfa`，不是实时状态或 Soul 客户端。
+[打开离线 HTML 架构地图](void-20261106/architecture.html)：下载后在浏览器打开，可切换四张图、点击节点阅读职责、缩放浏览、筛选 18 个模块，并下载 SVG 或 Mermaid 源文件。页面内嵌全部资源，不自动联网；说明固定在 `b47ddfa`，不是实时状态或 Soul 客户端。
 
-历史使用框架与算法提案：[交互研究 HTML](../framework-design.html) / [详细设计](../design/2026-10-15-usage-framework.md)。独立评审的参考算法、目标流程 SVG/Mermaid 与实验记录保持非生产研究范围；HTML 顶部另列最新接线状态。
+历史使用框架与算法提案：[交互研究 HTML](void-20261106/framework-design.html) / [详细设计](void-20261106/design/2026-10-15-usage-framework.md)。独立评审的参考算法、目标流程 SVG/Mermaid 与实验记录保持非生产研究范围；HTML 顶部另列最新接线状态。
 
-历史图更新日期：2026-10-15。以下各图描述固定基线 `9d3cd300c19c996f9edabf337c9d359fcb594bc3` 的改动；“已实现”指该版本源码能力，不代表当前全部实现或全部平台验收。依据见[架构审查](../reviews/2026-10-15-architecture-review.md)和[验证记录](../reviews/2026-10-15-validation.md)。
+历史图更新日期：2026-10-15。以下各图描述固定基线 `9d3cd300c19c996f9edabf337c9d359fcb594bc3` 的改动；“已实现”指该版本源码能力，不代表当前全部实现或全部平台验收。依据见[架构审查](void-20261106/reviews/2026-10-15-architecture-review.md)和[验证记录](void-20261106/reviews/2026-10-15-validation.md)。
 
 Soul 是本地桌面应用：React WebView 负责表达，Tauri 连接同一应用的 Rust 核心，领域 crate 在核心进程内协作。下图中的分组不是微服务，也不代表独立部署。WebView 的平台进程安排由 Tauri/WebView 运行时决定；这里不把整个桌面应用说成严格的单操作系统进程。
 
@@ -81,7 +81,7 @@ flowchart TD
     EGRESS -->|"受控网络边界"| ENDPOINT["用户指定端点"]
 ```
 
-[查看 SVG](../architecture/current-system.svg) · [Mermaid 源文件](../architecture/current-system.mmd)
+[查看 SVG](void-20261106/architecture/current-system.svg) · [Mermaid 源文件](void-20261106/architecture/current-system.mmd)
 
 根 [Cargo workspace](../../Cargo.toml) 的 18 个 crate 按职责分组如下；桌面 [Tauri workspace](../../apps/desktop/src-tauri/Cargo.toml) 独立构建，不计入这 18 个。
 
@@ -131,7 +131,7 @@ flowchart TD
     AUDIT --> RECEIPT["回执分别呈现提交、清理、审计"]
 ```
 
-[查看 SVG](../architecture/forget-flow.svg) · [Mermaid 源文件](../architecture/forget-flow.mmd)
+[查看 SVG](void-20261106/architecture/forget-flow.svg) · [Mermaid 源文件](void-20261106/architecture/forget-flow.mmd)
 
 [ForgetScope](../../crates/soul-store/src/forget.rs) 使用既有 UUID，不保存正文，不序列化到 IPC，也不新增哈希协议或表。它包括内容密钥、记忆、联系人、证据、存活推断、sealed blob ID 和影响统计。保证范围限定于当前单 writer、共享 store guard 模型；未来增加独立 writer 时，必须把重验纳入存储销毁事务。
 
@@ -173,7 +173,7 @@ flowchart TD
     COMMITLOCK -.->|"保护已有提交"| ADMIT
 ```
 
-[查看 SVG](../architecture/request-lifecycle.svg) · [Mermaid 源文件](../architecture/request-lifecycle.mmd)
+[查看 SVG](void-20261106/architecture/request-lifecycle.svg) · [Mermaid 源文件](void-20261106/architecture/request-lifecycle.mmd)
 
 | 页面 | 实际规则 | 代码入口 |
 | --- | --- | --- |
@@ -217,7 +217,7 @@ flowchart TD
     end
 ```
 
-[查看 SVG](../architecture/target-execution.svg) · [Mermaid 源文件](../architecture/target-execution.mmd)
+[查看 SVG](void-20261106/architecture/target-execution.svg) · [Mermaid 源文件](void-20261106/architecture/target-execution.mmd)
 
 三个阶段先放在 `soulcore` 内部模块中，保留现有领域 crate 和单 writer，不新增微服务：
 
@@ -233,8 +233,8 @@ flowchart TD
 
 ## 5. 不随架构图改变的约束
 
-[PRODUCT_LOCK](../PRODUCT_LOCK.md)、[DECISIONS](../DECISIONS.md)、[算法决议](../algorithms/DECISION.md)、[SECURITY](../SECURITY.md) 和 [ACCEPTANCE](../ACCEPTANCE.md) 继续作为权威。无 E0；E1 保留用户指定 origin、redactor、单次批准与拒绝；只起草不发送；文件功能只读预览；审计不含正文；推断证据可解引用；用户纠正优先。
+[PRODUCT_LOCK](../PRODUCT_LOCK.md)、[DECISIONS](../DECISIONS.md)、[算法决议](../algorithms/DECISION.md)、[SECURITY](../SECURITY.md) 和 [ACCEPTANCE](void-20261106/ACCEPTANCE.md) 继续作为权威。无 E0；E1 保留用户指定 origin、redactor、单次批准与拒绝；只起草不发送；文件功能只读预览；审计不含正文；推断证据可解引用；用户纠正优先。
 
-历史图对应测试见[验证记录](../reviews/2026-10-15-validation.md)，最新实现与验证见 [STATUS](../STATUS.md)。根 Rust workspace 测试不能代替独立 Tauri workspace；局部通过不代替 G-L、G-W 或真实人工 G-M，也不宣布 Goal 1、正式 Goal 2 或 Wave 1 关闭。
+历史图对应测试见[验证记录](void-20261106/reviews/2026-10-15-validation.md)，最新实现与验证见 [STATUS](../STATUS.md)。根 Rust workspace 测试不能代替独立 Tauri workspace；局部通过不代替 G-L、G-W 或真实人工 G-M，也不宣布 Goal 1、正式 Goal 2 或 Wave 1 关闭。
 
 四个 `.mmd` 是对应图的可编辑源文件；本文内嵌 Mermaid 与其保持一致，SVG 为同源导出展示版本。

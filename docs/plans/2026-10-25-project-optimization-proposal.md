@@ -40,7 +40,7 @@ Soul 的长期目标是整合本人授权的信息，在本机形成可积累、
 | 选材局限 | [selection.rs](../../crates/soul-memory/src/selection.rs) 第347–445行、[task_context.rs](../../crates/soul-memory/src/task_context.rs)：显式候选中的匹配与固定字段规则；当前不是自然语言理解和全库自动召回。 |
 | 服务现状 | [Runtime](../../crates/soul-runtime/src/lib.rs) 第25行起、[ownership](../../crates/soul-runtime/src/ownership.rs) 第282行起、[API](../../crates/soul-api/src/lib.rs) 第82行起、[writes](../../crates/soul-api/src/writes.rs) 第52行起：共享Session owner和受限API。 |
 | 质量边界 | [template.rs](../../crates/soul-draft/src/template.rs) 第9行起、[STATUS](../STATUS.md)：T1不读消息正文；已有真实T3观察仍不等于作者效用或事实质量通过。 |
-| 研究与执行 | [研究暂停](../design/2026-10-22-open-task-flow.md#暂停检查点2026-10-22)、[D107实验计划](../design/2026-10-20-research-experiment.md)、[记录规则](../operations/repository-workflow.md#记录与周期整理)、[API实施规划](2026-10-25-s1-api-implementation.md)：已有记录/安全能力和未实施范围。 |
+| 研究与执行 | [研究暂停](../archive/void-20261106/design/2026-10-22-open-task-flow.md#暂停检查点2026-10-22)、[D107实验计划](../archive/void-20261106/design/2026-10-20-research-experiment.md)、[记录规则](../operations/repository-workflow.md#记录与周期整理)、[API实施规划](2026-10-25-s1-api-implementation.md)：已有记录/安全能力和未实施范围。 |
 
 项目已有可保留的模块边界；“架构不清楚”主要表现为实现、设计、当前任务与验收状态没有被一致呈现。没有足够证据要求推倒核心或拆成微服务。工作树规模和文件长度也不能独立证明缓慢原因或代码有缺陷。
 

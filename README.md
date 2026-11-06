@@ -83,17 +83,16 @@ Soul/
     ├── plans/         实施计划
     ├── operations/    开发、记录与 CI 操作
     ├── product/       产品说明入口
-    ├── design/        具体设计、调研与执行回执
-    ├── architecture/  架构方案、图源与导出图
+    ├── design/        具体设计、调研与执行回执（2026-10-23 以后）
+    ├── architecture/  本地 API 说明与 OpenAPI 文档
     ├── algorithms/    算法权威
     ├── schemas/       数据契约与既有 lock
-    ├── reviews/       独立审查与修复记录
-    ├── gates/         版本和平台验收证据
-    ├── archive/       已归档的旧版状态、计划、架构与执行文档
-    └── history/       原版本历史快照
+    ├── reviews/       独立审查与修复记录（2026-10-23 以后）
+    ├── gates/         旧门禁运行说明（运行记录已作废）
+    └── archive/       已归档的旧版状态、计划与架构；void-20261106/ 是 D130 作废的旧文档
 ```
 
-当前架构见 [ARCHITECTURE](docs/ARCHITECTURE.md)；共享 runtime/types、合成 API、预览确认与事件刷新的启动及边界见[本地 API](docs/architecture/local-api.md)。[离线架构地图](docs/architecture.html)、[使用闭环与算法展示](docs/framework-design.html)和[历史总览](docs/project-overview.html)保留各自页内版本，不实时代表当前客户端。
+当前架构见 [ARCHITECTURE](docs/ARCHITECTURE.md)；共享 runtime/types、合成 API、预览确认与事件刷新的启动及边界见[本地 API](docs/architecture/local-api.md)。旧的三张 HTML 展示页（离线架构地图、使用闭环与算法展示、历史总览）以及 2026-10-22 及以前的设计、评审、路线与验收文档已按 D130 作废，见[作废归档](docs/archive/void-20261106/README.md)。
 
 ## 许可
 

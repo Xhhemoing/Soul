@@ -22,13 +22,13 @@
 
 | 文件 | 用途 | 主要引用方 |
 | --- | --- | --- |
-| `gate-win.ps1` | 完整 G-W 门禁（发布前，D119） | [gates/README](../docs/gates/README.md)、[repository-workflow](../docs/operations/repository-workflow.md)、ACCEPTANCE |
+| `gate-win.ps1` | 完整 G-W 门禁（发布前，D119） | [gates/README](../docs/gates/README.md)、[repository-workflow](../docs/operations/repository-workflow.md)；原 ACCEPTANCE 已作废（D130），发布前重新制定验收 |
 | `install-smoke.ps1` | 安装与 headless smoke | `gate-win.ps1`、`justfile` 的 `smoke-lint`、`crates/soulcore/tests/install_smoke_script.rs`、桌面安装钩子 |
 | `test-install-smoke-*.ps1` | `install-smoke.ps1` 的回归测试 | 只由 `crates/soulcore/tests/install_smoke_script.rs` 调用 |
-| `author-manual-checklist.md` | G-M 作者手动清单 | ACCEPTANCE、gates、repository-workflow、PLAN_INDEX |
+| `author-manual-checklist.md` | G-M 作者手动清单，已作废（D130），只作历史证据 | `gate-win.ps1` 与 `soul-headless` 仍输出这个路径，所以留在原处 |
 | `read-research-retention.py` | 研究留存 ZIP 的独立读取器 | `crates/soulcore/src/commands/research_archive.rs` 和 Rust 测试写死了这个路径 |
-| `task-model-probe.py`、`task-gpt-probe.py`、`task-open-probe.py` | 2026-10-22 研究的 runner（已结束）：前两个属于任务信息与模型比较（HIST-003），`task-open-probe.py` 属于开放任务流程 | `docs/design/2026-10-22-task-model-comparison.md`、`docs/design/2026-10-22-open-task-flow.md`、`scripts/tests/`；三个都会调用真实端点（`task-open-probe.py` 经 `task-gpt-probe.py` 的 `main()`），key 只读显式环境变量 |
-| `probe-forget-presentation.cjs`、`probe-forget-wal.py` | 2026-09-29 遗忘语义的一次性本地探针（已结束） | 仅 [历史进度](../docs/history/SOUL_FORGET_PROGRESS_2026-09-29.md) |
+| `task-model-probe.py`、`task-gpt-probe.py`、`task-open-probe.py` | 2026-10-22 研究的 runner（已结束）：前两个属于任务信息与模型比较（HIST-003），`task-open-probe.py` 属于开放任务流程 | 已作废的 `docs/archive/void-20261106/design/2026-10-22-task-model-comparison.md`、`docs/archive/void-20261106/design/2026-10-22-open-task-flow.md`，以及 `scripts/tests/`；三个都会调用真实端点（`task-open-probe.py` 经 `task-gpt-probe.py` 的 `main()`），key 只读显式环境变量 |
+| `probe-forget-presentation.cjs`、`probe-forget-wal.py` | 2026-09-29 遗忘语义的一次性本地探针（已结束） | 仅 [历史进度](../docs/archive/void-20261106/history/SOUL_FORGET_PROGRESS_2026-09-29.md) |
 
 ## 注意
 

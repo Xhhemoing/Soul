@@ -7,7 +7,7 @@ dataset: DS-008
 metrics: facts_covered_top8, facts_covered_top3
 decision: 待定
 created: 2026-10-21
-source: docs/design/2026-10-21-retrieval-controls.md
+source: docs/archive/void-20261106/design/2026-10-21-retrieval-controls.md
 ---
 
 # HIST-001 检索策略对照（历史补登）

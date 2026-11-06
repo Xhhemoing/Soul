@@ -19,9 +19,9 @@
 | S1 预览与编辑 | 完整脱敏材料预览、Memory导航、焦点和复制状态已有对应版本验证；[原回执 §13](../plans/2026-10-23-long-term-strategy.md)。原生故障完整根因、剪贴板与作者效用闭环仍未关闭。 |
 | 真实材料与独立库 | 已准来源续用；new-02最新7458行/25结构候选/3自动合格/22排除，选中目标6条前文/2缺文字、仍不完整。仅target用于C1、reference不保留，未达评分；不声称跨批正文去重。来源与回执见[S1计划](../plans/2026-10-24-s1-reply-development.md#当前认领首批t3展示与轻量评分2026-10-25)。 |
 | 作者试用与反馈 | [首批展示/轻量评分](../plans/2026-10-24-s1-reply-development.md#当前认领首批t3展示与轻量评分2026-10-25)已实现、91项相关合成回归/浏览器点选及独立评审通过。恢复的new-02在21.197秒后refused/ROUTINE、固定传输failed、无HTTP数字，评分页未开；累计2尝试/0评分/1未开始，真实质量未评。 |
-| 基础能力 | N1–N3 仓库规范化/本地API与 D109 精确范围偏好已有对应实现和检查；分别见[规范化回执](../plans/2026-10-23-repository-normalization.md)、[偏好实施](../design/2026-10-22-core-framework-v1.3-execution.md)。 |
+| 基础能力 | N1–N3 仓库规范化/本地API与 D109 精确范围偏好已有对应实现和检查；分别见[规范化回执](../plans/2026-10-23-repository-normalization.md)、[偏好实施](void-20261106/design/2026-10-22-core-framework-v1.3-execution.md)。 |
 | S1 API 规划 | [实施计划](../plans/2026-10-25-s1-api-implementation.md)仅规划、暂不改代码；本次补列 HTTP 场景 runner 及档案/普通起草/Memory 选材缺口，与 agent 受限接口分开，不以 API 工程替代质量反馈。 |
-| 研究与正式验收 | 数据/模型系列[研究暂停](../design/2026-10-22-open-task-flow.md#暂停检查点2026-10-22)保持。Goal 1、U7、正式 Goal 2、Wave 1 未关闭；G-L 暂缓，G-W/G-M、原生和安装缺口保留。 |
+| 研究与正式验收 | 数据/模型系列[研究暂停](void-20261106/design/2026-10-22-open-task-flow.md#暂停检查点2026-10-22)保持。Goal 1、U7、正式 Goal 2、Wave 1 未关闭；G-L 暂缓，G-W/G-M、原生和安装缺口保留。 |
 
 ## 交付与证据边界
 
@@ -38,4 +38,4 @@
 ## 记录维护
 
 - 周整理启用 2026-10-22，首次到期 2026-10-29；尚无整轮完成记录，本轮只整理 S1 指引与回执。
-- 进度口径与测试安排的文档核验见 [S1 调整](../plans/2026-10-24-s1-reply-development.md#本次文档调整核验)；R4模型与单条作者反馈证据见上方各自回执。旧状态见 [2026-10-24](../archive/STATUS_20261024_before_s1_endpoint.md)、[2026-10-23](../archive/STATUS_20261023.md)及 [history](../history/STATUS_20261020.md)。历史失败和未覆盖项保留。
+- 进度口径与测试安排的文档核验见 [S1 调整](../plans/2026-10-24-s1-reply-development.md#本次文档调整核验)；R4模型与单条作者反馈证据见上方各自回执。旧状态见 [2026-10-24](../archive/STATUS_20261024_before_s1_endpoint.md)、[2026-10-23](../archive/STATUS_20261023.md)及 [history](void-20261106/history/STATUS_20261020.md)。历史失败和未覆盖项保留。

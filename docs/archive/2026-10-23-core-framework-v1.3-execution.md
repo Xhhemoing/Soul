@@ -9,7 +9,7 @@
 ## 本轮交付与依据
 
 - Word：`C:/Users/86080/Downloads/Soul核心框架_v1.3.docx`；以 v1.2 原件为基础，保留 0–10 节、8.1、附录和 11 张表。v1.1、v1.2 原件保留。
-- 审核依据：[v1.1 五层审核](../reviews/2026-10-22-core-framework-v1.1-review.md)、[v1.2 增量审核](../reviews/2026-10-22-core-framework-v1.2-review.md)。既有权威仍为 PRODUCT_LOCK、DECISIONS、ROADMAP、SECURITY 与 ACCEPTANCE。
+- 审核依据：[v1.1 五层审核](void-20261106/reviews/2026-10-22-core-framework-v1.1-review.md)、[v1.2 增量审核](void-20261106/reviews/2026-10-22-core-framework-v1.2-review.md)。既有权威仍为 PRODUCT_LOCK、DECISIONS、ROADMAP、SECURITY 与 ACCEPTANCE。
 - 本轮起点：`codex/soul-rebuild-20261019`，HEAD `c5be3ed3aaa09b6ef5e2a8861a07d7c7c1fa8b46`。业务源码无 dirty；STATUS、PLAN_INDEX、开放任务暂停记录和两轮审核记录已有未提交变更，均保留。
 - 证据目录：`E:/SoulSyntheticLab/framework-v1.3-20261022/`。源副本、逐段修订映射、提取文本、代码取证、渲染及失败记录只在本机保存，不暗示已随仓库发布。
 
@@ -142,7 +142,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Draft UI tests failed' }
 | 并行取证 | 数据与任务路径分别只读核对；未构建或运行未来验收。数据调查的一次无匹配搜索退出 1，随后定位成功，均留痕 | `execution-data-*`、`execution-loop-*` |
 | Word 内容与结构 | bundled Python OOXML 定点修改；最终 71 段、71 单元格修订，11 张表结构及段落样式保留，仅 document.xml 改变。首次 namespace 比较失败在写入前停止，修正比较方法后退出 0 | `revise_framework.py`、`revision-map.json`、`authoring-attempt*.log`、`structural-validation.json` |
 | 渲染与视觉 | bundled renderer 缺 LibreOffice 退出 1；隐藏 Microsoft Word 16 只读导出成功，Poppler PNG 成功，最终 15 页全部目视检查。修复行对应和交叉引用，调整列宽与分页 | `reference-render-attempt*.log`、`final-render-attempt*.log`、`png-render*.log`、`visual-qa.md` |
-| 独立核验 | F1–F5 与结构／范围定向复核；初始编辑失效缺口修正后无剩余具体阻塞。142 项修订逐项匹配；映射辅助脚本一次索引错误退出 1，修正后退出 0；初始发现与失败均保留 | [文档核验记录](../reviews/2026-10-22-core-framework-v1.3-revision.md)、`v1.3-independent-review*` |
+| 独立核验 | F1–F5 与结构／范围定向复核；初始编辑失效缺口修正后无剩余具体阻塞。142 项修订逐项匹配；映射辅助脚本一次索引错误退出 1，修正后退出 0；初始发现与失败均保留 | [文档核验记录](void-20261106/reviews/2026-10-22-core-framework-v1.3-revision.md)、`v1.3-independent-review*` |
 | 文件与范围交付 | 原 v1.2 和开放任务暂停记录逐字节比较，章节／表格／语义锚点和本地链接核对；最终复制到 Downloads 后再次核对字节 | `validate-delivery.py`、`final-validation.json`、`delivery-checks.log` |
 
 全部证据路径相对于本节开头的外部持久目录。没有运行业务测试、正式门禁、模型或真实数据，也未提交发布。上轮 233 项局部回归不计入本轮新能力验证。实施方案仍待上述三项决定；文档修订没有解除已有研究暂停。
@@ -187,7 +187,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Draft UI tests failed' }
 | `cargo clippy -p soul-store -p soul-store-api -p soul-profile -p soul-memory -p soul-draft -p soulcore --lib --locked -- -D warnings` | 0 | `core-clippy.log`；所列生产 lib，不称全 targets Clippy |
 | `cargo clippy --manifest-path apps/desktop/src-tauri/Cargo.toml --lib --locked -- -D warnings` | 0 | `desktop-clippy.log`；独立桌面生产 lib |
 | 定向 rustfmt；两 workspace `cargo fmt … --check`；`cargo run -q -p xtask --locked -- schema-freeze --check` / `e0-audit` / `denylist-audit`；`git diff --check` | 全部 0 | `format-targeted.log`、`final-static.log`；沿既有检查，不增门禁 |
-| 独立源码评审及定向复审 | 完成；非命令活动无虚构退出码 | [独立评审](../reviews/2026-10-22-scoped-register-implementation.md)。清单漏项与两项 UI 异步问题修复，无剩余静态阻塞 |
+| 独立源码评审及定向复审 | 完成；非命令活动无虚构退出码 | [独立评审](void-20261106/reviews/2026-10-22-scoped-register-implementation.md)。清单漏项与两项 UI 异步问题修复，无剩余静态阻塞 |
 
 主线程文件读取中还出现一次 PowerShell rg 通配路径不成立，已改为目录 `-g` 定位；文档 patch 一次因只匹配了段落前半句失败且未写入，后续用完整行修正。UI worker 的取证与一次保存后误入 token 失败见 `ui-inspection.log`；评审两次定位失败见评审记录。均保留事实，不冒充业务失败或伪造缺失的原始终端副本。最终候选 tracked diff/新增文件副本与状态保存到 `final-candidate.patch`、`final-source/`、`final-status.txt`，未提交源码由这些材料和工作区共同定位。
 
@@ -263,7 +263,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Draft UI tests failed' }
 
 状态和已应用/已保存偏好中的来源链接使用 `#/memory?memory_id=<UUID>`，用户点击后精确打开对应 Memory；普通 `#/memory` 列表继续可用。非法参数不自动读另一条；返回 ID 不符不展示正文。已有编辑/两步遗忘入口继续使用，读链接本身不触发写入。若离页清理或来源变化使读取失效，用户可点击“重新读取此地址”，不会后台自动重试。
 
-本轮实现位于 Session scoped 模块及真实 Tauri 命令注册，前端 `core.ts`、`DraftScopedVoice.tsx`、`Memory.tsx`、`memoryTarget.ts`、`router.tsx` 和对应测试；没有改 `App.tsx`、`memoryRequests.ts`、schema 或依赖。两个实现者按路径分工，构建由主线程统一执行，[独立评审的发现与修复](../reviews/2026-10-22-scoped-register-implementation.md#后续一当前偏好核对与精确记忆导航2026-10-22)已归档。
+本轮实现位于 Session scoped 模块及真实 Tauri 命令注册，前端 `core.ts`、`DraftScopedVoice.tsx`、`Memory.tsx`、`memoryTarget.ts`、`router.tsx` 和对应测试；没有改 `App.tsx`、`memoryRequests.ts`、schema 或依赖。两个实现者按路径分工，构建由主线程统一执行，[独立评审的发现与修复](void-20261106/reviews/2026-10-22-scoped-register-implementation.md#后续一当前偏好核对与精确记忆导航2026-10-22)已归档。
 
 本轮工程实现、独立静态评审和上述运行验证已完成：最终根相关 39、限定合成桌面 137（2 项真实采集 filtered）、全前端 744 项通过，所列 lint/Clippy/格式/既有审计及生产构建均通过。阶段状态为已实现、已评审、限定范围已验证；仍为 dirty 源码，不标正式 GATED/INTEGRATED。先前失败、中断、错误假设和不同候选的通过记录全部保留，不叠加重复运行的数量。
 
@@ -311,7 +311,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Draft UI tests failed' }
 
 Memory 精确链接的原生点击、普通编辑停用、遗忘确认/取消、托盘恢复、真正退出与重启持久化均未完成。此前 Session/真实 IPC/jsdom 通过记录保留，但不能替代这些原生观察。当前这批没有确认业务源码缺陷或实施业务修复。启动脚本/路径检查器改动属于验收工具修正，首次未知退出保留。
 
-`scoped_review` 已独立核对上述初段至 X/work；没有最终签发整个矩阵。其指出 `ui/actions.jsonl` 有 166 个前导 NUL，不能当合法 JSONL 整体解析，原件保留，不静默覆盖；逐步 JSON 和 PNG 独立保存。评审者一次误读根目录 actions 文件退出 1，随后定位正确 `ui/actions.jsonl`，详见外部 `investigation-and-scope.txt` 与[独立记录](../reviews/2026-10-22-scoped-register-implementation.md#后续二windows-合成交互初段证据核对)。
+`scoped_review` 已独立核对上述初段至 X/work；没有最终签发整个矩阵。其指出 `ui/actions.jsonl` 有 166 个前导 NUL，不能当合法 JSONL 整体解析，原件保留，不静默覆盖；逐步 JSON 和 PNG 独立保存。评审者一次误读根目录 actions 文件退出 1，随后定位正确 `ui/actions.jsonl`，详见外部 `investigation-and-scope.txt` 与[独立记录](void-20261106/reviews/2026-10-22-scoped-register-implementation.md#后续二windows-合成交互初段证据核对)。
 
 ## 后续三：本地 API 化可行性与建议
 

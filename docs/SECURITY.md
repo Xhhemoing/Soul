@@ -43,7 +43,7 @@ DPAPI → KEK → DB DEK → 每单元 CK。正文字段 AEAD，AAD=行 id+字�
 | 内容遗忘 | `crates/soul-store/src/forget.rs` | 提交前失败回滚；内容密钥销毁、墓碑和推断失据；提交后清理/审计问题不得伪装成“什么都没发生” |
 | 应用级导入事务 | `crates/soulcore/src/commands/session.rs` 的 `commit_import` | 导入、审计和图谱重建在同一事务边界内；失败不得留下部分导入 |
 | 研究预览 | `crates/soul-store/src/research_preview.rs` | 按主体及逐行用途限制过滤；第三人行数为零，预览不写导出文件 |
-| D107 本机研究留存 | `soul-store/research_retention`、`soulcore/session_research_retention`、`soul-local-files`；[实现与验证范围](design/2026-10-20-research-experiment.md#第二批实现选择2026-10-20) | 独立一次确认、当前来源/授权/CK 复验、事务内发布、不覆盖目标、发布前取消与未提交文件清理；独立明文副本不随库内遗忘删除 |
+| D107 本机研究留存 | `soul-store/research_retention`、`soulcore/session_research_retention`、`soul-local-files`；[实现与验证范围](archive/void-20261106/design/2026-10-20-research-experiment.md#第二批实现选择2026-10-20)（已按 D130 作废，只作出处；现以代码与测试为准） | 独立一次确认、当前来源/授权/CK 复验、事务内发布、不覆盖目标、发布前取消与未提交文件清理；独立明文副本不随库内遗忘删除 |
 
 规矩（沿用 D57 的版本纪律）：
 

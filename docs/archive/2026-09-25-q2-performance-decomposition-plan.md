@@ -1,6 +1,6 @@
 # Q2 Performance Decomposition Implementation Plan
 
-> 历史计划（2026-09-25）：2026-11-04 随 `codex/branch-convergence-20260927` 补入归档，原路径为 `docs/superpowers/plans/2026-09-25-q2-performance-decomposition.md`。下文步骤与授权描述仅属原版本；当前队列见 [STATUS](../STATUS.md)，测量记录见 [Q2 回执](../reviews/2026-09-25-q2-performance-decomposition.md)。
+> 历史计划（2026-09-25）：2026-11-04 随 `codex/branch-convergence-20260927` 补入归档，原路径为 `docs/superpowers/plans/2026-09-25-q2-performance-decomposition.md`。下文步骤与授权描述仅属原版本；当前队列见 [STATUS](../STATUS.md)，测量记录见 [Q2 回执](void-20261106/reviews/2026-09-25-q2-performance-decomposition.md)。
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox syntax for tracking.
 

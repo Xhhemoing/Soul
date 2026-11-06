@@ -7,7 +7,7 @@ dataset: DS-008
 metrics: facts_covered, unusable_conditions
 decision: 待定
 created: 2026-10-21
-source: docs/design/2026-10-21-evidence-stopping.md
+source: docs/archive/void-20261106/design/2026-10-21-evidence-stopping.md
 ---
 
 # HIST-002 取材停止条件（历史补登）

@@ -7,7 +7,7 @@ dataset: DS-002
 metrics: diagnosis_correct, false_sufficient, cost_per_task_usd
 decision: 待定
 created: 2026-10-22
-source: docs/design/2026-10-22-task-model-comparison.md
+source: docs/archive/void-20261106/design/2026-10-22-task-model-comparison.md
 ---
 
 # HIST-003 任务必需信息判断与模型比较（历史补登）

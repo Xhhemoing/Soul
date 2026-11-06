@@ -68,7 +68,7 @@
 | 5 | `core.ts` 与 `fakeCore.ts` 一致性测试：导出函数集合与签名一致 | 缺函数或签名漂移时测试失败 | 不需要 |
 | 6 | 14 个研究探针迁出 `soulcore/tests`，`cargo test -p soulcore` 只留产品测试 | 迁移前后测试一一对应 | 不需要 |
 | 7 | `ipc_roundtrip.rs` 拆进已有的 `tests/ipc_roundtrip/` 子模块；`session.rs` 按重整计划 §4.4 只在触及时局部拆 | 纯移动，测试数不变 | 不需要 |
-| 8 | 文档减负：`handoff.md` 只留当前恢复入口，历史回合移入 `docs/history/`；“当前执行顺序”只留长计划一处 | 链接与锚点检查无缺失 | 不需要 |
+| 8 | 文档减负：`handoff.md` 只留当前恢复入口，历史回合移入 `docs/archive/`；“当前执行顺序”只留长计划一处 | 链接与锚点检查无缺失 | 不需要 |
 
 ## 5. 暂不做
 

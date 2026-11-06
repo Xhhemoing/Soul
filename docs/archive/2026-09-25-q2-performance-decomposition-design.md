@@ -1,6 +1,6 @@
 # Q2 Performance Decomposition Design
 
-> 历史设计（2026-09-25）：2026-11-04 从分支原路径 `docs/superpowers/specs/2026-09-25-q2-performance-decomposition-design.md` 补入归档，正文保留原测量范围。实施计划见 [归档计划](2026-09-25-q2-performance-decomposition-plan.md)，结果见 [测量回执](../reviews/2026-09-25-q2-performance-decomposition.md)；不代表当前候选复测。
+> 历史设计（2026-09-25）：2026-11-04 从分支原路径 `docs/superpowers/specs/2026-09-25-q2-performance-decomposition-design.md` 补入归档，正文保留原测量范围。实施计划见 [归档计划](2026-09-25-q2-performance-decomposition-plan.md)，结果见 [测量回执](void-20261106/reviews/2026-09-25-q2-performance-decomposition.md)；不代表当前候选复测。
 
 ## Purpose
 
