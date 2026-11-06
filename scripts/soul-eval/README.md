@@ -16,11 +16,11 @@
 ## 停止与数据边界
 
 - `Bridge` 遇到 401/403、批准拒绝或拒绝生成时锁存停止，之后不再派发（`eval_common.py`）。
-- 只有三种结构化模式（`--paired-reply`、`--context-eval`、`--speaker-eval`）由 `dispatch_policy.py` 按账本判定连续传输失败、累计失败率和已知 tokens 上限；tokens 上限写在 `run.py` 里（300 万 / 450 万），各实验的阈值也记在实验卡里。中断的用例记为 `interrupted_unknown`，不自动重试。
-- 普通 `--track` 模式没有派发策略和 tokens 上限：第一次传输失败就锁存为 fatal，其余用例不再派发。
+- 四种结构化模式（`--paired-reply`、`--context-eval`、`--speaker-eval`、`--judge-calibration`）由 `dispatch_policy.py` 按账本判定连续传输失败、累计失败率和已知 tokens 上限；上限固定在 `run.py` 里（配对合计、上下文、说话人各 300 万，校准 100 万），均不超过 D124 的单次 300 万，各实验的阈值也记在实验卡里。中断的用例记为 `interrupted_unknown`，不自动重试。
+- 普通 `--track` 模式按同一账本限制已知 tokens（`--token-limit`，默认且最多 3,000,000），第一次传输失败就锁存为 fatal，其余用例不再派发。
 - `--out` 等私有输出必须在仓库外（`PRIVATE_OUTPUT_MUST_BE_OUTSIDE_REPOSITORY`）。正文、检查点和账本只留在那里，报告只写指标、用例 id 和联系人哈希。
 - `run.py`、`build_sets.py`、`mcp_server.py` 的真实调用需要显式 `--approved-egress`，并按 AGENTS 与 D123/D124 由作者授权。`probe_status.py` 没有这个开关：环境变量里有 key 就会直接发 1 次真实生成，成功后再发 1 次裁判，运行它本身就是真实外发。key 只经环境变量传给桥接进程；`--key-env` 的默认值不一致：`run.py`、`build_sets.py` 为 `SOUL_EVAL_API_KEY`，`mcp_server.py`、`probe_status.py` 为 `XHH_API_KEY`。
-- 已知问题：`mcp_server.py` 在 401、批准拒绝或拒绝生成时锁存停止，但 403 不停（`eval_common.py` 对 401 和 403 都停）。MCP 冻结期间没有真实运行；启用前需修复并做独立评审。
+- `mcp_server.py` 与 `eval_common.py` 共用拒绝分类，401、403、批准拒绝或拒绝生成都锁存停止（`5a1aed3`）；MCP 冻结期间没有真实运行。
 
 ## 测试
 

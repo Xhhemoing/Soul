@@ -10,9 +10,9 @@
 - 备份：`refs/backup/20261106-workspace-consolidation/` 下 4 条引用，分别是旧现场、Codex 工作树、q203 残留的完整快照，以及 voice 原 HEAD `604bfc2`。仓外 `E:/Project/Soul-longrun-logs/workspace-consolidation-20261106/` 有 `workspace-backup.bundle`（含上述引用与 main，`git bundle verify` 通过）及移除前的 worktree 列表、status 与引用清单。恢复单个文件用 `git restore --source=<备份引用> -- <路径>`，恢复整个现场用 `git worktree add --detach <新目录> <备份引用>`。
 - 保留：`refs/t3/*`、`refs/codex/*` 与 4 个 stash；`soul-integration-20261029`、`soul-pilot-cleanup` 中 Codex 的名称标记文件；其他项目的 Codex 工作树；本目录被忽略的缓存（`target/`、`node_modules` 等）。T3 Code 或 Codex 中绑定旧路径的会话已找不到原目录，继续开发请在本目录新开会话。
 - 影响：引用 `E:/Project/Soul-voice` 或 Codex 工作树的作者命令，改在本目录运行。`replay_eval_bridge` 与 `soul_eval_bridge` 原是 10-31 旧构建，同日稍后已按 test profile 重建（含 11-04 加固与 D131 模型白名单）。
-- 同日稍后：D130 把 2026-10-22 及以前的文档移入 `docs/archive/void-20261106/` 作废；D131 统一并存冲突（D124 两份原文合并为更严格的一条、M1-6 由语音 D1–D4 取代、评测栈禁用 gpt-5.6-sol），并实际运行两个桥的 Rust 测试与两套 Python 单测。下方各节提到的 D124 冲突、M1-6 与旧桥构建以此为准，当前状态看 [STATUS](docs/STATUS.md)。
+- 同日稍后：D130 把 2026-10-22 及以前的文档移入 `docs/archive/void-20261106/` 作废；D131 统一并存冲突（D124 两份原文合并为更严格的一条、M1-6 由语音 D1–D4 取代、评测栈禁用 gpt-5.6-sol、主栈单次 token 上限降到 3,000,000），并实际运行两个桥的 Rust 测试与两套 Python 单测。下方各节提到的 D124 冲突、M1-6 与旧桥构建以此为准，当前状态看 [STATUS](docs/STATUS.md)。
 
-本轮只做 Git 引用、文件比对与文档检查，未运行应用测试、构建、真实采集或模型请求，未 push。下一阶段见[开发建议](docs/plans/2026-11-06-next-stage-recommendations.md)。
+收敛本身只做 Git 引用、文件比对与文档检查，未运行应用测试、构建、真实采集或模型请求；D131 的重建与测试见上一条。均未 push。下一阶段见[开发建议](docs/plans/2026-11-06-next-stage-recommendations.md)。
 
 ## 分支清理与恢复入口（2026-11-04）
 

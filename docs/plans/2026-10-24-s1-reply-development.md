@@ -2,6 +2,8 @@
 
 日期：2026-10-24（America/Los_Angeles）。本页是 D112 战略下的 S1 技术切片计划；当前状态仍以 [STATUS](../STATUS.md) 为准。采纳范围见 [ADR-004 / D113](../decisions/ADR-004-s1-reply-development.md)。
 
+> 2026-11-06（D131）：按 D124，作者评分不再是 Memory 等后续增量的前置；先后顺序只以[长计划](2026-10-28-long-run-development-plan.md)为准。下文复用的原生验收清单（`scripts/author-manual-checklist.md`）已按 D130 作废。
+
 ## 目标与来源
 
 作者要求依据 `C:/Users/86080/Downloads/Soul-深度分析与S1实施方案-2026-10-24.md` 调整项目并继续开发。原文件作为分析输入，不整体复制成第二份产品权威。起点为 `codex/soul-review-20261024` / `300ad958aa5b512fe70cb897b4db49310e15cb8d`，开工工作树干净。本轮沿用此临时开发分支与两个 workspace 的现有缓存路径。

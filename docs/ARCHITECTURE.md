@@ -59,7 +59,7 @@
 
 桌面 `apps/desktop/src-tauri` 是独立 Cargo workspace（src 非空行约 5.1k、tests 约 8.0k），依赖 soulcore、runtime、types、api。根 workspace 的 4 个测试（`soulcore/tests/assistance_runtime_driver.rs`、`notification_runtime_driver.rs`、`unified_assistance_crash.rs`、`unified_assistance_flow.rs`）经 `#[path]` 直接编译桌面的 `assistance_runtime`、`notification_runtime`、`notification_transport` 模块，改这些模块时也要跑根 workspace 的对应测试。
 
-三线评测 harness 在 `scripts/soul-eval/`（Python），经 `crates/soulcore/examples/soul_eval_bridge.rs` 调用生产的 `soulcore::capabilities`、脱敏、单次批准与出网。本人声音回放位于 `scripts/soul-eval/voice/`，另经 `replay_eval_bridge.rs`；它的批准接线、审计、姓名表和错误分类缺口见 [STATUS](STATUS.md)，不能沿用三线桥的安全接线结论。生产起草默认仍是 `DRAFTING_INSTRUCTION_V2`，`DraftV3` 只被评测桥和测试引用。MCP 适配目前只在 `scripts/soul-eval/mcp_server.py`（只提议，按计划冻结），`soul-api` 没有 MCP 端点。
+三线评测 harness 在 `scripts/soul-eval/`（Python），经 `crates/soulcore/examples/soul_eval_bridge.rs` 调用生产的 `soulcore::capabilities`、脱敏、单次批准与出网。本人声音回放位于 `scripts/soul-eval/voice/`，另经 `replay_eval_bridge.rs`；它的批准接线、派发前审计、姓名表脱敏和固定错误分类已在 `5cbd7bc` 补齐，真实入口须显式 `--identifiers` 表，现状见 [STATUS](STATUS.md)。生产起草默认仍是 `DRAFTING_INSTRUCTION_V2`，`DraftV3` 只被评测桥和测试引用。MCP 适配目前只在 `scripts/soul-eval/mcp_server.py`（只提议，按计划冻结），`soul-api` 没有 MCP 端点。
 
 ## 4. 演进原则
 

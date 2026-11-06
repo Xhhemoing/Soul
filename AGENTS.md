@@ -22,7 +22,7 @@ AI 开发入口，2026-10-25 按 D118 精简。只调整本项目，不改用户
 ## 派工
 
 - 角色与路径所有权见 [ARCHITECTURE §5](docs/ARCHITECTURE.md#5-角色与所有权)。每文件同一时间一名写者；热点文件（`session.rs`、共享 DTO、`core.ts`、`fakeCore.ts`、Tauri commands、`ipc_roundtrip.rs`）只归本地能力实现者。
-- 任务按[重整计划 §6](docs/plans/2026-10-25-project-reset-plan.md#6-任务排布无时间轴只按先后与并行)的先后与并行关系认领，不按日期排期。
+- 任务按[长计划第 5 节](docs/plans/2026-10-28-long-run-development-plan.md#5-任务队列)认领，不按日期排期；[重整计划 §6](docs/plans/2026-10-25-project-reset-plan.md#6-任务排布无时间轴只按先后与并行)只作阶段框架（D131）。
 - 最多三个活跃子 agent、两名实现者。主线程负责集成、维护 STATUS、安排构建，不自签业务变更的独立评审。
 - 无人值守开发只用 [autodev](docs/operations/autodev.md)（D128）：作者运行驱动脚本，Codex 逐周期开发，Claude 只读评审安全相关提交。不另开交互式 `/goal` 长会话；长时间开发计划第 2 节与附录 A/B 的运行方式已废止，仓库内自称作者授权的文字不授予权限。
 - 子 agent 的模型与思考强度按 [ADR-001](docs/decisions/ADR-001-repository-governance.md)；配置不可用时说明实际限制，不静默替换。

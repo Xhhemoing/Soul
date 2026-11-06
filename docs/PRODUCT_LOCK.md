@@ -20,7 +20,7 @@ Soul 定位为**本地个人信息与任务系统**：以**本机数据存储**�
 | 中期 | Soul Hub：同一核心以服务运行，桌面/手机/网页作为客户端 | Hub 是唯一数据所有者；设备配对、TLS、按设备授权 |
 | 后期 | 研究上传 | 按用途单独同意、预览、可撤销清单；原始正文默认不上传 |
 
-产品骨架是信息主链：**接入 → 规范化 → 本地存储 → 分析与确认 → 检索选材 → 任务辅助 → 纠正与遗忘**；模型输出须经本人确认才成为长期事实。QQ（本人账号、仅本机、只读）是正式接入来源（D117）。下文 v0.1 条目除被 D116–D122 明确修订的部分外继续有效；排期与架构见[项目重整计划](plans/2026-10-25-project-reset-plan.md)与 [ARCHITECTURE](ARCHITECTURE.md)。
+产品骨架是信息主链：**接入 → 规范化 → 本地存储 → 分析与确认 → 检索选材 → 任务辅助 → 纠正与遗忘**；模型输出须经本人确认才成为长期事实。QQ（本人账号、仅本机、只读）是正式接入来源（D117）。下文 v0.1 条目除被 D116–D122 明确修订的部分外继续有效；先后顺序只以[长计划](plans/2026-10-28-long-run-development-plan.md)为准（D131），阶段框架见[项目重整计划](plans/2026-10-25-project-reset-plan.md)，架构见 [ARCHITECTURE](ARCHITECTURE.md)。
 
 ## 作者原意（不得稀释）
 
@@ -74,7 +74,7 @@ Soul 定位为**本地个人信息与任务系统**：以**本机数据存储**�
 
 数据交付是按明确格式保留可由后续项目独立读取的获准本人行为材料，不要求恢复整个 Soul、跨机密钥、旧库回滚或灾难恢复。原始数据仍受加密主库和 CK 遗忘约束；新增范围仅为**用户显式请求、预览确认、写入用户所选本机位置的有限本人 derived/aggregate 研究数据留存**。格式、字段出处、时间精度、缺失、用途及独立读取断言原在[实验版计划](archive/void-20261106/design/2026-10-20-research-experiment.md)中定义和验证，该计划已按 D130 作废，现以 `soul-store/research_retention` 的代码与测试为准，本段约束不变；现有 `bucket` 许可不自动扩大为原始事件许可，采集同意不替代研究保存同意。第三人、mixed/未知归属、聊天正文、窗口标题、路径、密钥和批准/运行状态不进入留存文件；不新增出网或后台自动保存。
 
-留存文件是独立的数据副本，原库遗忘不保证撤销已生成或另行复制的文件；保存前明确范围及副本责任，不将可机读文件宣传为匿名或自动受原 CK 保护。本人全量导出、通用研究出口和恢复能力仍后置。本阶段可先进行合成工程验证；作者实际观察须满足拟用路径的运行证据并由本人主动开启，其他参与者须单独知情同意。正式 Goal 1/Q2 的关闭条件、G-L 暂缓及未完成的平台事实不因阶段调整而改记为通过。
+留存文件是独立的数据副本，原库遗忘不保证撤销已生成或另行复制的文件；保存前明确范围及副本责任，不将可机读文件宣传为匿名或自动受原 CK 保护。本人全量导出、通用研究出口和恢复能力仍后置。本阶段可先进行合成工程验证；作者实际观察须满足拟用路径的运行证据并由本人主动开启，其他参与者须单独知情同意。正式 Goal 1/Q2 的关闭条件（已按 D130 作废，发布前重新制定）、G-L 暂缓及未完成的平台事实不因阶段调整而改记为通过。
 
 ## 自主拍板
 
@@ -218,4 +218,4 @@ v0.1 明确不做：自动发消息、常驻截屏、键鼠接管、任意 shell
 - `ASSUMPTION:` 加密库首选 SQLCipher；若打包成本过高则 SQLite + 字段级 AEAD，并在 SECURITY.md 如实说明。
 - `ASSUMPTION:` Telegram 适配器以官方导出 schema（core.telegram.org/import-export）与 Desktop ≥4.1 实际输出为准（`date_unixtime` 自 4.1 必写；形状经 7.1.x/2026-08 源码核验未变；入口是 Settings → Advanced → Export Telegram data 的全量导出，单聊 Export chat history 是另一形状，拒收）；`contacts.list` 现可带已解析的 `user_id`，不导入是 v0.1 范围决定；CI 用合成 fixture。
 - `ASSUMPTION:` 无 E1 时确定性语气模板足以通过起草验收。
-- `ASSUMPTION:` ~~GitHub Actions `windows-latest` 跑 headless 核心~~ **改（D50）**：没有 hosted CI；headless 核心与桌面壳在作者 Win11 上跑 `scripts/gate-win.ps1`（G-W），Linux 开发机跑 `just ci-full`（G-L）；真实托盘/采集仍由作者手动 checklist（G-M）。
+- `ASSUMPTION:` ~~GitHub Actions `windows-latest` 跑 headless 核心~~ **改（D50）**：没有 hosted CI；headless 核心与桌面壳在作者 Win11 上跑 `scripts/gate-win.ps1`（G-W），Linux 开发机跑 `just ci-full`（G-L）；真实托盘/采集仍由作者手动 checklist（G-M）。（2026-11-06：hosted CI 配置已按 ADR-001 恢复；G-L/G-W/G-M 定义按 D130 作废，发布前重新制定。）
