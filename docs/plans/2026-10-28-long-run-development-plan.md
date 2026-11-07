@@ -157,15 +157,16 @@ M3、M4 是测量基础设施，M1 的项都在等作者时可以先做；M5 必
 | E-3 | 完成（8dab052） | — | 保持现有E0规则/范围；lab测试移标准tests保留53项，新6项纯Origin检查；作者显式Origin与固定loopback结构校验，59项和原E0通过 | scripts/s1-http-lab/相关入口/测试/说明 | 是（作者入口） |
 | E-4 | 完成（34a889a） | — | 旧CPED两个脚本401/403首次锁存、取消queued和透传；HTTP尝试串行1，7项AST/fake与完整222项通过，未运行真实入口 | EXP-006两脚本及新增test_cped_refusal.py | 是（停止语义） |
 | N-3 | 完成（`4b341ae`） | — | 2026-11-06 作者指示“先完善目前已有的”，确认[开发建议](2026-11-06-next-stage-recommendations.md) 4.4 的本机合成项入队（N-x 对应其第 x 项）。A15 现状测试：D109 说明记忆可被手选，勾选后标题与说明进入 E1；查出说明里的联系人内部 UUID 进入预览与请求，修为 `known_identifiers` 登记全部联系人编号（含已遗忘），补洞察路径与已遗忘联系人两项测试。A15 产品方向待作者；说明文字不再写编号另起一项 | `soulcore/src/commands/draft.rs` 的 known_identifiers；新测试 `a15_scoped_preference_e1_boundary.rs` | 是（脱敏） |
-| N-3 续 | 实现完成（未提交），独立评审中 | N-3 | 独立评审的应改项：`soul-policy` 的 `scrub_identifiers` 先替换全部名字再替换账号，名字落在编号内部（如 `bead`、`55`）会先把编号拆开，余下片段仍外发；改为名字与账号统一按长度从长到短替换，已写的占位不再参与匹配（顺带修 `李雷` 先于 `李雷雷` 留下“雷”），补 4 项反例与 1 项端到端测试；耗时约每个登记字符串每 4 KB 文本 1.5 µs，约为旧循环的 1.3 倍。D109 说明是否不再写编号见 #19 | `soul-policy/src/redactor.rs` 与测试、a15 测试、`draft.rs` 一句过时说明 | 是（soul-policy） |
+| N-3 再续 | 实现中 | N-3 续 | 独立评审发现的旧有同类漏洞：一字符名字（`1`、`-`、`.`，QQ 昵称常见）先被占位，会把未登记的手机号、邮箱拆碎，手机号与邮箱规则再也认不出，碎片照样外发（`138-0013-8000` → `138[姓名已占位]0013[姓名已占位]8000`）。改为先在原文上找出规则命中与登记命中的位置，合并重叠区间后一次替换；顺带修部分重叠（`AB` 与 `BCD`）和去空格名字未再次规范化 | `soul-policy/src/redactor.rs` 与测试 | 是（soul-policy） |
+| N-3 续 | 完成（`5971fd0`），独立评审通过 | N-3 | 独立评审的应改项：`soul-policy` 的 `scrub_identifiers` 先替换全部名字再替换账号，名字落在编号内部（如 `bead`、`55`）会先把编号拆开，余下片段仍外发；改为名字与账号统一按长度从长到短替换，已写的占位不再参与匹配（顺带修 `李雷` 先于 `李雷雷` 留下“雷”），补 4 项反例与 1 项端到端测试；耗时约每个登记字符串每 4 KB 文本 1.5 µs，约为旧循环的 1.3 倍。D109 说明是否不再写编号见 #19 | `soul-policy/src/redactor.rs` 与测试、a15 测试、`draft.rs` 一句过时说明 | 是（soul-policy） |
 | N-5 | 完成 | — | `core.ts` 与 `fakeCore.ts` 一致性测试（`8fda8f8`）：替身选项签名与 core 函数不符时 tsc 点名报错；逐个调用 core 导出，替身漏答或答了命令表外的命令即失败；不经 IPC 与故意不代答的导出列明原因。vitest 3 项、tsc、eslint 通过；改坏签名与命令名的反例均失败 | `apps/desktop/src/core.fakeCore.test.ts`；`fakeCore.ts` 未改 | 否 |
 | N-8 | 完成 | — | handoff 减负：根目录 `handoff.md` 只留 11-06 恢复入口（216→19 行），11-04 及以前 200 行原文逐字移入[交接历史存档](../archive/2026-11-06-handoff-history.md)，长计划三处旧锚点改指存档；本地链接与锚点检查 80 处无缺失 | `handoff.md`、`docs/archive/2026-11-06-handoff-history.md`、本计划 | 否 |
 | N-9 | 完成（`67a98d2`） | — | 裁判型号进评测记录：运行配置与每条结果记 `models`（生成、裁判）；同目录续跑、`--resume-from` 导入（检查点与旧 reply-V2 报告两条路）、复用 C12 缓存时型号不同或缺失即拒绝（`RESUME_MODEL_MISMATCH`、`CACHE_MODEL_MISMATCH`，#17）；voice 评测与 D1 在校准裁判不一致时以 `CALIBRATION_MODEL_MISMATCH` 停止，校准与评测报告记生成与裁判。独立评审两轮通过；主评测 Python 232 项、voice 75 项通过。遗留：`build_sets.py` 的 selfqa 题集与公开报告不记型号。`scripts/soul-eval/` 交给“语音 D2–D4 入口”与 N-10 | `scripts/soul-eval/` 的 Python 与测试 | 是（停止语义） |
-| N-4 | 可做（排在 V5-1 修复的编译之后） | — | denylist 改名第一步：`E1Purpose::EvaluationScore` → `EvaluationQuality`、`EVALUATION_SCORE_INSTRUCTION` → `EVALUATION_QUALITY_INSTRUCTION`（`e1.rs` 与回放桥），7 处命中清掉 5 处；发给模型的文字逐字不变，`E1Purpose` 不落盘、不进审计 | `soul-policy/src/e1.rs`、`soulcore/examples/replay_eval_bridge.rs` 与测试 | 是（soul-policy） |
+| N-4 | 完成（`8a3c497`），独立评审通过；denylist 7 处降到 2 处 | — | denylist 改名第一步：`E1Purpose::EvaluationScore` → `EvaluationQuality`、`EVALUATION_SCORE_INSTRUCTION` → `EVALUATION_QUALITY_INSTRUCTION`（`e1.rs` 与回放桥），7 处命中清掉 5 处；发给模型的文字逐字不变，`E1Purpose` 不落盘、不进审计 | `soul-policy/src/e1.rs`、`soulcore/examples/replay_eval_bridge.rs` 与测试 | 是（soul-policy） |
 | N-4 续 | 等“语音 D2–D4 入口” | N-4 | 回放桥操作名 `"score"` → `"quality"`，同一提交改 `voice/` 的 `evaluation.py`、`test_bridge_wire.py`、`test_runner.py` 三处并重建回放桥；新运行的请求文件与账本键会写 `quality`，旧 `score` 请求不再能重放。`voice/` 归 D2–D4 写者，落地后再做，或由该写者一并带上；剩下的“评分”见 #18 | 上述 Rust 与三处 Python | 是 |
-| N-6 | 可做（排在 N-4 之后） | — | 研究探针迁出 soulcore/tests：`collect_probe` 留下；其余 13 个（48 个文件、88 项测试，其中 68 项现在默认跑）移入 `tests/research/`，由 `research-probes` 特性开启（`[[test]]` 加 `required-features`，不改锁）。其中约 9 项经真实 Session 检查遗忘、权限与脱敏，为不减少覆盖，CI 加一步 `--features research-probes`；更新 DS-008 路径与检查入口表 | `crates/soulcore/Cargo.toml`、`tests/research/`、`ci.yml`、`research/datasets/registry.md`、`docs/operations/repository-workflow.md` | 否 |
-| N-7 | 可做（排在 N-6 之后；与桌面编译同排） | — | ipc_roundtrip 拆进已有子模块，纯移动，测试数不变 | 桌面 `ipc_roundtrip.rs` 及子模块 | 否 |
-| V5-1 | 实现完成（`c1f99ca`）；独立评审通过附 2 项应修，修复中：带手选记忆时不用 D109 人物／场合偏好、辅助事项材料拒绝（PRODUCT_LOCK 第 9 行与已确认说明）；模板没用到的记忆不记为引用 | D132 | v0.5 主流程首个切片：三本账按固定顺序组合，冲突可见，一次性要求不留存，接入本地确定性模板（模板第二行按本次意图写立场；婉拒、暂缓两句与 E1 立场一致，暂缓不许诺稍后回复）；合成场景 S1–S6 通过：过去常答应这次婉拒、锁定正式而推测随意、一次性要求不留存、纠正后下一次改变、遗忘后已准备材料作废、E1 材料不变 | soul-draft 新模块、模板与离线起草；soulcore 起草命令与 `session_scoped_preferences.rs` 新方法；新测试 | 是（遗忘/失效） |
+| N-6 | 完成（`6e53325`）；13 个探针 68 项通过、20 项忽略，与迁出前相同 | — | 研究探针迁出 soulcore/tests：`collect_probe` 留下；其余 13 个（48 个文件、88 项测试，其中 68 项现在默认跑）移入 `tests/research/`，由 `research-probes` 特性开启（`[[test]]` 加 `required-features`，不改锁）。其中约 9 项经真实 Session 检查遗忘、权限与脱敏，为不减少覆盖，CI 加一步 `--features research-probes`；更新 DS-008 路径与检查入口表 | `crates/soulcore/Cargo.toml`、`tests/research/`、`ci.yml`、`research/datasets/registry.md`、`docs/operations/repository-workflow.md` | 否 |
+| N-7 | 可做（排在 N-3 再续之后；与桌面编译同排） | — | ipc_roundtrip 拆进已有子模块，纯移动，测试数不变 | 桌面 `ipc_roundtrip.rs` 及子模块 | 否 |
+| V5-1 | 完成（`c1f99ca`，评审应修 `33d4f8e`，独立复审通过）：带手选记忆时不用 D109 人物／场合偏好、辅助事项材料拒绝（PRODUCT_LOCK 第 9 行与已确认说明）；模板没用到的记忆不记为引用 | D132 | v0.5 主流程首个切片：三本账按固定顺序组合，冲突可见，一次性要求不留存，接入本地确定性模板（模板第二行按本次意图写立场；婉拒、暂缓两句与 E1 立场一致，暂缓不许诺稍后回复）；合成场景 S1–S6 通过：过去常答应这次婉拒、锁定正式而推测随意、一次性要求不留存、纠正后下一次改变、遗忘后已准备材料作废、E1 材料不变 | soul-draft 新模块、模板与离线起草；soulcore 起草命令与 `session_scoped_preferences.rs` 新方法；新测试 | 是（遗忘/失效） |
 
 ### 5.1 预批准池（2026-10-29 作者批准）
 
@@ -520,6 +521,12 @@ if ($PSVersionTable.PSEdition -ne 'Core') { throw '需要 pwsh；停止，不退
 - 2026-11-06 N-9 裁判型号进评测记录（`67a98d2`）：配置与每条结果记生成、裁判型号，续跑、导入与复用缓存时型号不同或缺失即拒绝；voice 校准裁判不一致时以固定码停止，报告记型号；独立评审两轮通过（应修 2 项与小项已改）。
   验证：主评测 Python 232 项、voice 75 项 exit 0；8 处修复逐一撤回时对应测试均失败；线路测试经真实回放桥核对生成与各评判步骤的型号。只用合成数据与本机回环，没有真实调用。
   遗留：selfqa 题集与公开报告不记型号；N-9 之前的运行与缓存不能再续跑或复用（#17）；V5-1 两项应修与 N-3 续进行中。
+- 2026-11-06 N-3 续登记字符串从长到短替换（`5971fd0`）：名字与账号合成一张表从长到短替换，已写的占位不再参与匹配，短名字不再把联系人编号或更长的名字拆开；独立评审通过，注释小项已改。
+  验证：soul-policy 111、soul-egress 25、soul-draft 118、soulcore 8 个测试程序 183 项、fmt 与严格 Clippy exit 0；4 项反例在旧代码上失败。只用合成数据。
+  遗留：一字符名字仍会拆碎未登记的手机号与邮箱、部分重叠时留下碎片，均为旧有问题，转 N-3 再续。
+- 2026-11-06 V5-1 评审应修（`33d4f8e`）、N-4 改名（`8a3c497`）、N-6 探针迁出（`6e53325`）：带手选记忆不用 D109 人物／场合偏好，辅助事项材料以已有拒绝码拒绝，模板未用的记忆不记引用，婉拒句改为“这次我没法答应”；`EvaluationScore` 等两处改名，提示词逐字不变；13 个研究探针移入 `tests/research/`，CI 另设一步照跑。三项独立评审均通过。
+  验证：soul-draft 118、soulcore 受影响 5 个测试程序 36 项、soul-policy 111、探针 68 通过 20 忽略、fmt 与严格 Clippy exit 0；三处新保护逐一改坏时对应测试均失败；denylist 剩 2 处（#18、N-4 续）。只用合成数据。
+  遗留：根与桌面完整 workspace 未跑，放到集成步骤；N-3 再续实现中，N-7 在其后。
 
 ## 附录 A：`/goal` 文本（已废止，见 D128）
 
