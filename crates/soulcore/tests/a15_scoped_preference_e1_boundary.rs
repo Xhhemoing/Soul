@@ -13,17 +13,17 @@
 use serde_json::Value;
 use soul_draft::memory_context::LOCAL_MEMORY_PLACEHOLDER;
 use soul_memory::{MemoryPrivacyClass, SelectionOutcome};
-use soul_policy::redactor::ACCOUNT_PLACEHOLDER;
+use soul_policy::redactor::{Redactor, ACCOUNT_PLACEHOLDER, NAME_PLACEHOLDER};
 use soul_schema::{
-    common::SchemaVersion,
+    common::{SchemaVersion, SealedSubject},
     contact::{ContactClass, SoulContact},
     memory::{ForgetState, MemoryType},
 };
 use soul_store_api::import::{ImportSourceKind, LegacyImportChoice};
-use soul_store_api::{ForgetOps, ForgetUnit, GraphStore};
+use soul_store_api::{BlobStore, ForgetOps, ForgetUnit, GraphStore, SealRequest};
 use soul_testkit::fixtures;
 use soul_testkit::mock_llm::{MockLlm, RecordedRequest};
-use soulcore::commands::draft::E1DraftPlan;
+use soulcore::commands::draft::{known_identifiers, E1DraftPlan};
 use soulcore::commands::memory::NewMemory;
 use soulcore::commands::session::{
     AssistanceContextView, AssistanceItemDetail, AssistanceItemRequest, CreateAssistanceGoal,
@@ -472,4 +472,70 @@ fn a_forgotten_contacts_id_in_an_owner_memory_is_placeheld() {
         .unwrap();
     assert_eq!(plan.prepared.endpoint_owner_ids, vec![kept]);
     assert_id_placeheld(&mut f, &plan.prepared.plan, &written);
+}
+
+/// Every contact id is registered as an account and every active third
+/// party's label as a name, so a contact called `bead` puts a name inside
+/// `PERSON`. The id still reaches the endpoint only as the account
+/// placeholder, with no piece of it left beside a name placeholder.
+#[test]
+fn a_contact_named_inside_the_persons_id_leaves_the_id_whole() {
+    let mut f = fixture();
+    {
+        let shared = f.session.store().unwrap();
+        let mut store = shared.lock().unwrap();
+        let named = Uuid::now_v7();
+        let label = store
+            .seal(SealRequest::new(
+                Uuid::now_v7(),
+                named,
+                "display_label_ref",
+                SealedSubject::ThirdParty,
+                b"bead".to_vec(),
+            ))
+            .unwrap();
+        store
+            .put_contact(SoulContact {
+                schema_version: SchemaVersion,
+                contact_id: named,
+                contact_class: ContactClass::ThirdParty,
+                display_label_ref: Some(label),
+                identifiers: None,
+                forget_state: ForgetState::Active,
+            })
+            .unwrap();
+        let known = Redactor::new(known_identifiers(&store).unwrap());
+        assert_eq!(known.scrub_identifiers("bead"), NAME_PLACEHOLDER);
+    }
+    let written = format!("答应过联系人 {} 下周回电。", f.person);
+    let kept = f
+        .session
+        .write_memory(&NewMemory {
+            memory_type: "commitment".into(),
+            title: "回电".into(),
+            summary: written.clone(),
+        })
+        .unwrap();
+    let kept = Uuid::parse_str(&kept.memory_id).unwrap();
+    let context = f
+        .session
+        .prepare_memory_context(by_id(kept))
+        .unwrap()
+        .context_id
+        .expect("an owner memory is selectable")
+        .to_string();
+    let plan = f
+        .session
+        .prepare_draft_with_memory(PASTE, &context, &[kept], false)
+        .unwrap();
+    assert_eq!(plan.prepared.endpoint_owner_ids, vec![kept]);
+    assert_id_placeheld(&mut f, &plan.prepared.plan, &written);
+    let sent = f.endpoint.requests().pop().unwrap();
+    for piece in ["a15ca1ed", "facade0b1e55"] {
+        assert!(
+            !sent.body.contains(piece),
+            "`{piece}` reached E1: {}",
+            sent.body
+        );
+    }
 }

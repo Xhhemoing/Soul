@@ -545,3 +545,96 @@ fn a_year_range_and_a_fullwidth_date_are_placeheld_too_and_that_is_the_trade() {
         "这份材料覆盖 201\u{2013}206，别记错。",
     );
 }
+
+/// A contact id, which is registered as an account for every contact. It has
+/// no run of seven digits, so what happens to it here is the identifier set's
+/// doing and not the phone shape's.
+const CONTACT_ID: &str = "a15ca1ed-bead-7cab-bfed-facade0b1e55";
+
+/// A name that occurs inside somebody's contact id.
+///
+/// A name has no minimum length, so a contact can be called `bead`, `55` or
+/// `-`, and each of those occurs inside the id above. The id has to go whole,
+/// as the account: placeholding the name inside it first leaves pieces the
+/// account no longer matches, and those pieces are the id on the wire.
+#[test]
+fn a_name_inside_a_registered_id_leaves_the_id_whole() {
+    for name in ["bead", "55", "-"] {
+        let redactor = Redactor::new(
+            KnownIdentifiers::new()
+                .with_name(name)
+                .with_account(CONTACT_ID),
+        );
+        let redacted =
+            redactor.redact_for_e1(&[own(&format!("{name} 答应过联系人 {CONTACT_ID} 下周回电。"))]);
+        assert_eq!(
+            redacted.as_str(),
+            format!("{NAME_PLACEHOLDER} 答应过联系人 {ACCOUNT_PLACEHOLDER} 下周回电。"),
+            "the name `{name}` split the id",
+        );
+    }
+}
+
+/// Two registered strings, one inside the other.
+///
+/// `李雷` and `李雷雷` can be two people, and `lilei` and `lilei_2026` two
+/// handles. The longer one has to go whole: placeholding the shorter one
+/// inside it leaves `雷` or `_2026` beside the placeholder, which is the rest
+/// of the other person's name or handle.
+#[test]
+fn the_longer_of_two_registered_strings_is_placeheld_whole() {
+    let redactor = Redactor::new(
+        KnownIdentifiers::new()
+            .with_name("李雷")
+            .with_name("李雷雷")
+            .with_account("lilei")
+            .with_account("lilei_2026"),
+    );
+    let redacted = redactor.redact_for_e1(&[own("李雷雷和李雷都到了，lilei_2026 和 lilei 也在。")]);
+    assert_eq!(
+        redacted.as_str(),
+        format!(
+            "{NAME_PLACEHOLDER}和{NAME_PLACEHOLDER}都到了，{ACCOUNT_PLACEHOLDER} 和 {ACCOUNT_PLACEHOLDER} 也在。"
+        ),
+    );
+}
+
+/// A name that is part of a placeholder's own text.
+///
+/// The placeholders are written in ordinary characters, and a contact can be
+/// called `姓名`, `占位` or `账号`. A placeholder once written is not text a
+/// later name may match: matching into it nests one placeholder inside
+/// another, and the body no longer says what was placeheld.
+#[test]
+fn a_name_spelled_like_placeholder_text_leaves_every_placeholder_whole() {
+    let redactor = Redactor::new(
+        KnownIdentifiers::new()
+            .with_name("丁一")
+            .with_name("姓名")
+            .with_name("占位")
+            .with_name("账号")
+            .with_account(CONTACT_ID),
+    );
+    let redacted = redactor.redact_for_e1(&[own(&format!("丁一把 {CONTACT_ID} 记在账号栏。"))]);
+    assert_eq!(
+        redacted.as_str(),
+        format!("{NAME_PLACEHOLDER}把 {ACCOUNT_PLACEHOLDER} 记在{NAME_PLACEHOLDER}栏。"),
+    );
+}
+
+/// One string registered as a name and as an account.
+///
+/// Names and accounts are matched as one list, so which placeholder such a
+/// string gets is decided by the order of that list, and it is the name's.
+#[test]
+fn a_string_registered_both_ways_is_placeheld_as_a_name() {
+    let redactor = Redactor::new(
+        KnownIdentifiers::new()
+            .with_name("lilei")
+            .with_account("lilei"),
+    );
+    assert_eq!(
+        redactor.redact_for_e1(&[own("找 lilei 聊聊。")]).as_str(),
+        format!("找 {NAME_PLACEHOLDER} 聊聊。"),
+    );
+}

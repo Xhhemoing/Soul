@@ -20,6 +20,7 @@
 //! * [`redact_for_research`] takes no exemption parameter. The absence is the
 //!   enforcement.
 
+use std::cmp::Reverse;
 use std::collections::BTreeSet;
 
 use unicode_normalization::UnicodeNormalization;
@@ -570,17 +571,38 @@ impl Redactor {
         }
     }
 
-    /// Placehold identifiers in a single string, for a label or a file name
-    /// that is not part of a conversation.
+    /// Placehold identifiers in a single string.
+    ///
+    /// Names and accounts are matched as one list, longest first, and never
+    /// inside a placeholder already written. A name has no minimum length and
+    /// an account can be a contact id, so a name can occur
+    /// inside an id (`bead`, `55`, `-`) or inside a longer name (`李雷` in
+    /// `李雷雷`): matched first, it would leave the rest of the longer string
+    /// to travel. A name such as `姓名` matched into `[姓名已占位]` would
+    /// rewrite the placeholder. The sort is stable and names are listed
+    /// first, so a string registered both ways is placeheld as a name.
     pub fn scrub_identifiers(&self, text: &str) -> String {
-        let mut out = normalize(text);
-        for name in &self.identifiers.names {
-            out = out.replace(name.as_str(), NAME_PLACEHOLDER);
+        let text = normalize(text);
+        let mut present: Vec<(&str, &str)> = self
+            .identifiers
+            .names
+            .iter()
+            .map(|name| (name.as_str(), NAME_PLACEHOLDER))
+            .chain(
+                self.identifiers
+                    .accounts
+                    .iter()
+                    .map(|account| (account.as_str(), ACCOUNT_PLACEHOLDER)),
+            )
+            .filter(|&(identifier, _)| text.contains(identifier))
+            .collect();
+        present.sort_by_cached_key(|(identifier, _)| Reverse(identifier.chars().count()));
+        let mut pieces = vec![Piece::Open(text.as_str())];
+        for (identifier, placeholder) in present {
+            pieces = placehold(pieces, identifier, placeholder);
         }
-        for account in &self.identifiers.accounts {
-            out = out.replace(account.as_str(), ACCOUNT_PLACEHOLDER);
-        }
-        scrub_identifier_shapes(&out)
+        let placeheld: String = pieces.iter().map(Piece::as_str).collect();
+        scrub_identifier_shapes(&placeheld)
     }
 
     fn build(&self, turns: &[Turn], exempted: Option<Uuid>) -> RedactedBody {
@@ -615,6 +637,45 @@ impl Redactor {
             draft_sections: None,
         }
     }
+}
+
+/// Part of a string being scrubbed: text a registered identifier may still
+/// match, or a placeholder already written in place of one.
+enum Piece<'a> {
+    Open(&'a str),
+    Placeheld(&'a str),
+}
+
+impl<'a> Piece<'a> {
+    fn as_str(&self) -> &'a str {
+        match *self {
+            Piece::Open(text) | Piece::Placeheld(text) => text,
+        }
+    }
+}
+
+/// Every occurrence of `identifier` in the open pieces replaced by
+/// `placeholder`, as one `str::replace` over each of them would.
+fn placehold<'a>(pieces: Vec<Piece<'a>>, identifier: &str, placeholder: &'a str) -> Vec<Piece<'a>> {
+    let mut out = Vec::with_capacity(pieces.len());
+    for piece in pieces {
+        let Piece::Open(text) = piece else {
+            out.push(piece);
+            continue;
+        };
+        let mut rest = 0;
+        for (start, _) in text.match_indices(identifier) {
+            if start > rest {
+                out.push(Piece::Open(&text[rest..start]));
+            }
+            out.push(Piece::Placeheld(placeholder));
+            rest = start + identifier.len();
+        }
+        if rest < text.len() {
+            out.push(Piece::Open(&text[rest..]));
+        }
+    }
+    out
 }
 
 /// Replace the identifier shapes nobody had to register: e-mail addresses,

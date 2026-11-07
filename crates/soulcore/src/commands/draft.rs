@@ -791,10 +791,7 @@ pub fn closed_session() -> (DraftSession, PolicySession) {
 /// person it names; forgetting leaves their row behind as a tombstone, so the
 /// id is not something the forget destroyed. The scrub matches exact text:
 /// what is registered is the hyphenated lowercase form `Uuid`'s `Display`
-/// writes, and an id retyped in another case or shape is not caught. Names
-/// are scrubbed before accounts, so a registered name that occurs inside an
-/// id — `bead`, `55` — is replaced first and leaves pieces the account no
-/// longer matches.
+/// writes, and an id retyped in another case or shape is not caught.
 ///
 /// Four kinds of row contribute no name, and each omission is a decision:
 ///
