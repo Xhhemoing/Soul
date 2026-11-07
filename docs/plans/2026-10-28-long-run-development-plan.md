@@ -144,9 +144,9 @@ M3、M4 是测量基础设施，M1 的项都在等作者时可以先做；M5 必
 | M1-4 | 等作者私有验证 #4（准备 b7f8932） | M0-3 | 2b 接 D117 现有只读加密读取链：只复用现有入口，不新增取钥、注入或调试路径，不接受解密后的明文副本；合成测试加作者私有运行时上的验证回执 | `scripts/qq-readonly/` 新文件 | 是（D117） |
 | M1-5 | 完成（d93a48d；预登记 0e6cd97） | M1-1 | 裁判校准准备：先登记实验卡（问题、预算、停止条件，status planned）；runner 加换位双判和同位置重判，只复用 EXP-008 已缓存的 40 对草稿、不重新生成；合成/mock 验证；给出作者命令和调用数、tokens 估算 | soul-eval 新模式与测试、`research/experiments/` 新卡片 | 是（改动派发） |
 | M1-6 | 已被 D131 取代 | M1-5 | 不再运行（见 #6）。裁判位置偏差与同位置重判一致性改由[语音计划](2026-10-30-owner-voice-plan.md) D1–D4 用现行主裁判 gpt-6-sol 测量，D4 的报告作为本项证据入库 | 运行记录、实验卡、证据复核 | 是 |
-| 语音 D1–D4 | 等作者 #15 | 语音 D0（完成）；D2–D4 另依赖“语音 D2–D4 入口” | 裁判位置偏差与重判一致性（取代 M1-6）：按[语音计划](2026-10-30-owner-voice-plan.md) D1–D4 运行；D4 报告无论成败先停下交作者，作为 M1-6 证据和 M1-8 的输入。#16 定下之前，提交的记录不带 `contact_hash` | `scripts/soul-eval/voice/`、EXP-006、语音计划、STATUS | 是（真实外发） |
-| 语音 D2–D4 入口 | 可做（等 N-9 落地） | 语音 D0 | 按语音计划的预登记，在 `stability.py` 加 D2、D3、D4 三个阶段（开发建议 4.4 第 11 项）；与 D1 共用会话账本，用量未知或已停止的会话不可续；合成与 loopback 测试，不真实运行 | `scripts/soul-eval/voice/` 的 stability.py 与新测试 | 是（改动派发） |
-| N-10 | 可做（等 N-9 落地） | — | 主栈派发前预留（开发建议 4.4 第 10 项）：`dispatch_policy.py` 按请求预留 tokens，在途与未知用量计入上限，将超即停；`build_sets.py`、`mcp_server.py` 接入同一策略。合成反例先行；完成并评审后改 D131 ② 与 STATUS 中的主栈上限缺口 | `scripts/soul-eval/` 的 dispatch_policy.py、eval_common.py 的派发接线、build_sets.py、mcp_server.py 与测试 | 是（停止语义） |
+| 语音 D1–D4 | 等作者 #15 | 语音 D0（完成）；“语音 D2–D4 入口”（完成）；运行前须重建回放桥 | 裁判位置偏差与重判一致性（取代 M1-6）：按[语音计划](2026-10-30-owner-voice-plan.md) D1–D4 运行；D4 报告无论成败先停下交作者，作为 M1-6 证据和 M1-8 的输入。#16 定下之前，提交的记录不带 `contact_hash` | `scripts/soul-eval/voice/`、EXP-006、语音计划、STATUS | 是（真实外发） |
+| 语音 D2–D4 入口 | 完成（`bced45c`），独立评审三轮加确认通过 | 语音 D0 | 按语音计划的预登记，在 `stability.py` 加 D2、D3、D4 三个阶段（开发建议 4.4 第 11 项）；与 D1 共用会话账本，用量未知或已停止的会话不可续；合成与 loopback 测试，不真实运行 | `scripts/soul-eval/voice/` 的 stability.py 与新测试 | 是（改动派发） |
+| N-10 | 可做 | — | 主栈派发前预留（开发建议 4.4 第 10 项）：`dispatch_policy.py` 按请求预留 tokens，在途与未知用量计入上限，将超即停；`build_sets.py`、`mcp_server.py` 接入同一策略。主桥 `soul_eval_bridge.rs` 发出的请求不带完成上限，须先给它加上限（请求体随之改变，重建主桥并重跑它的测试）。合成反例先行；完成并评审后改 D131 ② 与 STATUS 中的主栈上限缺口 | `scripts/soul-eval/` 的 dispatch_policy.py、eval_common.py 的派发接线、build_sets.py、mcp_server.py 与测试 | 是（停止语义） |
 | M1-7 | 等依赖/作者计数 #5 | M1-3、M1-4 | EXP-010 真实计数入库，与逐例立场交叉，结论写回卡片 | EXP-010 卡片与运行记录 | 否 |
 | M1-8 | 等依赖 | M1-1～M1-5、M1-7、语音 D4 | M1 检查点：更新证据复核与 STATUS；起草 M2 的实验卡（只写设计与功效规划，不运行）；把语音计划 D4 之后的 V0、第二裁判与语音 M2–M6 写入本节；按 2.3 停下 | 证据复核、STATUS、新实验卡 | 否 |
 | M3-1 | 完成（517db99） | M0-3 | 本人对话线：先盘点现有合成测试是否覆盖自问 QA 的构造与评分全链，缺什么补什么；不接真实数据 | `scripts/soul-eval/build_sets.py` 与测试、新合成 fixtures | 否 |
@@ -167,7 +167,7 @@ M3、M4 是测量基础设施，M1 的项都在等作者时可以先做；M5 必
 | N-8 | 完成 | — | handoff 减负：根目录 `handoff.md` 只留 11-06 恢复入口（216→19 行），11-04 及以前 200 行原文逐字移入[交接历史存档](../archive/2026-11-06-handoff-history.md)，长计划三处旧锚点改指存档；本地链接与锚点检查 80 处无缺失 | `handoff.md`、`docs/archive/2026-11-06-handoff-history.md`、本计划 | 否 |
 | N-9 | 完成（`67a98d2`） | — | 裁判型号进评测记录：运行配置与每条结果记 `models`（生成、裁判）；同目录续跑、`--resume-from` 导入（检查点与旧 reply-V2 报告两条路）、复用 C12 缓存时型号不同或缺失即拒绝（`RESUME_MODEL_MISMATCH`、`CACHE_MODEL_MISMATCH`，#17）；voice 评测与 D1 在校准裁判不一致时以 `CALIBRATION_MODEL_MISMATCH` 停止，校准与评测报告记生成与裁判。独立评审两轮通过；主评测 Python 232 项、voice 75 项通过。遗留：`build_sets.py` 的 selfqa 题集与公开报告不记型号。`scripts/soul-eval/` 交给“语音 D2–D4 入口”与 N-10 | `scripts/soul-eval/` 的 Python 与测试 | 是（停止语义） |
 | N-4 | 完成（`8a3c497`），独立评审通过；denylist 7 处降到 2 处 | — | denylist 改名第一步：`E1Purpose::EvaluationScore` → `EvaluationQuality`、`EVALUATION_SCORE_INSTRUCTION` → `EVALUATION_QUALITY_INSTRUCTION`（`e1.rs` 与回放桥），7 处命中清掉 5 处；发给模型的文字逐字不变，`E1Purpose` 不落盘、不进审计 | `soul-policy/src/e1.rs`、`soulcore/examples/replay_eval_bridge.rs` 与测试 | 是（soul-policy） |
-| N-4 续 | 等“语音 D2–D4 入口” | N-4 | 回放桥操作名 `"score"` → `"quality"`，同一提交改 `voice/` 的 `evaluation.py`、`test_bridge_wire.py`、`test_runner.py` 三处并重建回放桥；新运行的请求文件与账本键会写 `quality`，旧 `score` 请求不再能重放。`voice/` 归 D2–D4 写者，落地后再做，或由该写者一并带上；剩下的“评分”见 #18 | 上述 Rust 与三处 Python | 是 |
+| N-4 续 | 可做（“语音 D2–D4 入口”已完成） | N-4 | 回放桥操作名 `"score"` → `"quality"`，同一提交改 `voice/` 的 `evaluation.py`、`test_bridge_wire.py`、`test_runner.py` 三处，以及 `bced45c` 带进的 `stability.py` V0 估算（`V0_STEPS`、`v0_materials`）与 `test_stability.py`，并重建回放桥；`test_v0_operations_are_bridge_operations` 在 V0 操作名不是桥操作名时失败。新运行的请求文件与账本键会写 `quality`，旧 `score` 请求不再能重放；剩下的“评分”见 #18 | 上述 Rust 与 voice 的 Python | 是 |
 | N-6 | 完成（`6e53325`）；13 个探针 68 项通过、20 项忽略，与迁出前相同 | — | 研究探针迁出 soulcore/tests：`collect_probe` 留下；其余 13 个（48 个文件、88 项测试，其中 68 项现在默认跑）移入 `tests/research/`，由 `research-probes` 特性开启（`[[test]]` 加 `required-features`，不改锁）。其中约 9 项经真实 Session 检查遗忘、权限与脱敏，为不减少覆盖，CI 加一步 `--features research-probes`；更新 DS-008 路径与检查入口表 | `crates/soulcore/Cargo.toml`、`tests/research/`、`ci.yml`、`research/datasets/registry.md`、`docs/operations/repository-workflow.md` | 否 |
 | N-7 | 完成（`5c9c6a4`）：4580 行拆成根文件 278 行与 13 个按主题的新子模块，测试名单前后同为 86 项，84 通过、2 项真实采集测试照规定跳过 | — | ipc_roundtrip 拆进已有子模块，纯移动，测试数不变 | 桌面 `ipc_roundtrip.rs` 及子模块 | 否 |
 | V5-1 | 完成（`c1f99ca`，评审应修 `33d4f8e`，独立复审通过）：带手选记忆时不用 D109 人物／场合偏好、辅助事项材料拒绝（PRODUCT_LOCK 第 9 行与已确认说明）；模板没用到的记忆不记为引用 | D132 | v0.5 主流程首个切片：三本账按固定顺序组合，冲突可见，一次性要求不留存，接入本地确定性模板（模板第二行按本次意图写立场；婉拒、暂缓两句与 E1 立场一致，暂缓不许诺稍后回复）；合成场景 S1–S6 通过：过去常答应这次婉拒、锁定正式而推测随意、一次性要求不留存、纠正后下一次改变、遗忘后已准备材料作废、E1 材料不变 | soul-draft 新模块、模板与离线起草；soulcore 起草命令与 `session_scoped_preferences.rs` 新方法；新测试 | 是（遗忘/失效） |
@@ -540,6 +540,9 @@ if ($PSVersionTable.PSEdition -ne 'Core') { throw '需要 pwsh；停止，不退
 - 2026-11-06 集成（`d63ab4a`）：根 workspace 全量测试（跳过 `windows::runs_on_windows`）1970 项中 2 项失败——denylist 自检（剩 2 处，#18 与 N-4 续，预期）与 `soul-api` 凭据文件权限测试；根严格 Clippy、桌面全量测试（跳过三项真实采集）与桌面严格 Clippy 均 exit 0。
   凭据测试失败与本轮改动无关（本轮未改 `soul-api`）：会话终端以管理员身份运行，新文件所有者是 BUILTIN\Administrators，不等于唯一授权账户；普通终端下应通过，未验证。
   遗留：请作者在非管理员 pwsh 里跑 `cargo test -p soul-api --lib --locked windows_file_is_protected` 确认。研究探针步骤（N-6）不在本次集成内，已在 N-6 单独跑过。
+- 2026-11-06 语音 D2–D4 入口（`bced45c`）：`stability.py` 加 D2、D3、D4，与 D1 共用会话账本与上限；停下的会话（含开会话后、第一次派发前就停下与用量超过预留）不再派发，阶段可跳过不可倒回，D4 不派发、停下可重跑；#15 与语音计划的授权材料改为 D1–D4，前提改为在含 `d63ab4a` 的干净工作区重建回放桥。
+  验证：voice Python 108 项通过、无跳过，10 个变异各被对应测试拦下；命令块在 pwsh 7.6.9 与 PowerShell 5.1 下解析无误，现有回放桥被拒；独立只读评审三轮加一次确认（通过），发现均已改。只用合成数据与本机回环，真实调用 0。
+  遗留：回放桥待会话在干净工作区重建并在回执写明 HEAD；D3 的 31 对首次外发、无点域名邮箱漏洞、D1 噪声标志的可比性与容错派发（D3 一次跑完约 18%）待作者定（#15）；N-4 续、N-10 可以开始。
 
 ## 附录 A：`/goal` 文本（已废止，见 D128）
 

@@ -27,7 +27,7 @@
 | `test-install-smoke-*.ps1` | `install-smoke.ps1` 的回归测试 | 只由 `crates/soulcore/tests/install_smoke_script.rs` 调用 |
 | `author-manual-checklist.md` | G-M 作者手动清单，已作废（D130），只作历史证据 | `gate-win.ps1` 与 `soul-headless` 仍输出这个路径，所以留在原处 |
 | `read-research-retention.py` | 研究留存 ZIP 的独立读取器 | `crates/soulcore/src/commands/research_archive.rs` 和 Rust 测试写死了这个路径 |
-| `task-model-probe.py`、`task-gpt-probe.py`、`task-open-probe.py` | 2026-10-22 研究的 runner（已结束）：前两个属于任务信息与模型比较（HIST-003），`task-open-probe.py` 属于开放任务流程 | 已作废的 `docs/archive/void-20261106/design/2026-10-22-task-model-comparison.md`、`docs/archive/void-20261106/design/2026-10-22-open-task-flow.md`，以及 `scripts/tests/`；三个都会调用真实端点（`task-open-probe.py` 经 `task-gpt-probe.py` 的 `main()`），key 只读显式环境变量。不要运行（AGENTS、D131）：`task-model-probe.py` 的 jev 后端发往 `api.typesafe.ai`，既不是 GPT-6/GPT-6.1，也不经指定 origin；`task-gpt-probe.py` 端点写死，型号可选 gpt-6-luna、gpt-6-astra。重跑须作者对该任务另行授权并改用现行型号 |
+| `task-model-probe.py`、`task-gpt-probe.py`、`task-open-probe.py` | 2026-10-22 研究的 runner（已结束）：前两个属于任务信息与模型比较（HIST-003），`task-open-probe.py` 属于开放任务流程 | 已作废的 `docs/archive/void-20261106/design/2026-10-22-task-model-comparison.md`、`docs/archive/void-20261106/design/2026-10-22-open-task-flow.md`，以及 `scripts/tests/`；三个都会调用真实端点（`task-open-probe.py` 经 `task-gpt-probe.py` 的 `main()`），key 只读显式环境变量。不要运行（AGENTS、D131）：`task-model-probe.py` 的 jev 后端发往 `api.typesafe.ai`，既不是 GPT-6/GPT-6.1，也不经指定 origin；`task-gpt-probe.py` 的端点就是指定 origin，但 key 读 `SOUL_PROBE_GPT_KEY` 而不经[共享凭据入口](model-endpoint/README.md)，型号还可选 D124 以外的 gpt-6-luna、gpt-6-astra。重跑须作者对该任务另行授权，并改用共享凭据与现行型号 |
 | `probe-forget-presentation.cjs`、`probe-forget-wal.py` | 2026-09-29 遗忘语义的一次性本地探针（已结束） | 仅 [历史进度](../docs/archive/void-20261106/history/SOUL_FORGET_PROGRESS_2026-09-29.md) |
 
 ## 注意
