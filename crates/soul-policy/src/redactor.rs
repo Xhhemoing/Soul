@@ -734,9 +734,13 @@ fn identifier_shape_end(scalars: &[char], index: usize) -> Option<usize> {
     if is_email_local_char(c) {
         let local_end = run_end(scalars, index, is_email_local_char);
         if scalars.get(local_end) == Some(&'@') {
-            let domain_end = run_end(scalars, local_end + 1, is_domain_char);
-            let domain = &scalars[local_end + 1..domain_end];
-            if domain.contains(&'.') && domain.last().is_some_and(|c| c.is_alphanumeric()) {
+            // A sentence can end right after an address, so the run may
+            // carry a `.` or `-` that belongs to the prose, not the domain.
+            let mut domain_end = run_end(scalars, local_end + 1, is_domain_char);
+            while domain_end > local_end + 1 && !scalars[domain_end - 1].is_alphanumeric() {
+                domain_end -= 1;
+            }
+            if scalars[local_end + 1..domain_end].contains(&'.') {
                 return Some(domain_end);
             }
         }

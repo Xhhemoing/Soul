@@ -670,6 +670,34 @@ fn a_short_name_does_not_split_an_unregistered_shape() {
     assert!(split.is_empty(), "a short name split the shape: {split:?}");
 }
 
+/// An address that ends a sentence.
+///
+/// The `.` or `-` after it belongs to the prose. Read as part of the domain,
+/// it failed the domain check, and only `@example.com.` was caught as a
+/// handle while the local part travelled.
+#[test]
+fn an_address_followed_by_punctuation_is_placeheld_whole() {
+    let leaked: Vec<String> = [
+        (KnownIdentifiers::new(), "写信给 li.lei@example.com.", "."),
+        (KnownIdentifiers::new(), "写信给 li.lei@example.com-", "-"),
+        (KnownIdentifiers::new(), "写信给 li.lei@example.com。", "。"),
+        (
+            KnownIdentifiers::new().with_name("bc").with_name("c-d"),
+            "写信给 x@a.bc-d-",
+            "-",
+        ),
+    ]
+    .into_iter()
+    .map(|(identifiers, text, tail)| (scrubbed(identifiers, text), tail))
+    .filter(|(redacted, tail)| *redacted != format!("写信给 {ACCOUNT_PLACEHOLDER}{tail}"))
+    .map(|(redacted, _)| redacted)
+    .collect();
+    assert!(
+        leaked.is_empty(),
+        "an address was not placeheld whole: {leaked:?}"
+    );
+}
+
 /// Two registered strings that overlap without either containing the other.
 ///
 /// Whichever is placeheld first leaves the other's remainder standing, so the
