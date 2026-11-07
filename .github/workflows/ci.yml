@@ -74,6 +74,8 @@ jobs:
           $ErrorActionPreference = 'Stop'
           cargo clippy --workspace --all-targets --locked -- -D warnings
           if ($LASTEXITCODE -ne 0) { throw 'Root Clippy failed' }
+          cargo clippy -p soulcore --tests --features research-probes --locked -- -D warnings
+          if ($LASTEXITCODE -ne 0) { throw 'Research probe Clippy failed' }
           cargo clippy --manifest-path apps/desktop/src-tauri/Cargo.toml --all-targets --locked -- -D warnings
           if ($LASTEXITCODE -ne 0) { throw 'Desktop Clippy failed' }
 
@@ -115,6 +117,15 @@ jobs:
           $ErrorActionPreference = 'Stop'
           cargo test --workspace --all-targets --locked -- --skip windows::runs_on_windows
           if ($LASTEXITCODE -ne 0) { throw 'Root synthetic tests failed' }
+
+      - name: Research probes on synthetic fixtures
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $probes = (Get-ChildItem -LiteralPath crates/soulcore/tests/research -Filter *.rs).BaseName
+          if ($probes.Count -eq 0) { throw 'No research probes found' }
+          $targets = $probes | ForEach-Object { '--test'; $_ }
+          cargo test -p soulcore --features research-probes --locked @targets
+          if ($LASTEXITCODE -ne 0) { throw 'Research probes failed' }
 
       - name: Desktop tests with real collection excluded
         run: |

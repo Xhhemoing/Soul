@@ -15,6 +15,10 @@ description = "Soul orchestration core. WP01 ships configuration defaults and a 
 [features]
 default = []
 local-validation = []
+# Research probes measure retrieval, selection and research-save designs on
+# synthetic fixtures. They are not product tests, so `cargo test` leaves them
+# out; CI runs them as a step of their own with this feature on.
+research-probes = []
 
 [dependencies]
 soul-schema = { workspace = true }
@@ -57,3 +61,68 @@ rusqlite = { workspace = true, features = ["bundled-sqlcipher-vendored-openssl"]
 [[bin]]
 name = "soul-headless"
 path = "src/bin/soul-headless.rs"
+
+[[test]]
+name = "communication_material_probe"
+path = "tests/research/communication_material_probe.rs"
+required-features = ["research-probes"]
+
+[[test]]
+name = "communication_retrieval_probe"
+path = "tests/research/communication_retrieval_probe.rs"
+required-features = ["research-probes"]
+
+[[test]]
+name = "context_selection_probe"
+path = "tests/research/context_selection_probe.rs"
+required-features = ["research-probes"]
+
+[[test]]
+name = "evidence_stopping_probe"
+path = "tests/research/evidence_stopping_probe.rs"
+required-features = ["research-probes"]
+
+[[test]]
+name = "model01_boundary_probe"
+path = "tests/research/model01_boundary_probe.rs"
+required-features = ["research-probes"]
+
+[[test]]
+name = "open_task_probe"
+path = "tests/research/open_task_probe.rs"
+required-features = ["research-probes"]
+
+[[test]]
+name = "people_view_scale_probe"
+path = "tests/research/people_view_scale_probe.rs"
+required-features = ["research-probes"]
+
+[[test]]
+name = "research_growth_probe"
+path = "tests/research/research_growth_probe.rs"
+required-features = ["research-probes"]
+
+[[test]]
+name = "research_path_probe"
+path = "tests/research/research_path_probe.rs"
+required-features = ["research-probes"]
+
+[[test]]
+name = "research_save_cancel_probe"
+path = "tests/research/research_save_cancel_probe.rs"
+required-features = ["research-probes"]
+
+[[test]]
+name = "retrieval_controls_probe"
+path = "tests/research/retrieval_controls_probe.rs"
+required-features = ["research-probes"]
+
+[[test]]
+name = "task_requirements_probe"
+path = "tests/research/task_requirements_probe.rs"
+required-features = ["research-probes"]
+
+[[test]]
+name = "task_retrieval_probe"
+path = "tests/research/task_retrieval_probe.rs"
+required-features = ["research-probes"]

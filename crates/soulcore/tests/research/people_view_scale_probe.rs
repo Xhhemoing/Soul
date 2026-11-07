@@ -1,6 +1,7 @@
 //! Bounded warm-read diagnostic for graph loading and complete people metadata.
 //! No latency threshold, Session/IPC claim, SQL trace or real input is involved.
 
+#[path = "../people_view_support/mod.rs"]
 mod people_view_support;
 
 use std::collections::BTreeSet;
