@@ -235,7 +235,7 @@ impl Session {
                 if ids.len() != 1 {
                     return Err(changed());
                 }
-                memory_context::material(goal, &ids)
+                memory_context::material(&hold(&self.opened_store()?), goal, &ids)
             })
             .transpose()?;
         self.held_memory = None;

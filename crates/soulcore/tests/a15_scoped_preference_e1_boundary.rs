@@ -2,13 +2,13 @@
 //! preference can do on the E1 path.
 //!
 //! Confirming a scoped register also writes an ordinary owner Preference
-//! memory whose summary is the confirmation notice. Whether that memory may be
-//! hand-picked and sent as an owner excerpt is an open product question, so
-//! those tests pin today's behaviour and say so in their names. An internal
-//! identifier reaching the endpoint is not open, so those tests assert the
-//! safe property, including for a contact id in other owner text: a saved goal
-//! on the insight path, and a memory that outlives the contact. All data is
-//! synthetic and the endpoint is a loopback mock.
+//! memory whose summary is the confirmation notice. D133 keeps that memory
+//! local: it can still be hand-picked as a local reference, but ticking it as
+//! an owner excerpt is refused before anything is prepared, whatever state its
+//! preference is in. No internal identifier reaches the endpoint either,
+//! including a contact id in other owner text: a saved goal on the insight
+//! path, and a memory that outlives the contact. All data is synthetic and the
+//! endpoint is a loopback mock.
 
 use serde_json::Value;
 use soul_draft::memory_context::LOCAL_MEMORY_PLACEHOLDER;
@@ -24,7 +24,7 @@ use soul_store_api::{BlobStore, ForgetOps, ForgetUnit, GraphStore, SealRequest};
 use soul_testkit::fixtures;
 use soul_testkit::mock_llm::{MockLlm, RecordedRequest};
 use soulcore::commands::draft::{known_identifiers, E1DraftPlan};
-use soulcore::commands::memory::NewMemory;
+use soulcore::commands::memory::{MemoryChange, NewMemory};
 use soulcore::commands::session::{
     AssistanceContextView, AssistanceItemDetail, AssistanceItemRequest, CreateAssistanceGoal,
     LinkAssistanceObservation, MemoryContextRequest, MemoryDraftPlan,
@@ -40,6 +40,7 @@ const PERSON: &str = "a15ca1ed-bead-7cab-bfed-facade0b1e55";
 const PASTE: &str = "synthetic paste";
 const EXPLANATION_TITLE: &str = "我的范围语域偏好";
 const EXPLANATION_HEAD: &str = "保存的是我的表达偏好";
+const LOCAL_ONLY: &str = "SCOPED_PREFERENCE_LOCAL_ONLY";
 
 struct Fixture {
     session: Session,
@@ -145,16 +146,41 @@ fn by_id(memory_id: Uuid) -> MemoryContextRequest {
     }
 }
 
-fn prepare(session: &mut Session, memory_id: Uuid, owner_ids: &[Uuid]) -> MemoryDraftPlan {
-    let context = session
-        .prepare_memory_context(by_id(memory_id))
+fn select(session: &mut Session, memory_ids: &[Uuid]) -> String {
+    session
+        .prepare_memory_context(MemoryContextRequest {
+            candidate_ids: memory_ids.to_vec(),
+            ..by_id(memory_ids[0])
+        })
         .unwrap()
         .context_id
-        .expect("the explanation memory is selectable today")
-        .to_string();
+        .expect("owner memories are selectable")
+        .to_string()
+}
+
+fn prepare(session: &mut Session, memory_id: Uuid, owner_ids: &[Uuid]) -> MemoryDraftPlan {
+    let context = select(session, &[memory_id]);
     session
         .prepare_draft_with_memory(PASTE, &context, owner_ids, false)
         .unwrap()
+}
+
+fn refuse_ticked(f: &mut Fixture, context: &str, owner_ids: &[Uuid]) {
+    let refusal = f
+        .session
+        .prepare_draft_with_memory(PASTE, context, owner_ids, false)
+        .expect_err("a ticked explanation memory never reaches E1");
+    assert_eq!(refusal.reason_code, LOCAL_ONLY, "{}", refusal.explanation);
+    assert_eq!(f.endpoint.request_count(), 0);
+}
+
+fn assert_no_explanation(content: &str) {
+    for text in [EXPLANATION_TITLE, EXPLANATION_HEAD, "随意"] {
+        assert!(
+            !content.contains(text),
+            "`{text}` reached the request: {content}"
+        );
+    }
 }
 
 fn approve(fixture: &mut Fixture, plan: &E1DraftPlan) -> RecordedRequest {
@@ -211,7 +237,7 @@ fn assert_id_placeheld(f: &mut Fixture, plan: &E1DraftPlan, written: &str) {
 }
 
 #[test]
-fn explanation_memory_is_manually_selectable_today() {
+fn explanation_memory_stays_selectable_as_a_local_reference() {
     let mut f = fixture();
     let saved = save_casual(&mut f);
     let rows = f.session.memories().unwrap().memories;
@@ -266,33 +292,83 @@ fn unticked_explanation_memory_sends_only_the_local_placeholder() {
     let content = user_content(&sent);
     assert_eq!(content, plan.prepared.body_preview);
     assert!(content.contains(LOCAL_MEMORY_PLACEHOLDER), "{content}");
-    for text in [EXPLANATION_TITLE, EXPLANATION_HEAD, "随意"] {
-        assert!(
-            !content.contains(text),
-            "`{text}` reached the request: {content}"
-        );
-    }
+    assert_no_explanation(&content);
     assert!(!sent.body.contains(PERSON), "{}", sent.body);
 }
 
 #[test]
-fn ticked_explanation_memory_reaches_the_e1_preview_and_request_today() {
+fn ticking_the_explanation_memory_is_refused_and_the_grant_survives() {
     let mut f = fixture();
     let saved = save_casual(&mut f);
-    let plan = prepare(&mut f.session, saved.memory_id, &[saved.memory_id]);
-    assert_eq!(plan.prepared.retained_memory_ids, vec![saved.memory_id]);
-    assert_eq!(plan.prepared.endpoint_owner_ids, vec![saved.memory_id]);
-    let preview = &plan.prepared.body_preview;
-    assert_eq!(preview, &plan.prepared.plan.body_preview);
-    for text in [EXPLANATION_TITLE, EXPLANATION_HEAD, "使用随意语域"] {
-        assert!(
-            preview.contains(text),
-            "`{text}` is not in the E1 preview: {preview}"
-        );
-    }
+    let context = select(&mut f.session, &[saved.memory_id]);
+    refuse_ticked(&mut f, &context, &[saved.memory_id]);
 
+    let plan = f
+        .session
+        .prepare_draft_with_memory(PASTE, &context, &[], false)
+        .expect("the same local grant drafts with the explanation unticked");
+    assert_eq!(plan.prepared.retained_memory_ids, vec![saved.memory_id]);
+    assert!(plan.prepared.endpoint_owner_ids.is_empty());
     let sent = approve(&mut f, &plan.prepared.plan);
-    assert_eq!(&user_content(&sent), preview);
+    assert_no_explanation(&user_content(&sent));
+}
+
+#[test]
+fn an_explanation_memory_stays_local_after_an_ordinary_edit() {
+    let mut f = fixture();
+    let saved = save_casual(&mut f);
+    let edited = "我改写了这条说明。";
+    f.session
+        .edit_memory(
+            &saved.memory_id.to_string(),
+            &MemoryChange {
+                summary: Some(edited.into()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    assert!(f
+        .session
+        .draft_scoped_reply(PASTE, &f.person.to_string(), Occasion::Personal)
+        .unwrap()
+        .applied_preference
+        .is_none());
+
+    let context = select(&mut f.session, &[saved.memory_id]);
+    refuse_ticked(&mut f, &context, &[saved.memory_id]);
+    let plan = f
+        .session
+        .prepare_draft_with_memory(PASTE, &context, &[], false)
+        .unwrap();
+    let content = user_content(&approve(&mut f, &plan.prepared.plan));
+    assert!(!content.contains(edited), "{content}");
+}
+
+#[test]
+fn an_ordinary_owner_memory_beside_the_explanation_can_still_be_ticked() {
+    let mut f = fixture();
+    let saved = save_casual(&mut f);
+    let written = "下周三之前回复报价。";
+    let kept = f
+        .session
+        .write_memory(&NewMemory {
+            memory_type: "commitment".into(),
+            title: "报价".into(),
+            summary: written.into(),
+        })
+        .unwrap();
+    let kept = Uuid::parse_str(&kept.memory_id).unwrap();
+    let context = select(&mut f.session, &[saved.memory_id, kept]);
+    refuse_ticked(&mut f, &context, &[kept, saved.memory_id]);
+
+    let plan = f
+        .session
+        .prepare_draft_with_memory(PASTE, &context, &[kept], false)
+        .unwrap();
+    assert_eq!(plan.prepared.endpoint_owner_ids, vec![kept]);
+    let content = user_content(&approve(&mut f, &plan.prepared.plan));
+    assert!(content.contains(written), "{content}");
+    assert_no_explanation(&content);
 }
 
 #[test]
@@ -304,8 +380,8 @@ fn no_internal_identifier_reaches_the_e1_preview_or_request() {
         .memory(&saved.memory_id.to_string())
         .unwrap()
         .content_key_id;
-    let plan = prepare(&mut f.session, saved.memory_id, &[saved.memory_id]);
-    assert_eq!(plan.prepared.endpoint_owner_ids, vec![saved.memory_id]);
+    let plan = prepare(&mut f.session, saved.memory_id, &[]);
+    assert!(plan.prepared.endpoint_owner_ids.is_empty());
     let citation = plan.context.selected[0].citation.clone();
     let sent = approve(&mut f, &plan.prepared.plan);
     let wire = serde_json::to_string(&sent).unwrap();
@@ -341,17 +417,11 @@ fn no_internal_identifier_reaches_the_e1_preview_or_request() {
         leaks.join("\n"),
         plan.prepared.body_preview,
     );
-    let placeheld = format!("我对人物 {ACCOUNT_PLACEHOLDER} 在");
-    assert!(
-        plan.prepared.body_preview.contains(&placeheld),
-        "`{placeheld}` is not in {}",
-        plan.prepared.body_preview
-    );
     assert_markers_intact(&plan.prepared.body_preview);
 }
 
 #[test]
-fn scoped_register_is_applied_neither_to_e1_nor_to_manual_memory_drafts_today() {
+fn scoped_register_is_applied_neither_to_e1_nor_to_manual_memory_drafts() {
     let mut f = fixture();
     let saved = save_casual(&mut f);
     let scoped = f

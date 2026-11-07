@@ -64,7 +64,19 @@ pub(super) fn changed() -> SessionRefusal {
     }
 }
 
+fn local_only() -> SessionRefusal {
+    SessionRefusal {
+        reason_code: "SCOPED_PREFERENCE_LOCAL_ONLY".to_owned(),
+        explanation:
+            "按人物和场合保存的语域偏好说明只在本地使用，不能勾选发给模型；取消勾选后可以继续起草。"
+                .to_owned(),
+    }
+}
+
+/// D133: the explanation memory of a D109 scoped preference feeds only the
+/// local template, so it is never an owner excerpt.
 pub(super) fn material(
+    store: &SqlCipherStore,
     selection: &ContextSelection,
     owner_ids: &[Uuid],
 ) -> Result<MemoryContext, SessionRefusal> {
@@ -77,6 +89,14 @@ pub(super) fn material(
         })
     {
         return Err(changed());
+    }
+    for id in &ids {
+        if store
+            .is_scoped_register_memory(*id)
+            .map_err(|_| changed())?
+        {
+            return Err(local_only());
+        }
     }
     MemoryContext::new(
         selection
@@ -201,7 +221,7 @@ impl Session {
         let selection = self.selected_memory(context_id)?;
         self.held_insight = None;
         self.pending_insight = None;
-        let memory = material(&selection, &[])?;
+        let memory = material(&hold(&self.opened_store()?), &selection, &[])?;
         let brief = self.owner_brief();
         let drafted =
             draft::draft_pasted_with_memory(&self.draft, &mut self.policy, brief, pasted, &memory)?;
@@ -249,7 +269,7 @@ impl Session {
             .and_then(|held| held.assistance.clone());
         self.held_insight = None;
         self.pending_insight = None;
-        let memory = material(&selection, owner_ids)?;
+        let memory = material(&hold(&self.opened_store()?), &selection, owner_ids)?;
         self.sync_identifiers();
         let brief = self.owner_brief();
         let prepared = draft::prepare_pasted_with_memory_and_intent(

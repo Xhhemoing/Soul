@@ -1095,15 +1095,7 @@ impl MemoryStore for SqlCipherStore {
     fn put_memory(&mut self, memory: SoulMemory) -> StoreResult<Uuid> {
         self.check(SchemaId::Memory, &memory)?;
         let id = memory.memory_id;
-        let scoped_bound: bool = self
-            .conn
-            .query_row(
-                "SELECT EXISTS(SELECT 1 FROM scoped_register_preferences WHERE memory_id=?1)",
-                [id.to_string()],
-                |row| row.get(0),
-            )
-            .map_err(backend)?;
-        if scoped_bound {
+        if self.is_scoped_register_memory(id)? {
             let previous = self.get_memory(id)?;
             if memory.memory_type != soul_schema::memory::MemoryType::Preference
                 || memory.content_key_id != previous.content_key_id

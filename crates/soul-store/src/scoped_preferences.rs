@@ -44,6 +44,17 @@ impl SqlCipherStore {
         .transpose()
     }
 
+    /// True while a preference row names this Memory, in any row state.
+    pub fn is_scoped_register_memory(&self, memory_id: Uuid) -> StoreResult<bool> {
+        self.conn
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM scoped_register_preferences WHERE memory_id=?1)",
+                [memory_id.to_string()],
+                |row| row.get(0),
+            )
+            .map_err(backend)
+    }
+
     fn validate_register_scope(&self, scope: ExactPreferenceScope) -> StoreResult<()> {
         self.get_profile(scope.owner_profile_id)?;
         let person = self.get_contact(scope.person_contact_id)?;
@@ -382,6 +393,39 @@ mod tests {
         mem.memory_type = MemoryType::Preference;
         mem.content_key_id = Uuid::now_v7();
         assert!(store.put_memory(mem).is_err());
+    }
+
+    #[test]
+    fn scoped_register_memory_stays_marked_in_every_row_state() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut store = SqlCipherStore::open(
+            dir.path().join("marked.db"),
+            &TestKeyProvider::from_seed("scoped marked"),
+        )
+        .unwrap();
+        let scope = fixture(&mut store);
+        let mut mem = memory(&mut store);
+        let other = memory(&mut store);
+        assert!(!store.is_scoped_register_memory(mem.memory_id).unwrap());
+        store
+            .put_scoped_register(
+                scope,
+                ExpectedPreference::Absent,
+                mem.memory_id,
+                VoiceRegister::Formal,
+            )
+            .unwrap();
+        assert!(store.is_scoped_register_memory(mem.memory_id).unwrap());
+        mem.evidence_ids = Some(vec![]);
+        store.put_memory(mem.clone()).unwrap();
+        let inactive = store.scoped_register_preference(scope).unwrap().unwrap();
+        assert_eq!(inactive.state, ScopedPreferenceState::Inactive);
+        assert!(store.is_scoped_register_memory(mem.memory_id).unwrap());
+        store
+            .execute_forget(ForgetUnit::Memory(mem.memory_id))
+            .unwrap();
+        assert!(store.is_scoped_register_memory(mem.memory_id).unwrap());
+        assert!(!store.is_scoped_register_memory(other.memory_id).unwrap());
     }
 
     #[test]
