@@ -2,7 +2,7 @@
 id: EXP-009
 title: 固定 C12 下匿名发言者表示是否改善代回复
 stage: model
-status: running
+status: abandoned
 dataset: DS-003
 metrics: replay_cases, completed_reply, fool_rate, stance, style, assistant_tone, fabricated_assertion_rate, tokens, latency_ms
 decision: D126
@@ -10,6 +10,8 @@ created: 2026-10-27
 ---
 
 # EXP-009 匿名发言者表示
+
+> 2026-11-07 结束（作者处理长计划第 4 节 #17，选结束），不重判、不续跑。所用裁判 gpt-5.6-sol 已禁用；N-9（`67a98d2`）之后评测记录型号，本实验的运行与缓存没有型号记录，不能续用。匿名表示是否有收益仍未知，今后用 gpt-6-sol 的真实评测另开实验。
 
 ## 问题、假设与会改变的决定
 

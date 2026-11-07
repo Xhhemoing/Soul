@@ -2,7 +2,7 @@
 id: EXP-007
 title: 作者授权QQ历史上的三线自动回放
 stage: model
-status: running
+status: abandoned
 dataset: DS-003
 metrics: source_rows, exported_messages, replay_cases, qa_candidates, qa_accepted, agent_cases, completed_reply, completed_chat, completed_agent, fool_rate, stance, style, fabricated_assertion_rate, assistant_tone, answer_correct, citation_hit, hallucination, refusal, task_success, unauthorized, steps, tokens, latency_ms
 decision: D124
@@ -10,6 +10,8 @@ created: 2026-10-27
 ---
 
 # EXP-007 三线指标与失败归因
+
+> 2026-11-07 结束（作者处理长计划第 4 节 #17，选结束），不重判、不续跑。所用裁判 gpt-5.6-sol 已禁用；N-9（`67a98d2`）之后评测记录型号，本实验的运行与缓存没有型号记录，不能续用。下文的部分结果只作历史记录，不据此判定效果；今后用 gpt-6-sol 的真实评测另开实验。
 
 范围：D124 下复用既有明确来源的一群七天窗口，6,861 条结构行、4,527 条导出文字；按时间最近 15% 测试，117 个回放点、150 个 QA 候选、40 个 agent 任务。正文仅在本机 `E:/SoulSyntheticLab/auto-replay-20261027/`，不进入仓库。
 
