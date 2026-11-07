@@ -20,8 +20,8 @@
 //! * [`redact_for_research`] takes no exemption parameter. The absence is the
 //!   enforcement.
 
-use std::cmp::Reverse;
 use std::collections::BTreeSet;
+use std::ops::Range;
 
 use unicode_normalization::UnicodeNormalization;
 use uuid::Uuid;
@@ -113,7 +113,12 @@ impl KnownIdentifiers {
         if normalized.is_empty() {
             return self;
         }
-        let unspaced: String = normalized.chars().filter(|c| !c.is_whitespace()).collect();
+        let unspaced = normalize(
+            &normalized
+                .chars()
+                .filter(|c| !c.is_whitespace())
+                .collect::<String>(),
+        );
         if !unspaced.is_empty() {
             self.names.insert(unspaced);
         }
@@ -573,17 +578,30 @@ impl Redactor {
 
     /// Placehold identifiers in a single string.
     ///
-    /// Names and accounts are matched as one list, longest first, and never
-    /// inside a placeholder already written. A name has no minimum length and
-    /// an account can be a contact id, so a name can occur
-    /// inside an id (`bead`, `55`, `-`) or inside a longer name (`李雷` in
-    /// `李雷雷`): matched first, it would leave the rest of the longer string
-    /// to travel. A name such as `姓名` matched into `[姓名已占位]` would
-    /// rewrite the placeholder. The sort is stable and names are listed
-    /// first, so a string registered both ways is placeheld as a name.
+    /// Every occurrence of every registered name and account, overlapping
+    /// ones included, and every [identifier shape](identifier_shape_ranges)
+    /// is found in the text as written, before anything is replaced. A name
+    /// has no minimum length, so `-`, `1` or `.` occurs inside a phone number
+    /// or an address; replaced first, it cuts the shape into pieces too short
+    /// to be one, and the pieces are the number on the wire. Placeholders are
+    /// never searched, so a name such as `姓名` cannot rewrite `[姓名已占位]`.
+    ///
+    /// Matches that overlap are replaced as one span — `AB` and `BCD` in
+    /// `ABCD`, `哈哈` twice in `哈哈哈`, `李雷` inside `李雷雷` — so no
+    /// fragment of either is left beside the placeholder. Matches that only
+    /// touch stay separate. A span takes the placeholder of its longest
+    /// match in scalars; on a tie a name wins, and a shape counts as an
+    /// account. So a string registered both ways is placeheld as a name, and
+    /// a name exactly as long as a shape around it is placeheld as a name.
+    ///
+    /// The shapes run once more over the result, as a backstop.
     pub fn scrub_identifiers(&self, text: &str) -> String {
         let text = normalize(text);
-        let mut present: Vec<(&str, &str)> = self
+        let mut found: Vec<(Range<usize>, &'static str)> = identifier_shape_ranges(&text)
+            .into_iter()
+            .map(|range| (range, ACCOUNT_PLACEHOLDER))
+            .collect();
+        let registered = self
             .identifiers
             .names
             .iter()
@@ -593,15 +611,42 @@ impl Redactor {
                     .accounts
                     .iter()
                     .map(|account| (account.as_str(), ACCOUNT_PLACEHOLDER)),
-            )
-            .filter(|&(identifier, _)| text.contains(identifier))
-            .collect();
-        present.sort_by_cached_key(|(identifier, _)| Reverse(identifier.chars().count()));
-        let mut pieces = vec![Piece::Open(text.as_str())];
-        for (identifier, placeholder) in present {
-            pieces = placehold(pieces, identifier, placeholder);
+            );
+        for (identifier, placeholder) in registered {
+            let mut from = 0;
+            while let Some(at) = text[from..].find(identifier) {
+                let start = from + at;
+                found.push((start..start + identifier.len(), placeholder));
+                from = start + text[start..].chars().next().map_or(1, char::len_utf8);
+            }
         }
-        let placeheld: String = pieces.iter().map(Piece::as_str).collect();
+        found.sort_by_key(|(range, _)| range.start);
+
+        let rank = |range: &Range<usize>, placeholder: &str| {
+            (
+                text[range.clone()].chars().count(),
+                placeholder == NAME_PLACEHOLDER,
+            )
+        };
+        let mut placeheld = String::with_capacity(text.len());
+        let mut written = 0;
+        let mut found = found.into_iter().peekable();
+        while let Some((first, mut placeholder)) = found.next() {
+            let mut best = rank(&first, placeholder);
+            let mut end = first.end;
+            while let Some((next, next_placeholder)) = found.next_if(|(next, _)| next.start < end) {
+                end = end.max(next.end);
+                let next_rank = rank(&next, next_placeholder);
+                if next_rank > best {
+                    best = next_rank;
+                    placeholder = next_placeholder;
+                }
+            }
+            placeheld.push_str(&text[written..first.start]);
+            placeheld.push_str(placeholder);
+            written = end;
+        }
+        placeheld.push_str(&text[written..]);
         scrub_identifier_shapes(&placeheld)
     }
 
@@ -639,94 +684,69 @@ impl Redactor {
     }
 }
 
-/// Part of a string being scrubbed: text a registered identifier may still
-/// match, or a placeholder already written in place of one.
-enum Piece<'a> {
-    Open(&'a str),
-    Placeheld(&'a str),
-}
-
-impl<'a> Piece<'a> {
-    fn as_str(&self) -> &'a str {
-        match *self {
-            Piece::Open(text) | Piece::Placeheld(text) => text,
-        }
-    }
-}
-
-/// Every occurrence of `identifier` in the open pieces replaced by
-/// `placeholder`, as one `str::replace` over each of them would.
-fn placehold<'a>(pieces: Vec<Piece<'a>>, identifier: &str, placeholder: &'a str) -> Vec<Piece<'a>> {
-    let mut out = Vec::with_capacity(pieces.len());
-    for piece in pieces {
-        let Piece::Open(text) = piece else {
-            out.push(piece);
-            continue;
-        };
-        let mut rest = 0;
-        for (start, _) in text.match_indices(identifier) {
-            if start > rest {
-                out.push(Piece::Open(&text[rest..start]));
-            }
-            out.push(Piece::Placeheld(placeholder));
-            rest = start + identifier.len();
-        }
-        if rest < text.len() {
-            out.push(Piece::Open(&text[rest..]));
-        }
-    }
-    out
-}
-
-/// Replace the identifier shapes nobody had to register: e-mail addresses,
-/// `@handles`, and digits — run together or grouped — in enough quantity to be
-/// a phone number. See [`phone_shape_end`] for what counts as grouped.
-///
-/// Registered identifiers are handled before this; the shapes are the safety
-/// net for a contact the graph never learned about.
+/// Every identifier shape in `text` replaced by [`ACCOUNT_PLACEHOLDER`].
 fn scrub_identifier_shapes(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
-    let scalars: Vec<char> = text.chars().collect();
+    let mut written = 0;
+    for range in identifier_shape_ranges(text) {
+        out.push_str(&text[written..range.start]);
+        out.push_str(ACCOUNT_PLACEHOLDER);
+        written = range.end;
+    }
+    out.push_str(&text[written..]);
+    out
+}
+
+/// The byte ranges, in order and never overlapping, of the identifier shapes
+/// nobody had to register: e-mail addresses, `@handles`, and digits — run
+/// together or grouped — in enough quantity to be a phone number. See
+/// [`phone_shape_end`] for what counts as grouped.
+///
+/// The shapes are the safety net for a contact the graph never learned about.
+fn identifier_shape_ranges(text: &str) -> Vec<Range<usize>> {
+    let (offsets, scalars): (Vec<usize>, Vec<char>) = text.char_indices().unzip();
+    let byte = |index: usize| offsets.get(index).copied().unwrap_or(text.len());
+    let mut ranges = Vec::new();
     let mut index = 0usize;
-
     while index < scalars.len() {
-        let c = scalars[index];
-
-        if c == '@' {
-            let end = run_end(&scalars, index + 1, is_handle_char);
-            if end > index + 1 {
-                out.push_str(ACCOUNT_PLACEHOLDER);
+        match identifier_shape_end(&scalars, index) {
+            Some(end) => {
+                ranges.push(byte(index)..byte(end));
                 index = end;
-                continue;
             }
+            None => index += 1,
         }
+    }
+    ranges
+}
 
-        if is_email_local_char(c) {
-            let local_end = run_end(&scalars, index, is_email_local_char);
-            if scalars.get(local_end) == Some(&'@') {
-                let domain_end = run_end(&scalars, local_end + 1, is_domain_char);
-                let domain = &scalars[local_end + 1..domain_end];
-                if domain.contains(&'.') && domain.last().is_some_and(|c| c.is_alphanumeric()) {
-                    out.push_str(ACCOUNT_PLACEHOLDER);
-                    index = domain_end;
-                    continue;
-                }
-            }
+/// Where the identifier shape starting at `index` ends, if one starts there.
+fn identifier_shape_end(scalars: &[char], index: usize) -> Option<usize> {
+    let c = scalars[index];
+
+    if c == '@' {
+        let end = run_end(scalars, index + 1, is_handle_char);
+        if end > index + 1 {
+            return Some(end);
         }
-
-        if is_phone_digit(c) {
-            if let Some(end) = phone_shape_end(&scalars, index) {
-                out.push_str(ACCOUNT_PLACEHOLDER);
-                index = end;
-                continue;
-            }
-        }
-
-        out.push(c);
-        index += 1;
     }
 
-    out
+    if is_email_local_char(c) {
+        let local_end = run_end(scalars, index, is_email_local_char);
+        if scalars.get(local_end) == Some(&'@') {
+            let domain_end = run_end(scalars, local_end + 1, is_domain_char);
+            let domain = &scalars[local_end + 1..domain_end];
+            if domain.contains(&'.') && domain.last().is_some_and(|c| c.is_alphanumeric()) {
+                return Some(domain_end);
+            }
+        }
+    }
+
+    if is_phone_digit(c) {
+        return phone_shape_end(scalars, index);
+    }
+
+    None
 }
 
 /// Seven digits is the shortest thing that is plausibly a phone number rather

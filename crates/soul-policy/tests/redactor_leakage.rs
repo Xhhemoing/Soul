@@ -638,3 +638,94 @@ fn a_string_registered_both_ways_is_placeheld_as_a_name() {
         format!("找 {NAME_PLACEHOLDER} 聊聊。"),
     );
 }
+
+fn scrubbed(identifiers: KnownIdentifiers, text: &str) -> String {
+    Redactor::new(identifiers)
+        .redact_for_e1(&[own(text)])
+        .as_str()
+        .to_owned()
+}
+
+/// A short name inside an identifier nobody registered.
+///
+/// QQ nicknames such as `-`, `1` and `.` are registered as names, and each
+/// occurs inside a phone number or an address the shape would catch. The
+/// shape is read off the text as written, so a name inside it cannot cut it
+/// into groups too short to be a number.
+#[test]
+fn a_short_name_does_not_split_an_unregistered_shape() {
+    let split: Vec<String> = [
+        ("-", "回头打 138-0013-8000 找他。"),
+        ("1", "回头打 13800138000 找他。"),
+        (".", "回头打 li.lei@example.com 找他。"),
+    ]
+    .into_iter()
+    .map(|(name, text)| scrubbed(KnownIdentifiers::new().with_name(name), text))
+    .filter(|redacted| {
+        *redacted != format!("回头打 {ACCOUNT_PLACEHOLDER} 找他。")
+            || redacted.chars().any(|c| c.is_ascii_digit())
+            || redacted.contains("lei")
+    })
+    .collect();
+    assert!(split.is_empty(), "a short name split the shape: {split:?}");
+}
+
+/// Two registered strings that overlap without either containing the other.
+///
+/// Whichever is placeheld first leaves the other's remainder standing, so the
+/// overlap is placeheld once, whole.
+#[test]
+fn partially_overlapping_identifiers_leave_no_fragment() {
+    let cases = [
+        (
+            KnownIdentifiers::new().with_name("AB").with_account("BCD"),
+            "见 ABCD 吧",
+            format!("见 {ACCOUNT_PLACEHOLDER} 吧"),
+        ),
+        (
+            KnownIdentifiers::new().with_name("李雷").with_name("雷雷"),
+            "见李雷雷吧",
+            format!("见{NAME_PLACEHOLDER}吧"),
+        ),
+        (
+            KnownIdentifiers::new().with_name("哈哈"),
+            "见哈哈哈吧",
+            format!("见{NAME_PLACEHOLDER}吧"),
+        ),
+        (
+            KnownIdentifiers::new()
+                .with_name("张三丰")
+                .with_account("丰收2026"),
+            "见张三丰收2026吧",
+            format!("见{ACCOUNT_PLACEHOLDER}吧"),
+        ),
+    ];
+    let fragmented: Vec<String> = cases
+        .into_iter()
+        .map(|(identifiers, text, expected)| (scrubbed(identifiers, text), expected))
+        .filter(|(redacted, expected)| {
+            redacted != expected
+                || ["A", "雷", "哈", "张三", "收2026"]
+                    .iter()
+                    .any(|fragment| redacted.contains(fragment))
+        })
+        .map(|(redacted, _)| redacted)
+        .collect();
+    assert!(
+        fragmented.is_empty(),
+        "an overlap left a fragment: {fragmented:?}"
+    );
+}
+
+/// A label stored with a space before a combining mark.
+///
+/// Taking the space out lets the mark compose, so the unspaced spelling is
+/// only the one a composed paste carries once it is normalized again.
+#[test]
+fn a_name_with_a_space_before_a_combining_mark_is_matched_composed() {
+    let redacted = scrubbed(
+        KnownIdentifiers::new().with_name("Andre \u{301}"),
+        "Andr\u{e9} 来了",
+    );
+    assert_eq!(redacted, format!("{NAME_PLACEHOLDER} 来了"));
+}
