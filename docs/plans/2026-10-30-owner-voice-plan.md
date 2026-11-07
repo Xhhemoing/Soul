@@ -74,39 +74,60 @@ D3预登记四条件（运行中不改）：①全部120次A选择率的case-boo
 - 验证：桥 19+7、Python 72+222、policy/egress/core 168 项及重建 exit 0；布局修复后桥与 wire/audit 15+6 再通过；严格 Clippy/fmt/schema/E0 exit 0，denylist 原 7 项 exit 1。完整命令/退出码在 `E:/Project/Soul-longrun-logs/replay-hardening-20261104/verification-results.json`，首次依赖编译 29m28s 与全部 RED 保留。
 - 遗留：真实调用 0，D1 停止及旧未知消耗不变，M1 未完成；advisories 旧失败未重跑，根/桌面完整 workspace、真实 QQ/VFS、平台门禁和人工验收未运行；未安装、改锁或 push，原工作区与分支引用保留。
 
-## 2026-11-06 D1 重跑授权材料（#15，未运行）
+## 2026-11-06 D1–D4 授权材料（#15，未运行）
 
-本节供作者决定与复制，本身不构成授权。agent 没有发起真实调用，只核对了 `8fda8f8` 的代码和 `E:/SoulVoiceLab/20261030` 下的目录名，没有读目录内容。
+本节供作者决定与复制，本身不构成授权。agent 没有发起真实调用；11-06 只核对过 `E:/SoulVoiceLab/20261030` 下的目录名，没有读目录内容。D2–D4 入口与本节同一次提交，只经合成数据与本机回环测试。
 
-- 现在只能跑 D1：`stability.py` 只有 `--stage D1`，D2–D4 的入口尚未实现（长计划第 5 节“语音 D2–D4 入口”）。D1 跑完照样先停下报告。
-- 10-30 的 `calibration-03` 留有一笔未结算预留，入口拒绝在原目录续跑。重跑要用以 `calibration-03` 开头的新目录；新会话从零记账，不承接旧会话已知的 4,994 tokens 和那一次未知用量。
-- `--max-tokens` 只接受 1,500,000，加上 10-30 会话仍低于 D124 的单次 3,000,000。D1 计划 80 次串行盲判，按 10-30 唯一一次已知用量估算约 40 万 tokens。
-- 停止规则不变：401、审批拒绝、将超上限、本次用量未知或传输失败即停，不重试，不换通道、凭据或参数。按历史约 1.4% 的传输失败率，80 次一次跑完的概率约三分之一；改用容错派发须先实现（开发建议 4.4 第 2 项），并由作者决定。开发建议还建议先做只发合成内容的传输自检（4.4 第 1 项，未实现），作者可以选择不等。
+- 四个阶段分开运行，一次一个：D1 80 次、D2 40 次、D3 120 次，都是 gpt-6-sol 串行盲判；D4 不派发，只在本机用桥的 `--prepare` 估算 V0 预算。D2 把备选回复换成脚本里固定的合成助手句；D2 没过线，D3 入口拒绝（`D2_NOT_PASSED`）。D1 若报 `sampling_noise_flag: true`：10-30 规则要先用已证实可用的确定性参数，而 D0 没能证实网关参数生效、现有桥也不发采样参数，扩 Rust 入口超出 10-30 范围，所以先停下报告，D3 是否照默认参数跑由作者决定。D1 的同序一致把 calibration-02 当时那一票和这次两次重判放在一起算，但 10-30 发出的材料没有标识表占位，脱敏规则后来也改过（N-3 续、再续），这次多了占位，旧票看到的输入与新票不同；这个标志可能因此为真，不全是采样噪声，作者决定 D3 时须一并考虑。D4 无论成败都停下报告，V0 等作者另行确认。
+- 数据来源只有 DS-010 派生的 `E:/SoulVoiceLab/20261030/calibration-02`（D1、D2 重发其中已发过的材料）和 `reply-sets/` 的 `dev.jsonl`、`history.jsonl`（D3 据此重建 60 对，其中 calibration-02 发过的前 29 对逐一核对与当时的请求相同；D4 只在本机读来估算）；不读 `test.jsonl`，不扩来源。
+- 会话：新开以 `calibration-03` 开头的目录。同一会话的各阶段共用账本和 1,500,000 上限（已知消耗加全部未结算预留）。这是新会话，不计 10-30 会话的 74,675（4,994 已知、69,681 未结算），那个会话保持停止；加上它仍低于 D124 的单次 3,000,000。按 10-30 唯一一次已知用量（约 5,000/次）估算，D1–D3 共 240 次约 120 万 tokens；将超上限时入口在派发前停止。
+- 停止规则不变：401、审批拒绝、将超上限、本次用量未知或超过预留、传输失败或裁判回复不合格式即停，不重试，不换通道、凭据或参数；停下后同一会话不再派发（开会话后、第一次派发前就停下也算；被中断而没留下停止记录的除外，那时还没有派发），入口以固定码拒绝（如 `SESSION_ALREADY_STOPPED`、`SESSION_HAS_UNFINISHED_STAGE`、`STAGE_ALREADY_STARTED`）；同一会话里阶段可以跳过，不能倒回去跑（`STAGE_ORDER_REFUSED`）；D4 不派发，停下后可在原目录重跑。换新目录重跑须作者另行授权。按历史约 1.4% 的传输失败率（147 次里 2 次，样本少，只看量级），一次跑完的概率 D1 约 32%、D2 约 57%、D3 约 18%；容错派发须先实现（开发建议 4.4 第 2 项）并由作者决定。D2 通过后会话才停下时，D3 可在新目录跑，`$prior` 填那个会话目录（只读）；那个会话还能续时入口拒绝（`PRIOR_SESSION_STILL_USABLE`），应在原目录接着跑；同一个 D2 只支撑一次跑完的 D3（`D3_ALREADY_COMPLETED`）。D4 在 D3 所在目录跑；V0 估算分别按预期用量、保守用量和全部预留合计判断能否放进 D124 的 3,000,000，有请求被桥拒绝时三项都记为放不下。
+- 前提：回放桥须在含 `d63ab4a`（N-3 邮箱句末：邮箱后紧跟句末的 `.`、`-` 时不再外发 `@` 前的部分；其前的 `0657fb0` 让登记条目与手机号、邮箱规则在原文上找位置，重叠的合成一段替换）的代码上、工作区没有未提交 Rust 改动时由会话重建，跑通回放桥测试，并在回执里写明重建时的 HEAD。现有 bridge 是另一会话 11-06 19:22 在工作区有未提交 Rust 改动时构建的，早于其后所有 Rust 提交；命令在工作区有未提交 Rust 改动、或 bridge 早于最近一次改动 Rust 代码的提交时都会停，所以现有 bridge 不能用。作者不要在有未提交改动时自行重建。一字符的登记条目不再拆碎未登记的手机号和邮箱，但会遮掉正文里的同一字符（多遮，不泄露）。D1、D2 只重发 10-30 已发过的材料；D3 的 60 对里 calibration-02 只发过前 29 对（EXP-006：跑完 29 对后停止），其余 31 对（62 次请求）的第三人 dev 内容是第一次外发。已知未修的旧有漏洞：域名里没有点的邮箱（如 `name@localhost`）只当 handle 占位 `@localhost`，`@` 前的部分照样外发（`redactor.rs` 的邮箱规则要求域名含点）；尚未排入队列，是否等它修完再跑由作者定。
 - 真实入口必须带 `--identifiers`：由作者从已获准来源准备、放在仓库外的 JSON，格式见 [voice README](../../scripts/soul-eval/voice/README.md)。
-- bridge 是 `E:\Project\Soul\target\debug\examples\replay_eval_bridge.exe`，11-06 07:38 构建，含 D131 模型白名单。构建时工作区里还有另一会话未提交的 `commands/draft.rs` 改动，不在回放桥路径上。D1 前请会话在工作区没有未提交 Rust 改动时重建，并跑回放桥测试；作者不要在有未提交改动时自行重建。
-- `D1.json` 与账本只在仓库外；其中每行的 `contact_hash` 是对方 uid 的未加盐哈希（#16）。#16 定下之前，提交进仓库的记录只放指标、计数与 case_id，不带 `contact_hash`。
+- 报告与账本只在仓库外。`D1.json` 每行带 `contact_hash`（对方 uid 的未加盐哈希，#16），D2–D4 的报告不带；#16 定下之前，提交进仓库的记录只放指标、计数与 case_id。
 
-授权回复（方括号按实际填写）：`作者已处理第4节 #15：授权语音 D1 重跑一次，会话目录 E:/SoulVoiceLab/20261030/［calibration-03-r2］，上限 1,500,000，停止规则不变；由［作者本人终端／agent 在本机］运行；标识表为［完整路径］。`
+授权回复（方括号按实际填写）：`作者已处理第4节 #15：授权语音裁判诊断［D1／D1 至 D4 依次］，数据只用 E:/SoulVoiceLab/20261030 的 calibration-02 与 reply-sets 的 dev、history；会话目录 E:/SoulVoiceLab/20261030/［calibration-03-r2］，新会话单独记账、上限 1,500,000，不计 10-30 会话；停止规则不变，停下不重试；运行前回放桥须在含 d63ab4a 的干净工作区重建并通过回放桥测试；由［作者本人终端／agent 在本机］运行；标识表为［完整路径］。`
 
-作者终端命令（新开的 pwsh 或 Windows PowerShell 5.1 均可；只改 `$session` 与 `$identifiers` 两行，不会打印密钥）：
+作者终端命令（新开的 pwsh 或 Windows PowerShell 5.1 均可，整段粘贴，任何一步失败后面都不会执行；每次一个阶段，只改开头四行，不会打印密钥；D4 不注入凭据）：
 
 ```powershell
+& {
 $ErrorActionPreference = 'Stop'
+$stage = 'D1'
 $session = 'E:/SoulVoiceLab/20261030/calibration-03-r2'
+$prior = ''
 $identifiers = '<作者私有标识表的完整路径>'
 $repo = 'E:\Project\Soul'
+$redactorCommit = 'd63ab4a'
 $bridge = Join-Path $repo 'target\debug\examples\replay_eval_bridge.exe'
+if (@('D1', 'D2', 'D3', 'D4') -notcontains $stage) { throw '阶段只能是 D1、D2、D3、D4：停止' }
 if (-not (Test-Path -LiteralPath $bridge)) { throw 'bridge 不存在：停止' }
 if (-not (Test-Path -LiteralPath $identifiers)) { throw '标识表不存在：停止' }
-if (Test-Path -LiteralPath $session) { throw '会话目录已存在：停止，换一个新目录名' }
+if ($stage -eq 'D1' -and (Test-Path -LiteralPath $session)) { throw 'D1 要用新会话目录：停止，换一个新目录名' }
+$git = (Get-Command git -ErrorAction Stop).Source
+& $git -C $repo merge-base --is-ancestor $redactorCommit HEAD
+if ($LASTEXITCODE -ne 0) { throw ('仓库不含 ' + $redactorCommit + '：停止') }
+$dirty = & $git -C $repo status --porcelain -- crates Cargo.toml Cargo.lock rust-toolchain.toml
+if ($LASTEXITCODE -ne 0) { throw 'git status 失败：停止' }
+if ($dirty) { throw '工作区有未提交的 Rust 改动：停止，等会话提交并重建' }
+$rustAt = & $git -C $repo log -1 --format=%ct -- crates Cargo.toml Cargo.lock rust-toolchain.toml
+if ($LASTEXITCODE -ne 0) { throw 'git log 失败：停止' }
+if ((Get-Item -LiteralPath $bridge).LastWriteTimeUtc -le [DateTimeOffset]::FromUnixTimeSeconds([long]$rustAt).UtcDateTime) { throw 'bridge 早于最近一次 Rust 提交：停止，等会话在干净工作区重建并跑回放桥测试' }
 $modulePath = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'SoulProjectTools/Xhhemoing-Soul/model-endpoint/ProjectModelCredential.psm1'
 Import-Module $modulePath -Force
 $info = Get-SoulProjectModelCredentialInfo
 $python = (Get-Command python -ErrorAction Stop).Source
 $script = Join-Path $repo 'scripts\soul-eval\voice\stability.py'
-$arguments = @('-B', $script, '--stage', 'D1', '--session-dir', $session, '--bridge', $bridge, '--endpoint', $info.Endpoint, '--identifiers', $identifiers, '--max-tokens', '1500000')
-$exitCode = Invoke-SoulProjectModelCommand -FilePath $python -ArgumentList $arguments
-if ($exitCode -ne 0) { throw ('D1 停止，exit ' + $exitCode + '：不重试') }
+$arguments = @('-B', $script, '--stage', $stage, '--session-dir', $session, '--bridge', $bridge, '--endpoint', $info.Endpoint, '--identifiers', $identifiers, '--max-tokens', '1500000')
+if ($prior) { $arguments += @('--prior-session', $prior) }
+if ($stage -eq 'D4') {
+  & $python @arguments
+  $exitCode = $LASTEXITCODE
+} else {
+  $exitCode = Invoke-SoulProjectModelCommand -FilePath $python -ArgumentList $arguments
+}
+if ($exitCode -ne 0) { throw ($stage + ' 停止，exit ' + $exitCode + '：不重试') }
+}
 ```
 
-运行后只回传终端最后一行（阶段、调用数、tokens 与指标）和会话目录里的 `completion.json`；不要粘贴请求、响应、审计文件或标识表。
+运行后只回传终端最后一行（阶段、调用数、tokens 与指标；D4 是四条件与 V0 估算）和会话目录里的 `completion.json`（本次结果，加从账本重算的会话合计与各阶段状态，不含正文；入口在开会话前就拒绝时不写它，只回传最后一行）；不要粘贴请求、响应、审计文件或标识表。

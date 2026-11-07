@@ -2,7 +2,7 @@
 
 [本人声音计划](../../../docs/plans/2026-10-30-owner-voice-plan.md) 的 D124 回放构集、评测与裁判稳定性诊断。2026-10-30 从 `codex/soul-voice-20261030` 合入 main 时，因 `run.py`、`build_sets.py`、`test_build_sets.py` 与上层 `scripts/soul-eval/` 的同名模块是两套独立实现，整套移到本目录；代码只把仓库根的 `parents[2]` 改为 `parents[3]`，其余逐字未改。
 
-- 入口：`build_sets.py`（构集）、`run.py`（`--track reply --split dev|test --max-tokens N`）、`stability.py`（裁判诊断，目前只有 D1；D0 的离线统计在 `diagnostics.py`，D2–D4 尚未实现）。生成与裁判都经 `crates/soulcore/examples/replay_eval_bridge.rs`。
+- 入口：`build_sets.py`（构集）、`run.py`（`--track reply --split dev|test --max-tokens N`）、`stability.py`（裁判诊断 `--stage D1|D2|D3|D4`：同一会话目录的各阶段共用账本与 1,500,000 上限；账本已停止（含用量超过预留，这次用量照常计入合计）、有未结算预留、有阶段报告停在 `running`（如裁判回复不合格式），或 `completion.json` 记为停止（如开会话后、第一次派发前就停下）的会话不能续；阶段可以跳过，不能倒回去跑；D3 可用 `--prior-session` 只读引用另一会话里已通过的 D2，前提是那个会话已不能续，且同一个 D2 只支撑一次跑完的 D3；D4 只调用桥的 `--prepare` 估算 V0，不派发，停下后可在原目录重跑。`completion.json` 只写进本次开过的会话，带从账本重算的会话合计与各阶段状态。D0 的离线统计在 `diagnostics.py`）。生成与裁判都经 `crates/soulcore/examples/replay_eval_bridge.rs`。
 - 测试：`python -B -m unittest discover -s scripts/soul-eval/voice -p 'test_*.py'`。上层 `scripts/soul-eval` 的 discover 不进入本目录，两套需分别运行。
 - 合并前的运行记录（EXP-006 runs）里写的 `scripts/soul-eval/<模块>.py` 指当时 voice 分支的路径，对应现在的本目录。
 
