@@ -85,7 +85,7 @@ fn operation_spec(operation: &str) -> Result<(E1Purpose, &'static str), &'static
         "draft" => (E1Purpose::Draft, GENERATOR),
         "blind" => (E1Purpose::EvaluationBlind, JUDGE),
         "blind_second" => (E1Purpose::EvaluationBlind, GENERATOR),
-        "score" => (E1Purpose::EvaluationScore, JUDGE),
+        "score" => (E1Purpose::EvaluationQuality, JUDGE),
         "extract" => (E1Purpose::EvaluationClaims, JUDGE),
         "verify" => (E1Purpose::EvaluationVerify, JUDGE),
         _ => return Err("INVALID_OPERATION"),
