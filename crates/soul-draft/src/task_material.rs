@@ -9,12 +9,13 @@
 //!
 //! 1. this task's explicit choices: the reply intent and a one-time register;
 //! 2. what the owner confirmed: a D109 register for this exact person and
-//!    occasion, then a global register the owner set by hand;
+//!    occasion when the core supplies one (it does not with hand-picked
+//!    memory), then a global register the owner set by hand;
 //! 3. what was inferred: a global register nobody locked.
 //!
 //! Safety and authorization sit above the ladder and are not on it. The core
-//! checks the action before anything here runs, and no ledger has a field that
-//! could name a source, a recipient or a request.
+//! checks the action before anything is rendered, and no ledger has a field
+//! that could name a source, a recipient or a request.
 //!
 //! * The stance is the intent's kind. Evidence is ids and closed codes and
 //!   habits are a register, so neither holds anything a stance could be read
@@ -195,6 +196,9 @@ impl EvidenceView {
 pub enum Rank {
     CurrentTask,
     OwnerConfirmed,
+    /// Not confirmed by the owner, which is all "inferred" means here:
+    /// `VoiceProfile` records no provenance beyond `user_set`, so the neutral
+    /// default sits on this rung too.
     Inferred,
 }
 

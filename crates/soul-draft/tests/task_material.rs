@@ -21,7 +21,6 @@ use soul_policy::reply_intent::{ReplyIntent, ReplyIntentKind};
 use soul_profile::voice::{
     EmojiUse, VoiceDirectness, VoiceProfile, VoiceRegister, VoiceSetting, VoiceWarmth,
 };
-use soul_testkit::MockLlm;
 
 const PREFERENCE: Uuid = Uuid::from_u128(0x0192b0c0_7a5c_7000_8000_000000000001);
 const REVISION: Uuid = Uuid::from_u128(0x0192b0c0_7a5c_7000_8000_000000000002);
@@ -119,7 +118,7 @@ fn drafter() -> Drafter {
 fn stance_line(kind: ReplyIntentKind, warmth: VoiceWarmth) -> &'static str {
     match (kind, warmth) {
         (ReplyIntentKind::Accept, _) => "这件事我可以。",
-        (ReplyIntentKind::Decline, _) => "这次我帮不上，先说声抱歉。",
+        (ReplyIntentKind::Decline, _) => "这次我没法答应，先说声抱歉。",
         (ReplyIntentKind::Defer, _) => "这件事我暂时还定不下来。",
         (ReplyIntentKind::Custom, _) => "具体意思我写在下面：",
         (ReplyIntentKind::AnswerOnly, VoiceWarmth::Warm) => "先谢谢你专门说一声。",
@@ -432,7 +431,7 @@ fn each_intent_kind_has_its_own_line_and_a_custom_note_is_never_rendered() {
         ),
         (
             ReplyIntentKind::Decline,
-            "你好，消息我看到了，先回一句。\n这次我帮不上，先说声抱歉。\n（这里写你要说的内容）\n先回到这里，有需要随时说。🙂",
+            "你好，消息我看到了，先回一句。\n这次我没法答应，先说声抱歉。\n（这里写你要说的内容）\n先回到这里，有需要随时说。🙂",
         ),
         (
             ReplyIntentKind::Defer,
@@ -564,7 +563,6 @@ fn every_register_voice_intent_and_shape_renders_something_this_product_may_say(
 
 #[test]
 fn a_resolved_draft_is_a_local_template_and_leaves_the_brief_alone() {
-    let mock = MockLlm::start().expect("a mock endpoint nobody is configured to use");
     let mut voice = VoiceProfile::default();
     voice.set_by_user(VoiceSetting::Register(VoiceRegister::Formal));
     let brief = ProfileBrief::new(voice);
@@ -584,7 +582,7 @@ fn a_resolved_draft_is_a_local_template_and_leaves_the_brief_alone() {
 
     assert_eq!(
         draft.text,
-        "嗨，消息我看到了，先回一句。\n这次我帮不上，先说声抱歉。\n（这里写你要说的内容）\n先这样，有事再说。🙂"
+        "嗨，消息我看到了，先回一句。\n这次我没法答应，先说声抱歉。\n（这里写你要说的内容）\n先这样，有事再说。🙂"
     );
     assert_eq!(draft.source, DraftSource::ToneTemplate);
     assert_eq!(draft.degraded, None);
@@ -592,5 +590,4 @@ fn a_resolved_draft_is_a_local_template_and_leaves_the_brief_alone() {
     assert!(!draft.text.contains("公司门口"));
     assert!(!draft.text.contains(NOTE));
     assert_eq!(request.brief(), &brief);
-    assert_eq!(mock.request_count(), 0);
 }

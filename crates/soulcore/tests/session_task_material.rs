@@ -1,7 +1,8 @@
 //! v0.5 task material end to end, on synthetic temp stores: what this task
 //! asks outranks history, a one-time choice is not kept, a correction reaches
-//! the next draft in its scope, a forget reaches prepared material, and E1
-//! reads none of it.
+//! the next draft in its scope, a forget reaches prepared material, the D109
+//! preference stays out of drafts with hand-picked memory or Assistance, and
+//! E1 reads none of it.
 use soul_draft::memory_context::MemoryContextPrivacy;
 use soul_draft::task_material::{
     ConflictReason, ConflictRecord, EvidenceMaterial, EvidenceSupport, RankedRegister,
@@ -20,6 +21,7 @@ use soulcore::commands::draft::{DraftSource, E1DraftPlan, ReplyIntent, ReplyInte
 use soulcore::commands::memory::{ForgetConfirmation, NewMemory};
 use soulcore::commands::profile as profile_commands;
 use soulcore::commands::session::{
+    AssistanceContextView, AssistanceItemRequest, AssistanceItemRow, CreateAssistanceGoal,
     MemoryContextRequest, PreferenceOccasion as Occasion, ScopedDraftView, ScopedRegisterReceipt,
     Session, SessionRefusal, VoiceRegister as Register, OWNER_PROFILE_ID,
 };
@@ -33,7 +35,7 @@ const NOW: i64 = 1_793_000_000;
 const FORMAL_ANSWER: &str = "您好，消息我看到了，先回一句。\n我这边的想法是这样：\n（这里写你要说的内容）\n以上，若有需要请随时告知。🙂";
 const CASUAL_ANSWER: &str =
     "嗨，消息我看到了，先回一句。\n我这边的想法是这样：\n（这里写你要说的内容）\n先这样，有事再说。🙂";
-const FORMAL_DECLINE: &str = "您好，消息我看到了，先回一句。\n这次我帮不上，先说声抱歉。\n（这里写你要说的内容）\n以上，若有需要请随时告知。🙂";
+const FORMAL_DECLINE: &str = "您好，消息我看到了，先回一句。\n这次我没法答应，先说声抱歉。\n（这里写你要说的内容）\n以上，若有需要请随时告知。🙂";
 const CASUAL_CUSTOM: &str =
     "嗨，消息我看到了，先回一句。\n具体意思我写在下面：\n（这里写你要说的内容）\n先这样，有事再说。🙂";
 const PLAIN_CUSTOM: &str = "你好，消息我看到了，先回一句。\n具体意思我写在下面：\n（这里写你要说的内容）\n先回到这里，有需要随时说。🙂";
@@ -214,6 +216,32 @@ fn context(session: &mut Session, id: Uuid) -> String {
         .to_string()
 }
 
+fn assistance_goal(session: &mut Session) -> AssistanceItemRow {
+    session
+        .create_assistance_goal(CreateAssistanceGoal {
+            title: "合成目标".to_owned(),
+            summary: "合成目标：周五前交周报".to_owned(),
+            deadline_at: None,
+            source_observation: None,
+        })
+        .unwrap()
+        .item
+}
+
+/// The memory context the Assistance page prepares for a manual goal.
+fn assistance_context(session: &mut Session, goal: &AssistanceItemRow) -> String {
+    let AssistanceContextView::Memory { memory, .. } = session
+        .prepare_assistance_context(AssistanceItemRequest {
+            item_id: goal.item_id,
+            expected_revision: goal.revision,
+        })
+        .unwrap()
+    else {
+        panic!("a manual goal prepares a memory context");
+    };
+    memory.context_id.unwrap().to_string()
+}
+
 fn status_json(session: &Session, person: Uuid, occasion: Occasion) -> serde_json::Value {
     serde_json::to_value(
         session
@@ -269,13 +297,58 @@ fn s1_a_past_habit_of_accepting_does_not_turn_this_decline_into_an_accept() {
         ..
     } = lab(Global::LockedFormal);
     let habit = owner_memory(&mut session, HABIT);
-    let held = context(&mut session, habit);
+    let decline = || intent(ReplyIntentKind::Decline, "");
 
+    let held = context(&mut session, habit);
+    let wrong = task(
+        &mut session,
+        x,
+        Occasion::Personal,
+        decline(),
+        None,
+        Some(&Uuid::now_v7().to_string()),
+    )
+    .unwrap_err();
+    assert_eq!(wrong.reason_code, "MEMORY_CONTEXT_CHANGED");
+    let spent = task(
+        &mut session,
+        x,
+        Occasion::Personal,
+        decline(),
+        None,
+        Some(&held),
+    )
+    .unwrap_err();
+    assert_eq!(spent.reason_code, "MEMORY_CONTEXT_CHANGED");
+
+    let held = context(&mut session, habit);
+    let unknown = task(
+        &mut session,
+        Uuid::now_v7(),
+        Occasion::Personal,
+        decline(),
+        None,
+        Some(&held),
+    )
+    .unwrap_err();
+    assert_ne!(unknown.reason_code, "MEMORY_CONTEXT_CHANGED");
+    let spent = task(
+        &mut session,
+        x,
+        Occasion::Personal,
+        decline(),
+        None,
+        Some(&held),
+    )
+    .unwrap_err();
+    assert_eq!(spent.reason_code, "MEMORY_CONTEXT_CHANGED");
+
+    let held = context(&mut session, habit);
     let (view, resolved) = task(
         &mut session,
         x,
         Occasion::Personal,
-        intent(ReplyIntentKind::Decline, ""),
+        decline(),
         None,
         Some(&held),
     )
@@ -290,7 +363,7 @@ fn s1_a_past_habit_of_accepting_does_not_turn_this_decline_into_an_accept() {
         RankedRegister::new(Register::Formal, RegisterSource::GlobalLocked)
     );
     assert!(resolved.conflicts().is_empty());
-    assert_eq!(resolved.citations(), &[habit]);
+    assert!(resolved.citations().is_empty());
     assert_eq!(
         resolved.evidence().materials(),
         &[EvidenceMaterial {
@@ -314,7 +387,7 @@ fn s1_a_past_habit_of_accepting_does_not_turn_this_decline_into_an_accept() {
         &mut session,
         x,
         Occasion::Personal,
-        intent(ReplyIntentKind::Decline, ""),
+        decline(),
         None,
         Some(&held),
     )
@@ -363,7 +436,7 @@ fn s2_a_confirmed_formal_scope_outranks_an_inferred_casual_habit_and_says_so() {
 }
 
 #[test]
-fn s3_a_one_time_register_and_note_reach_this_draft_and_nothing_after_it() {
+fn s3_a_one_time_register_reaches_this_draft_only_and_the_note_is_neither_drafted_nor_kept() {
     let Lab {
         _dir,
         mut session,
@@ -547,7 +620,14 @@ fn s6_e1_current_owner_material_is_the_same_before_and_after_a_task_draft() {
     )
     .unwrap();
     assert_eq!(view.draft.text, PLAIN_CUSTOM);
-    assert_eq!(resolved.conflicts().len(), 2);
+    assert_eq!(
+        resolved.conflicts(),
+        &[conflict(
+            RankedRegister::new(Register::Plain, RegisterSource::OneTime),
+            RankedRegister::new(Register::Formal, RegisterSource::GlobalLocked),
+            ConflictReason::CurrentTaskChoice,
+        )]
+    );
 
     let plan = session
         .prepare_draft_with_intent("synthetic received words", None, Some(e1_intent()))
@@ -557,7 +637,7 @@ fn s6_e1_current_owner_material_is_the_same_before_and_after_a_task_draft() {
     assert!(after.contains("语气：正式"));
     assert!(after.contains("kind: decline"));
     for absent in ["随意", "平实", NOTE, HABIT, "具体意思", "语域偏好"] {
-        assert!(!after.contains(absent), "{absent} reached E1");
+        assert!(!plan.body_preview.contains(absent), "{absent} reached E1");
     }
 
     assert_eq!(endpoint.request_count(), 0);
@@ -566,4 +646,131 @@ fn s6_e1_current_owner_material_is_the_same_before_and_after_a_task_draft() {
     assert_eq!(requests.len(), 1);
     let wire: serde_json::Value = serde_json::from_str(&requests[0].body).unwrap();
     assert_eq!(wire["messages"][1]["content"], plan.body_preview);
+}
+
+#[test]
+fn an_exact_scope_preference_outranks_a_locked_global_register_and_says_so() {
+    let Lab {
+        _dir,
+        mut session,
+        endpoint,
+        x,
+        y,
+    } = lab(Global::LockedFormal);
+    let casual = confirm(&mut session, x, Occasion::Personal, Register::Casual);
+
+    let (view, resolved) = answer(&mut session, x, Occasion::Personal);
+    assert_eq!(view.draft.text, CASUAL_ANSWER);
+    let kept = RankedRegister::new(Register::Casual, scoped(&casual));
+    assert_eq!(resolved.register(), kept);
+    assert_eq!(
+        resolved.conflicts(),
+        &[conflict(
+            kept,
+            RankedRegister::new(Register::Formal, RegisterSource::GlobalLocked),
+            ConflictReason::ExactScopeOverGlobal,
+        )]
+    );
+    assert_eq!(applied(&view), as_tuple(&casual));
+
+    let (other, resolved) = answer(&mut session, y, Occasion::Personal);
+    assert_eq!(other.draft.text, FORMAL_ANSWER);
+    assert_eq!(
+        resolved.register(),
+        RankedRegister::new(Register::Formal, RegisterSource::GlobalLocked)
+    );
+    assert!(resolved.conflicts().is_empty());
+    assert!(other.applied_preference.is_none());
+    assert_eq!(endpoint.request_count(), 0);
+}
+
+#[test]
+fn a_hand_picked_memory_context_keeps_the_scoped_preference_out_of_the_task() {
+    let Lab {
+        _dir,
+        mut session,
+        endpoint,
+        x,
+        ..
+    } = lab(Global::LockedFormal);
+    let casual = confirm(&mut session, x, Occasion::Personal, Register::Casual);
+    let habit = owner_memory(&mut session, HABIT);
+    let held = context(&mut session, habit);
+
+    let (view, resolved) = task(
+        &mut session,
+        x,
+        Occasion::Personal,
+        ReplyIntent::default(),
+        None,
+        Some(&held),
+    )
+    .unwrap();
+    assert_eq!(view.draft.text, FORMAL_ANSWER);
+    assert_eq!(
+        resolved.register(),
+        RankedRegister::new(Register::Formal, RegisterSource::GlobalLocked)
+    );
+    assert!(resolved.conflicts().is_empty());
+    assert!(view.applied_preference.is_none());
+
+    let (without, _) = answer(&mut session, x, Occasion::Personal);
+    assert_eq!(applied(&without), as_tuple(&casual));
+    assert_eq!(endpoint.request_count(), 0);
+}
+
+#[test]
+fn a_memory_context_bound_to_an_assistance_item_is_refused_and_spent() {
+    let Lab {
+        _dir,
+        mut session,
+        endpoint,
+        x,
+        ..
+    } = lab(Global::LockedFormal);
+    let goal = assistance_goal(&mut session);
+    let bound = assistance_context(&mut session, &goal);
+
+    let refused = task(
+        &mut session,
+        x,
+        Occasion::Personal,
+        ReplyIntent::default(),
+        None,
+        Some(&bound),
+    )
+    .unwrap_err();
+    assert_eq!(refused.reason_code, "MEMORY_CONTEXT_CHANGED");
+    let reused = session.draft_pasted_with_memory(PASTE, &bound).unwrap_err();
+    assert_eq!(reused.reason_code, "MEMORY_CONTEXT_CHANGED");
+
+    let fresh = assistance_context(&mut session, &goal);
+    assert!(session.draft_pasted_with_memory(PASTE, &fresh).is_ok());
+    assert_eq!(endpoint.request_count(), 0);
+}
+
+#[test]
+fn a_task_draft_holds_no_result_a_scoped_preference_could_be_proposed_from() {
+    let Lab {
+        _dir,
+        mut session,
+        endpoint,
+        x,
+        ..
+    } = lab(Global::InferredCasual);
+    let (view, _) = task(
+        &mut session,
+        x,
+        Occasion::Personal,
+        ReplyIntent::default(),
+        Some(Register::Formal),
+        None,
+    )
+    .unwrap();
+
+    let refused = session
+        .propose_scoped_register(&view.result_id.to_string(), 1, Register::Formal)
+        .unwrap_err();
+    assert_eq!(refused.reason_code, "ROUTINE");
+    assert_eq!(endpoint.request_count(), 0);
 }

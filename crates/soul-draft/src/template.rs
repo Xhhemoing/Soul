@@ -133,7 +133,7 @@ fn stance(voice: &VoiceProfile) -> &'static str {
 fn intent_stance(kind: ReplyIntentKind, voice: &VoiceProfile) -> &'static str {
     match kind {
         ReplyIntentKind::Accept => "这件事我可以。",
-        ReplyIntentKind::Decline => "这次我帮不上，先说声抱歉。",
+        ReplyIntentKind::Decline => "这次我没法答应，先说声抱歉。",
         ReplyIntentKind::Defer => "这件事我暂时还定不下来。",
         ReplyIntentKind::AnswerOnly => stance(voice),
         ReplyIntentKind::Custom => "具体意思我写在下面：",

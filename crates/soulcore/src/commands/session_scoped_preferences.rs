@@ -440,7 +440,11 @@ impl Session {
     /// this draft only, no result is held for a scoped proposal, and the
     /// audit gets the draft's own entries. Once the draft slot is free, a named
     /// memory context is spent whether or not the draft is made; it
-    /// contributes ids and closed codes only.
+    /// contributes ids and closed codes to the evidence view, and none of them
+    /// is cited because the template uses no memory. A context bound to an
+    /// Assistance item is refused, and with a hand-picked one the scoped D109
+    /// register is not looked up: PRODUCT_LOCK's D109 boundary keeps that
+    /// preference out of both.
     pub fn draft_scoped_task(
         &mut self,
         pasted: &str,
@@ -463,22 +467,25 @@ impl Session {
         };
         let shared = self.opened_store()?;
         let mut store = hold(&shared);
+        if let Some(selection) = &selection {
+            soul_memory::revalidate_selection(&*store, selection)
+                .map_err(|_| memory_context::changed())?;
+        }
         validate_scope(&store, scope)?;
-        let scoped = store.lookup_confirmed_register(scope)?.and_then(|row| {
-            row.register.map(|register| ScopedRegister {
-                preference_id: row.preference_id,
-                revision: row.revision,
-                memory_id: row.memory_id,
-                register,
+        let scoped = if selection.is_some() {
+            None
+        } else {
+            store.lookup_confirmed_register(scope)?.and_then(|row| {
+                row.register.map(|register| ScopedRegister {
+                    preference_id: row.preference_id,
+                    revision: row.revision,
+                    memory_id: row.memory_id,
+                    register,
+                })
             })
-        });
+        };
         let brief = draft::brief(&store, OWNER_PROFILE_ID)?;
         let evidence = task_evidence(selection.as_ref())?;
-        let citations: Vec<Uuid> = evidence
-            .materials()
-            .iter()
-            .map(|material| material.memory_id)
-            .collect();
         let resolved = task_material::resolve(
             &CurrentGoal {
                 intent,
@@ -487,7 +494,7 @@ impl Session {
             &OwnerView::from_brief(&brief, scoped),
             &evidence,
             &InferredHabits::from_brief(&brief),
-            &citations,
+            &[],
         )
         .map_err(|_| changed())?;
         let request = DraftRequest::from_paste(brief, pasted);
@@ -535,13 +542,10 @@ impl Session {
         if held.id != id
             || held.revision != self.draft_revision
             || held.selection.outcome() != SelectionOutcome::Context
+            || held.assistance.is_some()
         {
             return Err(memory_context::changed());
         }
-        if let Some(binding) = &held.assistance {
-            self.revalidate_assistance(binding)?;
-        }
-        self.revalidate_memory(&held.selection)?;
         Ok(held.selection)
     }
 
