@@ -157,7 +157,7 @@ M3、M4 是测量基础设施，M1 的项都在等作者时可以先做；M5 必
 | E-3 | 完成（8dab052） | — | 保持现有E0规则/范围；lab测试移标准tests保留53项，新6项纯Origin检查；作者显式Origin与固定loopback结构校验，59项和原E0通过 | scripts/s1-http-lab/相关入口/测试/说明 | 是（作者入口） |
 | E-4 | 完成（34a889a） | — | 旧CPED两个脚本401/403首次锁存、取消queued和透传；HTTP尝试串行1，7项AST/fake与完整222项通过，未运行真实入口 | EXP-006两脚本及新增test_cped_refusal.py | 是（停止语义） |
 | N-3 | 完成（`4b341ae`） | — | 2026-11-06 作者指示“先完善目前已有的”，确认[开发建议](2026-11-06-next-stage-recommendations.md) 4.4 的本机合成项入队（N-x 对应其第 x 项）。A15 现状测试：D109 说明记忆可被手选，勾选后标题与说明进入 E1；查出说明里的联系人内部 UUID 进入预览与请求，修为 `known_identifiers` 登记全部联系人编号（含已遗忘），补洞察路径与已遗忘联系人两项测试。A15 产品方向待作者；说明文字不再写编号另起一项 | `soulcore/src/commands/draft.rs` 的 known_identifiers；新测试 `a15_scoped_preference_e1_boundary.rs` | 是（脱敏） |
-| N-3 邮箱句末 | 可做（排在 N-7 之后） | N-3 再续 | 独立评审发现的旧有漏洞：邮箱写在句末，后面紧跟 `.` 或 `-`（`li.lei@example.com.`），域名规则因最后一个字符不是字母数字而不认，只把 `@example.com.` 当 handle 占位，`li.lei` 外发。改为把域名截到最后一个字母数字再判断；同时消除两个重叠名字落在同一域名里时（`bc`、`c-d` 与 `x@a.bc-d-`）比旧顺序少认一个邮箱的回退。补无登记名字的 `.`、`-` 句末用例 | `soul-policy/src/redactor.rs` 与测试 | 是（soul-policy） |
+| N-3 邮箱句末 | 完成（见回执），独立评审通过 | N-3 再续 | 独立评审发现的旧有漏洞：邮箱写在句末，后面紧跟 `.` 或 `-`（`li.lei@example.com.`），域名规则因最后一个字符不是字母数字而不认，只把 `@example.com.` 当 handle 占位，`li.lei` 外发。改为把域名截到最后一个字母数字再判断；同时消除两个重叠名字落在同一域名里时（`bc`、`c-d` 与 `x@a.bc-d-`）比旧顺序少认一个邮箱的回退。补无登记名字的 `.`、`-` 句末用例 | `soul-policy/src/redactor.rs` 与测试 | 是（soul-policy） |
 | N-3 再续 | 完成（`0657fb0`），独立评审通过附 1 项应修（旧有，转“N-3 邮箱句末”） | N-3 续 | 独立评审发现的旧有同类漏洞：一字符名字（`1`、`-`、`.`，QQ 昵称常见）先被占位，会把未登记的手机号、邮箱拆碎，手机号与邮箱规则再也认不出，碎片照样外发（`138-0013-8000` → `138[姓名已占位]0013[姓名已占位]8000`）。改为先在原文上找出规则命中与登记命中的位置，合并重叠区间后一次替换；顺带修部分重叠（`AB` 与 `BCD`）和去空格名字未再次规范化 | `soul-policy/src/redactor.rs` 与测试 | 是（soul-policy） |
 | N-3 续 | 完成（`5971fd0`），独立评审通过 | N-3 | 独立评审的应改项：`soul-policy` 的 `scrub_identifiers` 先替换全部名字再替换账号，名字落在编号内部（如 `bead`、`55`）会先把编号拆开，余下片段仍外发；改为名字与账号统一按长度从长到短替换，已写的占位不再参与匹配（顺带修 `李雷` 先于 `李雷雷` 留下“雷”），补 4 项反例与 1 项端到端测试；耗时约每个登记字符串每 4 KB 文本 1.5 µs，约为旧循环的 1.3 倍。D109 说明是否不再写编号见 #19 | `soul-policy/src/redactor.rs` 与测试、a15 测试、`draft.rs` 一句过时说明 | 是（soul-policy） |
 | N-5 | 完成 | — | `core.ts` 与 `fakeCore.ts` 一致性测试（`8fda8f8`）：替身选项签名与 core 函数不符时 tsc 点名报错；逐个调用 core 导出，替身漏答或答了命令表外的命令即失败；不经 IPC 与故意不代答的导出列明原因。vitest 3 项、tsc、eslint 通过；改坏签名与命令名的反例均失败 | `apps/desktop/src/core.fakeCore.test.ts`；`fakeCore.ts` 未改 | 否 |
@@ -166,7 +166,7 @@ M3、M4 是测量基础设施，M1 的项都在等作者时可以先做；M5 必
 | N-4 | 完成（`8a3c497`），独立评审通过；denylist 7 处降到 2 处 | — | denylist 改名第一步：`E1Purpose::EvaluationScore` → `EvaluationQuality`、`EVALUATION_SCORE_INSTRUCTION` → `EVALUATION_QUALITY_INSTRUCTION`（`e1.rs` 与回放桥），7 处命中清掉 5 处；发给模型的文字逐字不变，`E1Purpose` 不落盘、不进审计 | `soul-policy/src/e1.rs`、`soulcore/examples/replay_eval_bridge.rs` 与测试 | 是（soul-policy） |
 | N-4 续 | 等“语音 D2–D4 入口” | N-4 | 回放桥操作名 `"score"` → `"quality"`，同一提交改 `voice/` 的 `evaluation.py`、`test_bridge_wire.py`、`test_runner.py` 三处并重建回放桥；新运行的请求文件与账本键会写 `quality`，旧 `score` 请求不再能重放。`voice/` 归 D2–D4 写者，落地后再做，或由该写者一并带上；剩下的“评分”见 #18 | 上述 Rust 与三处 Python | 是 |
 | N-6 | 完成（`6e53325`）；13 个探针 68 项通过、20 项忽略，与迁出前相同 | — | 研究探针迁出 soulcore/tests：`collect_probe` 留下；其余 13 个（48 个文件、88 项测试，其中 68 项现在默认跑）移入 `tests/research/`，由 `research-probes` 特性开启（`[[test]]` 加 `required-features`，不改锁）。其中约 9 项经真实 Session 检查遗忘、权限与脱敏，为不减少覆盖，CI 加一步 `--features research-probes`；更新 DS-008 路径与检查入口表 | `crates/soulcore/Cargo.toml`、`tests/research/`、`ci.yml`、`research/datasets/registry.md`、`docs/operations/repository-workflow.md` | 否 |
-| N-7 | 可做（排在 N-3 再续之后；与桌面编译同排） | — | ipc_roundtrip 拆进已有子模块，纯移动，测试数不变 | 桌面 `ipc_roundtrip.rs` 及子模块 | 否 |
+| N-7 | 完成（`5c9c6a4`）：4580 行拆成根文件 278 行与 13 个按主题的新子模块，测试名单前后同为 86 项，84 通过、2 项真实采集测试照规定跳过 | — | ipc_roundtrip 拆进已有子模块，纯移动，测试数不变 | 桌面 `ipc_roundtrip.rs` 及子模块 | 否 |
 | V5-1 | 完成（`c1f99ca`，评审应修 `33d4f8e`，独立复审通过）：带手选记忆时不用 D109 人物／场合偏好、辅助事项材料拒绝（PRODUCT_LOCK 第 9 行与已确认说明）；模板没用到的记忆不记为引用 | D132 | v0.5 主流程首个切片：三本账按固定顺序组合，冲突可见，一次性要求不留存，接入本地确定性模板（模板第二行按本次意图写立场；婉拒、暂缓两句与 E1 立场一致，暂缓不许诺稍后回复）；合成场景 S1–S6 通过：过去常答应这次婉拒、锁定正式而推测随意、一次性要求不留存、纠正后下一次改变、遗忘后已准备材料作废、E1 材料不变 | soul-draft 新模块、模板与离线起草；soulcore 起草命令与 `session_scoped_preferences.rs` 新方法；新测试 | 是（遗忘/失效） |
 
 ### 5.1 预批准池（2026-10-29 作者批准）
@@ -531,6 +531,12 @@ if ($PSVersionTable.PSEdition -ne 'Core') { throw '需要 pwsh；停止，不退
 - 2026-11-06 N-3 再续重叠区间一次替换（`0657fb0`）：登记名字、账号与手机号／邮箱规则都在原文上找位置，重叠的合成一段替换，一字符名字不再拆碎未登记的号码，部分重叠不留碎片；去空格名字再规范化。
   验证：新增 3 项测试 8 个用例在旧代码上全部失败；soul-policy 与 soul-egress 139 项、soulcore a15 与 draft_commands、fmt 与严格 Clippy exit 0；单次处理约 4 KB 由约 124 µs 增至 182–285 µs。只用合成数据。
   遗留：邮箱句末带 `.`／`-` 时本地部分外发（旧有），转“N-3 邮箱句末”；一字符名字会占位普通句中的同一字符（多遮，不是泄露）。
+- 2026-11-06 N-7 ipc_roundtrip 拆分（`5c9c6a4`）与 N-3 邮箱句末（`d63ab4a`）：桌面测试 4580 行拆成根文件 278 行加 13 个主题子模块，纯移动；邮箱后紧跟句末 `.`／`-` 时域名先截到最后一个字母数字，`li.lei` 不再外发。邮箱修复独立评审通过。
+  验证：拆分前后测试名单同为 86 项，原文件每行都在新文件中、只新增模块声明等 52 行，84 通过、2 项真实采集测试照规定跳过；邮箱新测试 4 例中 3 例在旧代码上失败，soul-policy 与 soul-egress 140 项、fmt 与严格 Clippy exit 0。只用合成数据。
+  遗留：无点域名（`name@localhost`）仍只占位 `@localhost`，旧有、低风险，未排；邮箱实现者子 agent 因 Cursor 账单问题中断，改由主线程实现。
+- 2026-11-06 集成（`d63ab4a`）：根 workspace 全量测试（跳过 `windows::runs_on_windows`）1970 项中 2 项失败——denylist 自检（剩 2 处，#18 与 N-4 续，预期）与 `soul-api` 凭据文件权限测试；根严格 Clippy、桌面全量测试（跳过三项真实采集）与桌面严格 Clippy 均 exit 0。
+  凭据测试失败与本轮改动无关（本轮未改 `soul-api`）：会话终端以管理员身份运行，新文件所有者是 BUILTIN\Administrators，不等于唯一授权账户；普通终端下应通过，未验证。
+  遗留：请作者在非管理员 pwsh 里跑 `cargo test -p soul-api --lib --locked windows_file_is_protected` 确认。研究探针步骤（N-6）不在本次集成内，已在 N-6 单独跑过。
 
 ## 附录 A：`/goal` 文本（已废止，见 D128）
 
