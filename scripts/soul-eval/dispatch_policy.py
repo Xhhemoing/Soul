@@ -1,8 +1,30 @@
-"""Admission rules derived only from the append-only production dispatch ledger."""
+"""Admission rules derived from the append-only production dispatch ledger.
+
+A request can reserve tokens before it is sent. The bridge writes the
+reservation on the request's dispatch line, and it counts against the limit
+until a result line brings the known usage: an answer still in flight, one
+whose usage never came back and one left behind by a crashed process all keep
+their full hold.
+
+Limits of this accounting:
+- Nothing reserves yet. Until the callers do, a request sent without a
+  reservation still counts only once its usage is known.
+- A reservation that does not fit stops this policy object for good. The stop
+  is not written to the ledger, so a later process on the same ledger starts
+  from what the ledger holds.
+- One process per ledger. A reservation not yet in the ledger is known only to
+  the process that took it; two processes can each admit a request that
+  together pass the limit, and only the ledger rule stops them afterwards.
+"""
 import json
 import math
 from pathlib import Path
+import re
+import threading
 import time
+
+# The same shape the bridge accepts, so an id can never carry prose into the ledger.
+RESERVATION_ID = re.compile(r'[A-Za-z0-9_.+-]{1,100}')
 
 
 def _usage_total(usage):
@@ -47,6 +69,16 @@ def _validate_metadata(item):
     return _usage_total(item.get('usage'))
 
 
+def _reservation(item):
+    """(id, tokens) from a dispatch line, or None for a request sent without one."""
+    name, tokens = item.get('reservation_id'), item.get('reserved_tokens')
+    if name is None and tokens is None:
+        return None
+    if not isinstance(name, str) or not RESERVATION_ID.fullmatch(name) or type(tokens) is not int or tokens <= 0:
+        raise ValueError()
+    return name, tokens
+
+
 class DispatchPolicy:
     def __init__(self, paths, token_limit=4500000, cooldown_seconds=0, clock=None, sleep=None):
         from eval_common import EvalError
@@ -60,13 +92,27 @@ class DispatchPolicy:
         self.clock, self.sleep = clock or time.time, sleep or time.sleep
         self._cooled_failure_id = None
         self.stop_reason = None
+        # Reservations this process has taken for requests whose bridge process
+        # has not ended. One that reaches the ledger is counted there, not twice.
+        self._lock = threading.RLock()
+        self._pending = {}
 
     def snapshot(self):
+        return self._scan()[0]
+
+    def _scan(self):
+        """The public statistics, and every reservation id a dispatch line has used."""
         from eval_common import EvalError, refusal_reason
         intents, results = {}, {}
         types = dict.fromkeys(('timeout', 'connect', 'reset', 'tls', 'other'), 0)
-        known_tokens = usage_known = http_200 = streak = failures = 0
+        known_tokens = usage_known = http_200 = streak = failures = held = 0
         last_failure_id = last_failure_timestamp = reason = None
+        holds, ledger_ids = {}, set()
+        # Taken before the ledger is read. A reservation is released only after
+        # its bridge process ended, so one missing here is already in the ledger
+        # if it was sent; read the other way round, it could be in neither.
+        with self._lock:
+            pending = dict(self._pending)
         try:
             for index, path in enumerate(self.paths):
                 if not path.exists():
@@ -82,10 +128,18 @@ class DispatchPolicy:
                     if not isinstance(request_id, str) or not request_id:
                         raise ValueError()
                     event = item.get('event')
+                    over_reservation = False
                     if event == 'dispatch':
                         if request_id in intents:
                             raise ValueError()
                         intents[request_id] = item
+                        reservation = _reservation(item)
+                        if reservation is not None:
+                            if reservation[0] in ledger_ids:
+                                raise ValueError()
+                            ledger_ids.add(reservation[0])
+                            holds[request_id] = reservation[1]
+                            held += reservation[1]
                     elif event == 'result':
                         if request_id in results or request_id not in intents:
                             raise ValueError()
@@ -103,6 +157,11 @@ class DispatchPolicy:
                         if total is not None:
                             known_tokens += total
                             usage_known += 1
+                            # Known usage takes the place of what the request held.
+                            if request_id in holds:
+                                hold = holds.pop(request_id)
+                                held -= hold
+                                over_reservation = total > hold
                     elif event == 'refused':
                         pass  # A pre-dispatch refusal need not have an intent.
                     else:
@@ -118,18 +177,64 @@ class DispatchPolicy:
                             reason = 'TRANSPORT_FAILURE_RATE'
                         if reason is None and known_tokens >= self.token_limit:
                             reason = 'TOKEN_LIMIT'
+                        # A reservation is meant to be an upper bound. Once one
+                        # was not, the holds no longer bound what the run costs.
+                        if reason is None and over_reservation:
+                            reason = 'USAGE_EXCEEDED_RESERVATION'
+                        if reason is None and known_tokens + held > self.token_limit:
+                            reason = 'TOKEN_LIMIT'
         except (ValueError, TypeError, KeyError, OSError, OverflowError):
             # The bad suffix still fails closed, but cannot erase a stop
             # already established by the fully validated event prefix.
-            self.stop_reason = self.stop_reason or reason
+            self._remember(reason)
             raise EvalError('DISPATCH_LEDGER_INVALID') from None
-        self.stop_reason = self.stop_reason or reason
+        stop = self._remember(reason)
+        reserved = held + sum(tokens for name, tokens in pending.items() if name not in ledger_ids)
         return dict(attempts=len(intents), results=len(results), http_200=http_200,
                     transport_failures=failures, transport_types=types, known_tokens=known_tokens,
+                    reserved_tokens=reserved, occupied_tokens=known_tokens + reserved,
                     usage_known=usage_known, usage_missing=len(intents)-usage_known,
-                    consecutive_transport_failures=streak, stop_reason=self.stop_reason,
+                    consecutive_transport_failures=streak, stop_reason=stop,
                     last_transport_failure_request_id=last_failure_id,
-                    last_transport_failure_timestamp_ms=last_failure_timestamp)
+                    last_transport_failure_timestamp_ms=last_failure_timestamp), ledger_ids
+
+    def _remember(self, reason):
+        # A refused reservation is a stop only this object knows. Read and
+        # write under the lock, so a scan that began before the refusal
+        # cannot write back the "not stopped" it read.
+        with self._lock:
+            self.stop_reason = self.stop_reason or reason
+            return self.stop_reason
+
+    def reserve(self, reservation_id, tokens):
+        """Hold `tokens` for one request before it is sent, or stop the run.
+
+        The request is refused, and the run stopped for good, when what is
+        already known, everything still held and this request together would
+        pass the limit.
+        """
+        from eval_common import EvalError, StopEgress
+        with self._lock:
+            stats, in_ledger = self._scan()
+            if stats['stop_reason']:
+                raise StopEgress(stats['stop_reason'])
+            if (not isinstance(reservation_id, str) or not RESERVATION_ID.fullmatch(reservation_id)
+                    or type(tokens) is not int or tokens <= 0
+                    or reservation_id in self._pending or reservation_id in in_ledger):
+                raise EvalError('INVALID_RESERVATION')
+            if stats['occupied_tokens'] + tokens > self.token_limit:
+                self.stop_reason = 'TOKEN_LIMIT'
+                raise StopEgress('TOKEN_LIMIT')
+            self._pending[reservation_id] = tokens
+
+    def release(self, reservation_id):
+        """This request's bridge process has ended; from here only the ledger speaks for it.
+
+        A request that was refused before its dispatch line holds nothing any
+        more. One that was sent keeps its hold in the ledger until its usage is known.
+        """
+        with self._lock:
+            self._pending.pop(reservation_id, None)
 
     def cooldown_remaining(self, stats):
         failure = stats['last_transport_failure_request_id']

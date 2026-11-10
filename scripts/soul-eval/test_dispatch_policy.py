@@ -204,5 +204,299 @@ print(json.dumps({'id':r['id'],'ok':True,'text':'synthetic','usage':{'total_toke
             policy.before_case()
 
 
+class ReservationTests(unittest.TestCase):
+    """What a request holds before it is sent counts against the limit until its usage is known."""
+
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.addCleanup(self.folder.cleanup)
+        self.path = Path(self.folder.name) / 'dispatch.jsonl'
+        self.common = module('eval_common')
+
+    def policy(self, limit=100):
+        return self.common.DispatchPolicy([self.path], token_limit=limit)
+
+    def line(self, **fields):
+        with self.path.open('a', encoding='utf-8') as stream:
+            stream.write(json.dumps(fields) + '\n')
+
+    def dispatched(self, request, held=None, reservation=None, **fields):
+        """The line the bridge makes durable before a request leaves."""
+        hold = {} if held is None else {'reservation_id': reservation or 'r-' + request, 'reserved_tokens': held}
+        self.line(request_id=request, event='dispatch', dispatch_intent=True, dispatched=False, usage=None, **hold, **fields)
+
+    def answered(self, request, tokens=None, **fields):
+        self.line(request_id=request, event='result', dispatched=True,
+                  usage=None if tokens is None else {'total_tokens': tokens}, **{'http_status': 200} | fields)
+
+    def occupied(self, policy=None):
+        stats = (policy or self.policy()).snapshot()
+        return stats['known_tokens'], stats['reserved_tokens'], stats['occupied_tokens']
+
+    def assertStops(self, reason, action):
+        with self.assertRaisesRegex(self.common.StopEgress, '^' + reason + '$'):
+            action()
+
+    def test_a_request_in_flight_or_left_by_a_crash_holds_its_reservation(self):
+        # No result line: still in flight, or the process that sent it died. Either way a new process sees only this.
+        self.dispatched('a', held=60)
+        self.assertEqual(self.occupied(), (0, 60, 60))
+        self.policy().reserve('r-b', 40)
+        self.assertStops('TOKEN_LIMIT', lambda: self.policy().reserve('r-b', 41))
+
+    def test_unknown_usage_keeps_the_hold_and_known_usage_replaces_it(self):
+        self.dispatched('a', held=60)
+        self.answered('a', code='transport_failed')
+        self.assertEqual(self.occupied(), (0, 60, 60))
+        self.dispatched('b', held=30)
+        self.answered('b', tokens=7)
+        self.assertEqual(self.occupied(), (7, 60, 67))
+        self.policy().reserve('r-c', 33)
+        self.assertStops('TOKEN_LIMIT', lambda: self.policy().reserve('r-c', 34))
+
+    def test_a_reservation_counts_before_its_dispatch_line_exists_and_only_once_after(self):
+        policy = self.policy()
+        policy.reserve('r-a', 60)
+        self.assertEqual(self.occupied(policy), (0, 60, 60))
+        # The bridge writes the same id on its dispatch line; the two are one hold, not two.
+        self.dispatched('a', held=60, reservation='r-a')
+        self.assertEqual(self.occupied(policy), (0, 60, 60))
+        policy.reserve('r-b', 40)
+        self.assertEqual(self.occupied(policy), (0, 100, 100))
+
+    def test_release_frees_only_a_reservation_whose_request_never_reached_the_ledger(self):
+        policy = self.policy()
+        policy.reserve('r-a', 60)
+        policy.release('r-a')
+        self.assertEqual(self.occupied(policy), (0, 0, 0))
+        policy.reserve('r-b', 60)
+        self.dispatched('b', held=60, reservation='r-b')
+        policy.release('r-b')
+        self.assertEqual(self.occupied(policy), (0, 60, 60))
+        self.assertStops('TOKEN_LIMIT', lambda: policy.reserve('r-c', 41))
+
+    def test_a_request_that_lands_and_is_released_while_the_ledger_is_read_is_still_counted(self):
+        policy, test = self.policy(), self
+        policy.reserve('r-a', 60)
+
+        class LedgerReadJustBeforeTheLineLands:
+            def exists(self):
+                return True
+
+            def read_text(self, encoding):
+                # The reader gets the ledger as it was; then the dispatch line lands and the bridge process ends.
+                text = test.path.read_text(encoding=encoding) if test.path.exists() else ''
+                test.dispatched('a', held=60, reservation='r-a')
+                policy.release('r-a')
+                return text
+
+        policy.paths = [LedgerReadJustBeforeTheLineLands()]
+        self.assertEqual(policy.snapshot()['occupied_tokens'], 60)
+
+    def test_a_refused_reservation_stops_the_run_for_good(self):
+        policy = self.policy()
+        self.dispatched('a', held=60)
+        self.assertStops('TOKEN_LIMIT', lambda: policy.reserve('r-b', 41))
+        # Nothing in the ledger says so; the stop is remembered, and a request that would fit is refused too.
+        self.assertStops('TOKEN_LIMIT', lambda: policy.reserve('r-c', 1))
+        self.assertStops('TOKEN_LIMIT', policy.before_dispatch)
+        self.assertEqual(policy.snapshot()['stop_reason'], 'TOKEN_LIMIT')
+        self.assertEqual(self.occupied(policy), (0, 60, 60))
+
+    def test_usage_above_its_reservation_stops_the_run(self):
+        self.dispatched('a', held=10)
+        self.answered('a', tokens=10)
+        self.policy(limit=1000).before_dispatch()
+        self.dispatched('b', held=10)
+        self.answered('b', tokens=11)
+        self.assertStops('USAGE_EXCEEDED_RESERVATION', self.policy(limit=1000).before_dispatch)
+
+    def test_holds_above_the_limit_in_the_ledger_stop_the_run(self):
+        self.dispatched('a', held=60)
+        self.dispatched('b', held=40)
+        self.policy().before_dispatch()
+        self.dispatched('c', held=1)
+        self.assertStops('TOKEN_LIMIT', self.policy().before_dispatch)
+
+    def test_a_stopped_run_takes_no_reservation(self):
+        self.dispatched('a', held=10)
+        self.answered('a', http_status=401, code='http_status')
+        policy = self.policy()
+        self.assertStops('HTTP_401', lambda: policy.reserve('r-b', 1))
+        self.assertEqual(self.occupied(policy), (0, 10, 10))
+
+    def test_a_malformed_reservation_is_refused_without_changing_what_is_held(self):
+        policy = self.policy()
+        policy.reserve('r-a', 10)
+        self.dispatched('b', held=10, reservation='r-b')
+        for name, tokens in (('r-c', 0), ('r-c', -1), ('r-c', True), ('r-c', 1.5), ('r-c', '1'), ('two words', 1), ('', 1),
+                             ('合成', 1), ('r' * 101, 1), (None, 1), ('r-a', 1), ('r-b', 1)):
+            with self.subTest(name=name, tokens=tokens), self.assertRaisesRegex(self.common.EvalError, '^INVALID_RESERVATION$'):
+                policy.reserve(name, tokens)
+        self.assertEqual(self.occupied(policy), (0, 20, 20))
+        self.assertIsNone(policy.snapshot()['stop_reason'])
+
+    def test_a_ledger_with_a_malformed_or_repeated_reservation_is_invalid(self):
+        for name, hold in (('tokens without an id', {'reserved_tokens': 5}), ('id without tokens', {'reservation_id': 'r-x'}),
+                           ('zero tokens', {'reservation_id': 'r-x', 'reserved_tokens': 0}),
+                           ('fractional tokens', {'reservation_id': 'r-x', 'reserved_tokens': 1.5}),
+                           ('boolean tokens', {'reservation_id': 'r-x', 'reserved_tokens': True}),
+                           ('prose id', {'reservation_id': 'two words', 'reserved_tokens': 5}),
+                           ('repeated id', {'reservation_id': 'r-a', 'reserved_tokens': 5})):
+            with self.subTest(name):
+                self.path.unlink(missing_ok=True)
+                self.dispatched('a', held=5)
+                self.line(request_id='x', event='dispatch', usage=None, **hold)
+                with self.assertRaisesRegex(self.common.EvalError, '^DISPATCH_LEDGER_INVALID$'):
+                    self.policy().before_dispatch()
+
+    def test_requests_without_a_reservation_are_counted_as_before(self):
+        # Lines written before reservations existed: known usage counts, unknown usage is not a number.
+        self.dispatched('a')
+        self.answered('a', tokens=99)
+        self.dispatched('b')
+        self.assertEqual(self.occupied(), (99, 0, 99))
+        self.policy().before_dispatch()
+
+    def test_reservations_not_yet_in_the_ledger_add_up_and_release_frees_only_its_own(self):
+        policy = self.policy()
+        policy.reserve('r-a', 40)
+        policy.reserve('r-b', 40)
+        self.assertEqual(self.occupied(policy), (0, 80, 80))
+        policy.release('r-a')
+        policy.release('r-a')  # A second time, and an id never taken: nothing else is freed.
+        policy.release('r-z')
+        self.assertEqual(self.occupied(policy), (0, 40, 40))
+        policy.reserve('r-c', 40)
+        self.assertStops('TOKEN_LIMIT', lambda: policy.reserve('r-d', 21))
+
+    def test_holds_in_an_inherited_ledger_count_and_its_ids_stay_used(self):
+        self.dispatched('a', held=60)
+        self.dispatched('b', held=30)
+        self.answered('b', tokens=7)
+        old = self.path.with_name('old.jsonl')
+        self.path.rename(old)
+        policy = self.common.DispatchPolicy([old, self.path], token_limit=100)
+        self.assertEqual(self.occupied(policy), (7, 60, 67))
+        with self.assertRaisesRegex(self.common.EvalError, '^INVALID_RESERVATION$'):
+            policy.reserve('r-a', 1)
+        policy.reserve('r-c', 33)
+        self.assertStops('TOKEN_LIMIT', lambda: self.common.DispatchPolicy([old, self.path], token_limit=100).reserve('r-d', 34))
+        self.dispatched('x', held=1, reservation='r-b')
+        with self.assertRaisesRegex(self.common.EvalError, '^DISPATCH_LEDGER_INVALID$'):
+            policy.before_dispatch()
+
+    def test_known_usage_and_holds_together_above_the_limit_stop_the_run(self):
+        self.dispatched('a', held=60)
+        self.answered('a', tokens=50)
+        self.dispatched('b', held=50)
+        self.policy().before_dispatch()
+        self.dispatched('c', held=1)
+        self.assertStops('TOKEN_LIMIT', self.policy().before_dispatch)
+
+    def test_a_refusal_on_the_same_line_keeps_its_own_reason(self):
+        self.dispatched('a', held=10)
+        self.answered('a', tokens=11, http_status=401, code='http_status')
+        self.assertStops('HTTP_401', self.policy(limit=1000).before_dispatch)
+        self.path.unlink()
+        self.dispatched('a', held=10)
+        self.dispatched('b')
+        self.answered('b', tokens=95, http_status=401, code='http_status')
+        self.assertStops('HTTP_401', self.policy().before_dispatch)
+
+    def test_an_answer_without_a_usable_total_keeps_the_hold(self):
+        for name, usage in (('no usage', None), ('empty', {}), ('prompt only', {'prompt_tokens': 5}),
+                            ('completion only', {'completion_tokens': 5})):
+            with self.subTest(name):
+                self.path.unlink(missing_ok=True)
+                self.dispatched('a', held=60)
+                self.line(request_id='a', event='result', dispatched=True, http_status=200, usage=usage)
+                self.assertEqual(self.occupied(), (0, 60, 60))
+
+    def test_a_settled_request_not_yet_released_counts_once_and_its_id_stays_used(self):
+        policy = self.policy()
+        policy.reserve('r-a', 60)
+        self.dispatched('a', held=60, reservation='r-a')
+        self.answered('a', tokens=7)
+        self.assertEqual(self.occupied(policy), (7, 0, 7))
+        policy.release('r-a')
+        with self.assertRaisesRegex(self.common.EvalError, '^INVALID_RESERVATION$'):
+            policy.reserve('r-a', 1)
+
+    def test_an_id_with_a_line_break_or_a_negative_amount_is_refused_in_both_places(self):
+        policy = self.policy()
+        for name in ('r-1\n', 'a/b', 'a"b'):
+            with self.subTest(name=name), self.assertRaisesRegex(self.common.EvalError, '^INVALID_RESERVATION$'):
+                policy.reserve(name, 1)
+        for name, hold in (('negative tokens', {'reservation_id': 'r-x', 'reserved_tokens': -5}),
+                           ('id ending in a line break', {'reservation_id': 'r-x\n', 'reserved_tokens': 5})):
+            with self.subTest(name):
+                self.path.unlink(missing_ok=True)
+                self.line(request_id='x', event='dispatch', usage=None, **hold)
+                with self.assertRaisesRegex(self.common.EvalError, '^DISPATCH_LEDGER_INVALID$'):
+                    self.policy().before_dispatch()
+
+    def test_a_snapshot_under_way_cannot_write_back_over_a_refused_reservation(self):
+        import threading
+        paused, refused, here = threading.Event(), threading.Event(), threading.local()
+
+        class Policy(self.common.DispatchPolicy):
+            # Holds the snapshot thread between reading the stop and writing it back.
+            @property
+            def stop_reason(self):
+                value = self.__dict__.get('stop')
+                if getattr(here, 'pause', False):
+                    here.pause = False
+                    paused.set()
+                    refused.wait(.3)
+                return value
+
+            @stop_reason.setter
+            def stop_reason(self, value):
+                self.__dict__['stop'] = value
+
+        policy = Policy([self.path], token_limit=100)
+
+        def snapshot():
+            here.pause = True
+            policy.snapshot()
+
+        thread = threading.Thread(target=snapshot)
+        thread.start()
+        self.assertTrue(paused.wait(10))
+        self.assertStops('TOKEN_LIMIT', lambda: policy.reserve('r-a', 101))
+        refused.set()
+        thread.join(timeout=10)
+        # The only record of that refusal is in this object; a request that would fit is still refused.
+        self.assertStops('TOKEN_LIMIT', lambda: policy.reserve('r-b', 1))
+
+    def test_threads_reserving_at_once_cannot_hold_more_than_the_limit(self):
+        import threading
+        import time
+        policy, barrier, outcomes = self.policy(), threading.Barrier(8), []
+
+        class SlowEmptyLedger:
+            def exists(self):
+                # Long enough that, without the lock, every thread reads the ledger before any of them holds.
+                time.sleep(.05)
+                return False
+
+        policy.paths = [SlowEmptyLedger()]
+
+        def reserve(index):
+            barrier.wait()
+            try:
+                policy.reserve(f'r-{index}', 60)
+                outcomes.append('held')
+            except self.common.StopEgress as stop:
+                outcomes.append(str(stop))
+
+        threads = [threading.Thread(target=reserve, args=(index,)) for index in range(8)]
+        for thread in threads: thread.start()
+        for thread in threads: thread.join(timeout=10)
+        self.assertEqual(sorted(outcomes), ['TOKEN_LIMIT'] * 7 + ['held'])
+        self.assertEqual(self.occupied(policy), (0, 60, 60))
+
+
 if __name__ == '__main__':
     unittest.main()
