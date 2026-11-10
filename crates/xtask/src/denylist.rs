@@ -36,9 +36,16 @@ pub const EXEMPT_CRATES: &[&str] = &["xtask", "soul-algo-tie", "soul-algo-trait"
 ///
 /// The same holds for the frozen A2 renderer: its input type is spelled in a
 /// denied word, and `soul-draft` calls it from one adapter (D40).
+///
+/// The D124 blind-comparison instruction is a different case: its wording
+/// says one denied word, and calibrations 01/02 and the D1 run used that
+/// exact text, so the author kept it (2026-11-07, long-run plan #18).
+/// It sits alone in its file; the next recalibration, for whatever reason,
+/// rewrites the sentence and removes this entry.
 pub const EXEMPT_FILES: &[&str] = &[
     "crates/soul-graph/src/t4d_adapt.rs",
     "crates/soul-draft/src/a2_adapt.rs",
+    "crates/soul-policy/src/e1_blind_instruction.rs",
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -177,7 +184,7 @@ pub fn is_exempt(path: &Path) -> bool {
     false
 }
 
-/// Whether this is one of the named adapter files, wherever the repository is
+/// Whether this is one of the named exempt files, wherever the repository is
 /// checked out.
 fn is_exempt_file(path: &Path) -> bool {
     let normalized = path

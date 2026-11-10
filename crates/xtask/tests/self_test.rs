@@ -602,6 +602,43 @@ fn only_the_named_adapter_file_is_exempt_within_a_product_crate() {
     }
 }
 
+/// The blind-comparison instruction keeps its measured wording, so its file
+/// is exempt (long-run plan #18). The audit cannot see into an exempt file:
+/// it has to hold that one constant and nothing else, and the module that
+/// declares it stays scanned with the rest of `soul-policy`.
+#[test]
+fn the_exempt_instruction_file_holds_one_constant_and_its_neighbours_stay_scanned() {
+    let exempt = "crates/soul-policy/src/e1_blind_instruction.rs";
+    assert!(denylist::is_exempt(Path::new(exempt)));
+    for scanned in [
+        "crates/soul-policy/src/e1.rs",
+        "crates/soul-policy/src/e1_another_instruction.rs",
+        "crates/soul-policy/src/redactor.rs",
+        "crates/soulcore/src/e1_blind_instruction.rs",
+    ] {
+        assert!(!denylist::is_exempt(Path::new(scanned)), "{scanned}");
+    }
+
+    let source = std::fs::read_to_string(xtask::repo_root().join(exempt)).expect("the exempt file");
+    let code: Vec<&str> = source
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with("//"))
+        .collect();
+    assert_eq!(code.len(), 1, "{code:#?}");
+    assert!(code[0].starts_with("pub const EVALUATION_BLIND_INSTRUCTION: &str = \""));
+    assert!(code[0].ends_with("\";"));
+
+    // The exemption covers the one word the author kept, not the file's
+    // vocabulary: a second denied word fails here, and so does a rewrite that
+    // drops the word and leaves the exemption behind.
+    let terms = denylist::load_terms(&xtask::repo_root()).expect("the denylist");
+    let hits = denylist::scan_source(Path::new(exempt), &source, &terms);
+    assert_eq!(hits.len(), 1, "{hits:#?}");
+    assert_eq!(hits[0].term, "评分");
+    assert_eq!(hits[0].context, HitContext::StringLiteral);
+}
+
 #[test]
 fn this_repository_passes_the_denylist_audit() {
     let report = denylist::audit(&xtask::repo_root()).expect("audit runs");
