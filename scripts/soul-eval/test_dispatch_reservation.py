@@ -611,6 +611,19 @@ class FakeProcessTests(unittest.TestCase):
         self.assertEqual(bridge.call('draft', {'case_id': 'synthetic'}, [])['text'], 'synthetic')
         self.assertEqual(fake.started, 1)
 
+    def test_a_ledger_with_a_request_that_held_nothing_and_reported_no_usage_sends_nothing(self):
+        # Written by a bridge from before reservations: nothing bounds what that request cost.
+        fake = self.answering({'ok': True, 'text': 'synthetic'})
+        (self.root / 'dispatch.jsonl').write_text(json.dumps({'event': 'dispatch', 'request_id': 'synthetic-old'}) + '\n',
+                                                  encoding='utf-8')
+        bridge = self.bridge()
+        with self.assertRaisesRegex(common.StopEgress, '^UNRESERVED_DISPATCH$'):
+            bridge.call('draft', {'case_id': 'synthetic'}, [])
+        with self.assertRaisesRegex(common.StopEgress, '^EGRESS_STOPPED$'):
+            bridge.call('draft', {'case_id': 'synthetic'}, [])
+        # Not even the offline prepare was started.
+        self.assertEqual((fake.requests, bridge.stop_reason, bridge.stopped.is_set()), ([], 'UNRESERVED_DISPATCH', True))
+
     def test_a_script_bridge_is_prepared_then_given_the_reserved_request(self):
         script, log = self.root / 'bridge.py', self.root / 'requests.jsonl'
         script.write_text(FAKE_BRIDGE + "open(sys.argv[1],'a',encoding='utf-8').write(json.dumps(r)+'\\n')\n"
@@ -715,6 +728,17 @@ class McpFakeProcessTests(unittest.TestCase):
         self.assertEqual((self.frames, bridge.fatal_code), ([], 'DISPATCH_POLICY_REQUIRED'))
         matching = mcp_server.StdioBridge(['synthetic-bridge'], KEY, True, {'names': [], 'accounts': []}, self.policy.paths[0], self.policy)
         self.assertEqual(self.draft(matching)['text'], 'synthetic')
+
+    def test_a_ledger_with_a_request_that_held_nothing_and_reported_no_usage_sends_no_draft(self):
+        self.run_with({'ok': True, 'text': 'synthetic'})
+        self.policy.paths[0].write_text(json.dumps({'event': 'dispatch', 'request_id': 'synthetic-old'}) + '\n', encoding='utf-8')
+        bridge = self.bridge()
+        with self.assertRaisesRegex(common.StopEgress, '^UNRESERVED_DISPATCH$'):
+            self.draft(bridge)
+        with self.assertRaisesRegex(common.StopEgress, '^EGRESS_STOPPED$'):
+            self.draft(bridge)
+        # Only the offline prepare ran; the draft was never given to a bridge that could send it.
+        self.assertEqual(([frame.get('prepare') for frame, _ in self.frames], bridge.stop_reason), ([True], 'UNRESERVED_DISPATCH'))
 
     def test_a_draft_that_timed_out_keeps_its_hold(self):
         self.run_with(subprocess.TimeoutExpired('synthetic-bridge', 240))

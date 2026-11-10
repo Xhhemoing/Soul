@@ -6,9 +6,12 @@ until a result line brings the known usage: an answer still in flight, one
 whose usage never came back and one left behind by a crashed process all keep
 their full hold.
 
+A request written to the ledger without a reservation (an older bridge, or a
+tool outside this folder) counts once its usage is known. While it is not,
+nothing bounds what it cost, so a ledger that ends with one stops the run
+(UNRESERVED_DISPATCH): such a ledger cannot be continued.
+
 Limits of this accounting:
-- A request written to the ledger without a reservation (an older bridge, or a
-  tool outside this folder) still counts only once its usage is known.
 - The hold is an estimate: the bytes of the request, the completion limit and
   a fixed margin. Usage reported above it stops the run after the fact.
 - A reservation that does not fit stops this policy object for good. The stop
@@ -112,6 +115,8 @@ class DispatchPolicy:
         known_tokens = usage_known = http_200 = streak = failures = held = 0
         last_failure_id = last_failure_timestamp = reason = None
         holds, ledger_ids = {}, set()
+        # Requests sent without a reservation whose usage is not known.
+        unbounded = set()
         # Taken before the ledger is read. A reservation is released only after
         # its bridge process ended, so one missing here is already in the ledger
         # if it was sent; read the other way round, it could be in neither.
@@ -138,7 +143,9 @@ class DispatchPolicy:
                             raise ValueError()
                         intents[request_id] = item
                         reservation = _reservation(item)
-                        if reservation is not None:
+                        if reservation is None:
+                            unbounded.add(request_id)
+                        else:
                             if reservation[0] in ledger_ids:
                                 raise ValueError()
                             ledger_ids.add(reservation[0])
@@ -161,6 +168,7 @@ class DispatchPolicy:
                         if total is not None:
                             known_tokens += total
                             usage_known += 1
+                            unbounded.discard(request_id)
                             # Known usage takes the place of what the request held.
                             if request_id in holds:
                                 hold = holds.pop(request_id)
@@ -187,6 +195,11 @@ class DispatchPolicy:
                             reason = 'USAGE_EXCEEDED_RESERVATION'
                         if reason is None and known_tokens + held > self.token_limit:
                             reason = 'TOKEN_LIMIT'
+            # Asked of the ledger as a whole, once every line is read: usage
+            # that arrives on a later line makes the request known. It never
+            # replaces a stop an earlier line already gave.
+            if reason is None and unbounded:
+                reason = 'UNRESERVED_DISPATCH'
         except (ValueError, TypeError, KeyError, OSError, OverflowError):
             # The bad suffix still fails closed, but cannot erase a stop
             # already established by the fully validated event prefix.

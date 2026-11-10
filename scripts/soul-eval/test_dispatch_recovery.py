@@ -30,8 +30,9 @@ class DispatchRecoveryTests(unittest.TestCase):
             stream.flush()
             os.fsync(stream.fileno())
 
-    def intent(self, request_id, **kwargs):
-        self.append('dispatch', request_id, **kwargs)
+    def intent(self, request_id, held=1, **kwargs):
+        # The bridge sends nothing without a reservation, so every dispatch line carries one.
+        self.append('dispatch', request_id, reservation_id='r-' + request_id, reserved_tokens=held, **kwargs)
 
     def result(self, request_id, *, failed=False, **kwargs):
         self.append('result', request_id, code='transport_failed' if failed else None, **kwargs)
@@ -98,7 +99,8 @@ class DispatchRecoveryTests(unittest.TestCase):
             with self.subTest(first=first):
                 self.path = self.root / (first + '.jsonl')
                 for index in range(4):
-                    self.intent(str(index))
+                    # The first request holds the whole limit, so the second one's line is already past it.
+                    self.intent(str(index), held=50 if index == 0 and first == 'TOKEN_LIMIT' else 1)
                 for index in range(3):
                     self.result(str(index), failed=first.startswith('CONSECUTIVE'), usage={'total_tokens': 50 if index == 0 and first == 'TOKEN_LIMIT' else 0})
                 self.result('3', http_status=401)
@@ -111,7 +113,7 @@ class DispatchRecoveryTests(unittest.TestCase):
                                  ({'code': 'approval_required'}, 'APPROVAL_DENIED')):
             with self.subTest(expected=expected):
                 self.path = self.root / (expected + '.jsonl')
-                self.intent('one')
+                self.intent('one', held=50)
                 self.append('result', 'one', usage={'total_tokens': 50}, **fields)
                 self.assertEqual(self.policy(limit=50).snapshot()['stop_reason'], expected)
                 self.assert_bridge_blocked(expected, limit=50)
@@ -171,16 +173,20 @@ class DispatchRecoveryTests(unittest.TestCase):
         for first_reason in ('CONSECUTIVE_TRANSPORT_FAILURES', 'TOKEN_LIMIT'):
             with self.subTest(first_reason=first_reason):
                 self.path = self.root / (first_reason + '-prefix-torn.jsonl')
+                transport = first_reason.startswith('CONSECUTIVE')
+                # Four holds of 12 and the one token this call holds: 49 of 50.
                 for index in range(4):
-                    self.intent(str(index))
-                self.result('0', failed=first_reason.startswith('CONSECUTIVE'),
-                            usage=None if first_reason.startswith('CONSECUTIVE') else {'total_tokens': 49})
-                self.result('1', failed=first_reason.startswith('CONSECUTIVE'))
+                    self.intent(str(index), held=12)
+                self.result('0', failed=transport, usage=None if transport else {'total_tokens': 12})
+                self.result('1', failed=transport)
                 valid_prefix = None
                 def finish(_input, timeout):
                     nonlocal valid_prefix
-                    self.result('2', failed=first_reason.startswith('CONSECUTIVE'),
-                                usage=None if first_reason.startswith('CONSECUTIVE') else {'total_tokens': 1})
+                    if transport:
+                        self.result('2', failed=True)
+                    else:
+                        # Another request's line lands while this one is out, and the ledger holds 51.
+                        self.intent('4', held=3)
                     self.result('3', http_status=403)
                     valid_prefix = self.path.read_text(encoding='utf-8')
                     with self.path.open('a', encoding='utf-8') as stream:
@@ -207,7 +213,7 @@ class DispatchRecoveryTests(unittest.TestCase):
 
     def test_inflight_success_returns_while_latching_earlier_ledger_stop(self):
         for index in range(4):
-            self.intent(str(index))
+            self.intent(str(index), held=4)
         for index in range(2):
             self.result(str(index), failed=True)
         def finish(_input, timeout):
@@ -310,7 +316,7 @@ class DispatchRecoveryTests(unittest.TestCase):
                   {'total_tokens': None}, {'prompt_tokens': 2, 'completion_tokens': 3},
                   {'total_tokens': 7, 'prompt_tokens': 20, 'completion_tokens': 30})
         for index, usage in enumerate(usages):
-            self.intent(str(index))
+            self.intent(str(index), held=7)
             self.result(str(index), http_status=200, usage=usage)
         stats = self.policy().before_dispatch()
         self.assertEqual((stats['known_tokens'], stats['usage_known'], stats['usage_missing']), (12, 2, 6))
@@ -346,7 +352,7 @@ class DispatchRecoveryTests(unittest.TestCase):
         self.assertAlmostEqual(stats['cooldown_remaining_seconds'], 25.0005)
         self.assertIsNone(stats['stop_reason'])
 
-    def test_refused_standalone_and_minimal_legacy_records_are_accepted(self):
+    def test_refused_standalone_and_minimal_records_are_accepted(self):
         self.append('refused', 'preflight', code=None, http_status=None, reason_code=None, transport_type=None, usage=None)
         stats = self.policy().before_dispatch()
         self.assertEqual((stats['attempts'], stats['results'], stats['usage_missing']), (0, 0, 0))

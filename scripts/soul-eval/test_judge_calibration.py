@@ -50,7 +50,8 @@ class CalibrationBridge:
         path = self.dispatch_policy.paths[0]
         request_id = 'synthetic-' + str(self.dispatch_policy.snapshot()['attempts'] + 1)
         with path.open('a', encoding='utf-8') as stream:
-            stream.write(json.dumps({'event': 'dispatch', 'request_id': request_id}) + '\n')
+            stream.write(json.dumps({'event': 'dispatch', 'request_id': request_id,
+                                     'reservation_id': 'r-' + request_id, 'reserved_tokens': self.tokens}) + '\n')
         if len(self.calls) == self.crash_at:
             raise KeyboardInterrupt()
         result = {'event': 'result', 'request_id': request_id, 'http_status': 200,
@@ -240,7 +241,7 @@ class JudgeCalibrationTests(unittest.TestCase):
 
     def test_refusal_stop_and_ledger_survive_restart(self):
         for reason in ('HTTP_401', 'HTTP_403', 'APPROVAL_DENIED', 'E1_CROSS_ORIGIN_REDIRECT', 'E1_RESPONSE_TOO_LARGE',
-                       'USAGE_EXCEEDED_RESERVATION'):
+                       'USAGE_EXCEEDED_RESERVATION', 'UNRESERVED_DISPATCH'):
             with self.subTest(reason=reason), tempfile.TemporaryDirectory() as temporary:
                 root = Path(temporary)
                 items, _, _ = make_cache(root)

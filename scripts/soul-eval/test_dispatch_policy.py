@@ -27,8 +27,10 @@ class DispatchPolicyTests(unittest.TestCase):
         index = len(self.path.read_text(encoding='utf-8').splitlines()) if self.path.exists() else 0
         base = dict(request_id=f'synthetic-{index}', case_id=f'case-{index}', purpose='evaluation', model='gpt-6-sol')
         usage = {'total_tokens': tokens} if tokens is not None else None
+        # Every request holds what it goes on to use, or one token when its usage never comes back.
+        hold = dict(reservation_id=f'r-{index}', reserved_tokens=tokens or 1)
         with self.path.open('a', encoding='utf-8') as stream:
-            stream.write(json.dumps(base | dict(event='dispatch', dispatch_intent=True, dispatched=False, http_status=None, usage=None))+'\n')
+            stream.write(json.dumps(base | hold | dict(event='dispatch', dispatch_intent=True, dispatched=False, http_status=None, usage=None))+'\n')
             stream.write(json.dumps(base | dict(event='result', dispatched=True, http_status=status, usage=usage, code=code, transport_type=kind, elapsed_ms=12))+'\n')
 
     def test_single_transport_does_not_stop_but_three_consecutive_do(self):
@@ -78,6 +80,7 @@ class DispatchPolicyTests(unittest.TestCase):
         policy = self.policy(limit=100)
         self.append(tokens=99)
         self.append('transport_failed', None, None)
+        # 99 used and the failed request's hold of one: exactly the limit, which still admits.
         policy.before_dispatch()
         self.append(tokens=1)
         with self.assertRaisesRegex(self.common.StopEgress, 'TOKEN_LIMIT'):
@@ -350,13 +353,105 @@ class ReservationTests(unittest.TestCase):
                 with self.assertRaisesRegex(self.common.EvalError, '^DISPATCH_LEDGER_INVALID$'):
                     self.policy().before_dispatch()
 
-    def test_requests_without_a_reservation_are_counted_as_before(self):
-        # Lines written before reservations existed: known usage counts, unknown usage is not a number.
+    def test_a_request_without_a_reservation_counts_once_its_usage_is_known(self):
+        # A line written before reservations existed. Its usage came back, so nothing about it is unknown.
         self.dispatched('a')
         self.answered('a', tokens=99)
-        self.dispatched('b')
         self.assertEqual(self.occupied(), (99, 0, 99))
         self.policy().before_dispatch()
+        self.policy().reserve('r-b', 1)
+        self.assertIsNone(self.policy().snapshot()['stop_reason'])
+
+    def test_a_request_without_a_reservation_whose_usage_is_unknown_stops_the_run(self):
+        # Nothing bounds what such a request cost, so the ledger can no longer keep the limit.
+        for name, settle in (
+            ('still in flight, or left by a crash', lambda: None),
+            ('answered without usage', lambda: self.answered('b')),
+            ('answered with half a usage',
+             lambda: self.line(request_id='b', event='result', dispatched=True, http_status=200, usage={'prompt_tokens': 5})),
+            ('failed in transport', lambda: self.answered('b', http_status=None, code='transport_failed')),
+        ):
+            with self.subTest(name):
+                self.path.unlink(missing_ok=True)
+                self.dispatched('a', held=10)
+                self.answered('a', tokens=7)
+                self.dispatched('b')
+                settle()
+                self.assertStops('UNRESERVED_DISPATCH', self.policy(limit=1000).before_dispatch)
+                self.assertStops('UNRESERVED_DISPATCH', lambda: self.policy(limit=1000).reserve('r-c', 1))
+                policy = self.policy(limit=1000)
+                self.assertEqual(policy.snapshot()['stop_reason'], 'UNRESERVED_DISPATCH')
+                # It is a stop, not a number: what is counted stays what is known.
+                self.assertEqual(self.occupied(policy), (7, 0, 7))
+
+    def test_an_inherited_ledger_with_such_a_request_cannot_be_continued(self):
+        self.dispatched('a')
+        self.answered('a', http_status=None, code='transport_failed')
+        old = self.path.with_name('old.jsonl')
+        self.path.rename(old)
+        policy = self.common.DispatchPolicy([old, self.path], token_limit=1000)
+        self.assertStops('UNRESERVED_DISPATCH', policy.before_dispatch)
+        # What the new ledger adds cannot make the old request known.
+        self.dispatched('b', held=10)
+        self.answered('b', tokens=5)
+        self.assertStops('UNRESERVED_DISPATCH', self.common.DispatchPolicy([old, self.path], token_limit=1000).before_dispatch)
+
+    def test_such_a_request_in_the_ledger_being_written_stops_a_continued_run_too(self):
+        old = self.path.with_name('old.jsonl')
+        old.write_text('', encoding='utf-8')
+        self.dispatched('a')
+        self.assertStops('UNRESERVED_DISPATCH', self.common.DispatchPolicy([old, self.path], token_limit=1000).before_dispatch)
+
+    def test_a_refusal_of_another_request_does_not_make_such_a_request_known(self):
+        self.dispatched('a')
+        self.line(request_id='b', event='refused', dispatched=False, code='reservation_required', usage=None)
+        self.assertStops('UNRESERVED_DISPATCH', self.policy().before_dispatch)
+
+    def test_the_whole_ledger_is_read_before_a_request_without_a_reservation_stops_the_run(self):
+        # The usage of the first request is the last line. Read to the end, nothing is unknown.
+        self.dispatched('a')
+        self.dispatched('b', held=10)
+        self.answered('b', tokens=5)
+        self.answered('a', tokens=20)
+        policy = self.policy()
+        self.assertEqual(self.occupied(policy), (25, 0, 25))
+        policy.before_dispatch()
+        self.assertIsNone(policy.snapshot()['stop_reason'])
+
+    def test_every_such_request_has_to_become_known(self):
+        self.dispatched('a')
+        self.dispatched('b')
+        self.answered('b', tokens=5)
+        self.assertStops('UNRESERVED_DISPATCH', self.policy().before_dispatch)
+        self.answered('a', tokens=5)
+        self.policy().before_dispatch()
+
+    def test_a_policy_that_saw_such_a_request_stays_stopped_when_its_usage_arrives(self):
+        policy = self.policy()
+        self.dispatched('a')
+        self.assertStops('UNRESERVED_DISPATCH', policy.before_dispatch)
+        self.answered('a', tokens=20)
+        self.assertStops('UNRESERVED_DISPATCH', policy.before_dispatch)
+
+    def test_an_earlier_stop_keeps_its_reason_over_a_request_without_a_reservation(self):
+        self.dispatched('a')
+        self.dispatched('b', held=10)
+        self.answered('b', http_status=401, code='http_status')
+        self.assertStops('HTTP_401', self.policy().before_dispatch)
+        self.path.unlink()
+        # The limit was passed by what is known; the unknown request changes nothing about that.
+        self.dispatched('a')
+        self.dispatched('b', held=100)
+        self.answered('b', tokens=100)
+        self.assertStops('TOKEN_LIMIT', self.policy().before_dispatch)
+
+    def test_a_ledger_that_ends_malformed_is_invalid_whatever_it_held_before(self):
+        self.dispatched('a')
+        self.line(request_id='x', event='no_such_event')
+        policy = self.policy()
+        with self.assertRaisesRegex(self.common.EvalError, '^DISPATCH_LEDGER_INVALID$'):
+            policy.before_dispatch()
+        self.assertIsNone(policy.stop_reason)
 
     def test_reservations_not_yet_in_the_ledger_add_up_and_release_frees_only_its_own(self):
         policy = self.policy()
