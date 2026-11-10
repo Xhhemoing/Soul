@@ -33,7 +33,7 @@
             ],
             "fool": 1,
             "swap_consistent": 1,
-            "contact_hash": "f49af1f2cbb4df80ce346a46cf6ead2dd90d870bf8c2c90e9dbe53fd20c52517"
+            "contact_id": "r_a"
           },
           {
             "case_id": "reply-000003-7697514717731501305",
@@ -48,7 +48,7 @@
             ],
             "fool": 0,
             "swap_consistent": 1,
-            "contact_hash": "c2bc95a06fb5c036f6720b10e409536dd025cd0fd0098db9b4b15659ee869948"
+            "contact_id": "r_b"
           },
           {
             "case_id": "reply-000004-7697518320909045319",
@@ -63,7 +63,7 @@
             ],
             "fool": 1,
             "swap_consistent": 1,
-            "contact_hash": "f49af1f2cbb4df80ce346a46cf6ead2dd90d870bf8c2c90e9dbe53fd20c52517"
+            "contact_id": "r_a"
           },
           {
             "case_id": "reply-000005-7697518320909045302",
@@ -78,7 +78,7 @@
             ],
             "fool": 1,
             "swap_consistent": 1,
-            "contact_hash": "f49af1f2cbb4df80ce346a46cf6ead2dd90d870bf8c2c90e9dbe53fd20c52517"
+            "contact_id": "r_a"
           },
           {
             "case_id": "reply-000006-7697518320909045217",
@@ -93,7 +93,7 @@
             ],
             "fool": 1,
             "swap_consistent": 1,
-            "contact_hash": "f49af1f2cbb4df80ce346a46cf6ead2dd90d870bf8c2c90e9dbe53fd20c52517"
+            "contact_id": "r_a"
           },
           {
             "case_id": "reply-000007-7771737189508459818",
@@ -108,7 +108,7 @@
             ],
             "fool": 0,
             "swap_consistent": 1,
-            "contact_hash": "f9747a48a387634ea6fbf873ddcc48b5fc479c6c036e98697f9e22b69726add6"
+            "contact_id": "r_c"
           },
           {
             "case_id": "reply-000008-7697520632326183333",
@@ -123,7 +123,7 @@
             ],
             "fool": 0,
             "swap_consistent": 1,
-            "contact_hash": "f49af1f2cbb4df80ce346a46cf6ead2dd90d870bf8c2c90e9dbe53fd20c52517"
+            "contact_id": "r_a"
           },
           {
             "case_id": "reply-000009-7771737975239611239",
@@ -138,7 +138,7 @@
             ],
             "fool": 0,
             "swap_consistent": 1,
-            "contact_hash": "29bc76cb7eccaff7962835c84bb6151110a678af42137b9f2b160cded52fc1ca"
+            "contact_id": "r_d"
           },
           {
             "case_id": "reply-000010-7697521912666327229",
@@ -153,7 +153,7 @@
             ],
             "fool": 0,
             "swap_consistent": 0,
-            "contact_hash": "f49af1f2cbb4df80ce346a46cf6ead2dd90d870bf8c2c90e9dbe53fd20c52517"
+            "contact_id": "r_a"
           },
           {
             "case_id": "reply-000013-7697552711860121263",
@@ -168,7 +168,7 @@
             ],
             "fool": 1,
             "swap_consistent": 1,
-            "contact_hash": "f9747a48a387634ea6fbf873ddcc48b5fc479c6c036e98697f9e22b69726add6"
+            "contact_id": "r_c"
           },
           {
             "case_id": "reply-000016-7697554754893003444",
@@ -183,7 +183,7 @@
             ],
             "fool": 1,
             "swap_consistent": 0,
-            "contact_hash": "f49af1f2cbb4df80ce346a46cf6ead2dd90d870bf8c2c90e9dbe53fd20c52517"
+            "contact_id": "r_a"
           },
           {
             "case_id": "reply-000017-7771772421554533557",
@@ -198,7 +198,7 @@
             ],
             "fool": 1,
             "swap_consistent": 0,
-            "contact_hash": "f49af1f2cbb4df80ce346a46cf6ead2dd90d870bf8c2c90e9dbe53fd20c52517"
+            "contact_id": "r_a"
           },
           {
             "case_id": "reply-000018-7771772761035436942",
@@ -213,7 +213,7 @@
             ],
             "fool": 0,
             "swap_consistent": 0,
-            "contact_hash": "f49af1f2cbb4df80ce346a46cf6ead2dd90d870bf8c2c90e9dbe53fd20c52517"
+            "contact_id": "r_a"
           },
           {
             "case_id": "reply-000020-7771774942509157698",
@@ -228,7 +228,7 @@
             ],
             "fool": 1,
             "swap_consistent": 1,
-            "contact_hash": "f9747a48a387634ea6fbf873ddcc48b5fc479c6c036e98697f9e22b69726add6"
+            "contact_id": "r_c"
           },
           {
             "case_id": "reply-000021-7771820980649050620",
@@ -243,7 +243,7 @@
             ],
             "fool": 0,
             "swap_consistent": 1,
-            "contact_hash": "f49af1f2cbb4df80ce346a46cf6ead2dd90d870bf8c2c90e9dbe53fd20c52517"
+            "contact_id": "r_a"
           },
           {
             "case_id": "reply-000022-7771831769941156033",
@@ -258,7 +258,7 @@
             ],
             "fool": 1,
             "swap_consistent": 1,
-            "contact_hash": "c2bc95a06fb5c036f6720b10e409536dd025cd0fd0098db9b4b15659ee869948"
+            "contact_id": "r_b"
           },
           {
             "case_id": "reply-000024-7771851968153630117",
@@ -273,7 +273,7 @@
             ],
             "fool": 1,
             "swap_consistent": 1,
-            "contact_hash": "29bc76cb7eccaff7962835c84bb6151110a678af42137b9f2b160cded52fc1ca"
+            "contact_id": "r_d"
           },
           {
             "case_id": "reply-000027-7697654659921590982",
@@ -288,7 +288,7 @@
             ],
             "fool": 1,
             "swap_consistent": 1,
-            "contact_hash": "29bc76cb7eccaff7962835c84bb6151110a678af42137b9f2b160cded52fc1ca"
+            "contact_id": "r_d"
           },
           {
             "case_id": "reply-000030-7771872441814375270",
@@ -303,7 +303,7 @@
             ],
             "fool": 1,
             "swap_consistent": 0,
-            "contact_hash": "29bc76cb7eccaff7962835c84bb6151110a678af42137b9f2b160cded52fc1ca"
+            "contact_id": "r_d"
           },
           {
             "case_id": "reply-000034-7771874501101190884",
@@ -318,7 +318,7 @@
             ],
             "fool": 1,
             "swap_consistent": 1,
-            "contact_hash": "29bc76cb7eccaff7962835c84bb6151110a678af42137b9f2b160cded52fc1ca"
+            "contact_id": "r_d"
           },
           {
             "case_id": "reply-000037-7771878353201293187",
@@ -333,7 +333,7 @@
             ],
             "fool": 1,
             "swap_consistent": 1,
-            "contact_hash": "f49af1f2cbb4df80ce346a46cf6ead2dd90d870bf8c2c90e9dbe53fd20c52517"
+            "contact_id": "r_a"
           },
           {
             "case_id": "reply-000038-7697832527141879163",
@@ -348,7 +348,7 @@
             ],
             "fool": 1,
             "swap_consistent": 1,
-            "contact_hash": "f9747a48a387634ea6fbf873ddcc48b5fc479c6c036e98697f9e22b69726add6"
+            "contact_id": "r_c"
           },
           {
             "case_id": "reply-000042-7697835078213574635",
@@ -363,7 +363,7 @@
             ],
             "fool": 1,
             "swap_consistent": 1,
-            "contact_hash": "c2bc95a06fb5c036f6720b10e409536dd025cd0fd0098db9b4b15659ee869948"
+            "contact_id": "r_b"
           },
           {
             "case_id": "reply-000045-7772052740939825884",
@@ -378,7 +378,7 @@
             ],
             "fool": 0,
             "swap_consistent": 1,
-            "contact_hash": "29bc76cb7eccaff7962835c84bb6151110a678af42137b9f2b160cded52fc1ca"
+            "contact_id": "r_d"
           },
           {
             "case_id": "reply-000046-7697853306984523098",
@@ -393,7 +393,7 @@
             ],
             "fool": 1,
             "swap_consistent": 0,
-            "contact_hash": "f9747a48a387634ea6fbf873ddcc48b5fc479c6c036e98697f9e22b69726add6"
+            "contact_id": "r_c"
           },
           {
             "case_id": "reply-000047-7772123190846063037",
@@ -408,7 +408,7 @@
             ],
             "fool": 1,
             "swap_consistent": 1,
-            "contact_hash": "c2bc95a06fb5c036f6720b10e409536dd025cd0fd0098db9b4b15659ee869948"
+            "contact_id": "r_b"
           },
           {
             "case_id": "reply-000052-7772157685503558836",
@@ -423,7 +423,7 @@
             ],
             "fool": 1,
             "swap_consistent": 1,
-            "contact_hash": "f9747a48a387634ea6fbf873ddcc48b5fc479c6c036e98697f9e22b69726add6"
+            "contact_id": "r_c"
           },
           {
             "case_id": "reply-000057-7772158718852839993",
@@ -438,7 +438,7 @@
             ],
             "fool": 1,
             "swap_consistent": 1,
-            "contact_hash": "f9747a48a387634ea6fbf873ddcc48b5fc479c6c036e98697f9e22b69726add6"
+            "contact_id": "r_c"
           },
           {
             "case_id": "reply-000060-7772158883502723249",
@@ -453,7 +453,7 @@
             ],
             "fool": 1,
             "swap_consistent": 0,
-            "contact_hash": "29bc76cb7eccaff7962835c84bb6151110a678af42137b9f2b160cded52fc1ca"
+            "contact_id": "r_d"
           },
           {
             "case_id": "reply-000061-7772159016692253402",
@@ -468,7 +468,7 @@
             ],
             "fool": 0,
             "swap_consistent": 0,
-            "contact_hash": "f9747a48a387634ea6fbf873ddcc48b5fc479c6c036e98697f9e22b69726add6"
+            "contact_id": "r_c"
           },
           {
             "case_id": "reply-000065-7772159646217599283",
@@ -483,7 +483,7 @@
             ],
             "fool": 1,
             "swap_consistent": 0,
-            "contact_hash": "f9747a48a387634ea6fbf873ddcc48b5fc479c6c036e98697f9e22b69726add6"
+            "contact_id": "r_c"
           },
           {
             "case_id": "reply-000070-7772160088865253136",
@@ -498,7 +498,7 @@
             ],
             "fool": 1,
             "swap_consistent": 1,
-            "contact_hash": "f9747a48a387634ea6fbf873ddcc48b5fc479c6c036e98697f9e22b69726add6"
+            "contact_id": "r_c"
           },
           {
             "case_id": "reply-000073-7772160836696217684",
@@ -513,7 +513,7 @@
             ],
             "fool": 1,
             "swap_consistent": 1,
-            "contact_hash": "f9747a48a387634ea6fbf873ddcc48b5fc479c6c036e98697f9e22b69726add6"
+            "contact_id": "r_c"
           },
           {
             "case_id": "reply-000077-7772162559774579410",
@@ -528,7 +528,7 @@
             ],
             "fool": 0,
             "swap_consistent": 1,
-            "contact_hash": "f9747a48a387634ea6fbf873ddcc48b5fc479c6c036e98697f9e22b69726add6"
+            "contact_id": "r_c"
           },
           {
             "case_id": "reply-000082-7772215824805155150",
@@ -543,7 +543,7 @@
             ],
             "fool": 1,
             "swap_consistent": 1,
-            "contact_hash": "f9747a48a387634ea6fbf873ddcc48b5fc479c6c036e98697f9e22b69726add6"
+            "contact_id": "r_c"
           },
           {
             "case_id": "reply-000085-7772215978980862104",
@@ -558,7 +558,7 @@
             ],
             "fool": 1,
             "swap_consistent": 1,
-            "contact_hash": "f9747a48a387634ea6fbf873ddcc48b5fc479c6c036e98697f9e22b69726add6"
+            "contact_id": "r_c"
           },
           {
             "case_id": "reply-000086-7772217698520265891",
@@ -573,7 +573,7 @@
             ],
             "fool": 0,
             "swap_consistent": 1,
-            "contact_hash": "29bc76cb7eccaff7962835c84bb6151110a678af42137b9f2b160cded52fc1ca"
+            "contact_id": "r_d"
           },
           {
             "case_id": "reply-000088-7772271565813037822",
@@ -588,7 +588,7 @@
             ],
             "fool": 1,
             "swap_consistent": 1,
-            "contact_hash": "f49af1f2cbb4df80ce346a46cf6ead2dd90d870bf8c2c90e9dbe53fd20c52517"
+            "contact_id": "r_a"
           },
           {
             "case_id": "reply-000090-7772276112885773842",
@@ -603,7 +603,7 @@
             ],
             "fool": 1,
             "swap_consistent": 0,
-            "contact_hash": "29bc76cb7eccaff7962835c84bb6151110a678af42137b9f2b160cded52fc1ca"
+            "contact_id": "r_d"
           },
           {
             "case_id": "reply-000091-7698181300802935037",
@@ -618,7 +618,7 @@
             ],
             "fool": 0,
             "swap_consistent": 1,
-            "contact_hash": "f49af1f2cbb4df80ce346a46cf6ead2dd90d870bf8c2c90e9dbe53fd20c52517"
+            "contact_id": "r_a"
           },
           {
             "case_id": "reply-000092-7772400548390613417",
@@ -633,7 +633,7 @@
             ],
             "fool": 0,
             "swap_consistent": 1,
-            "contact_hash": "f49af1f2cbb4df80ce346a46cf6ead2dd90d870bf8c2c90e9dbe53fd20c52517"
+            "contact_id": "r_a"
           },
           {
             "case_id": "reply-000096-7772404549583539745",
@@ -648,7 +648,7 @@
             ],
             "fool": 1,
             "swap_consistent": 1,
-            "contact_hash": "f9747a48a387634ea6fbf873ddcc48b5fc479c6c036e98697f9e22b69726add6"
+            "contact_id": "r_c"
           },
           {
             "case_id": "reply-000100-7698197231659066826",
@@ -663,7 +663,7 @@
             ],
             "fool": 1,
             "swap_consistent": 1,
-            "contact_hash": "f49af1f2cbb4df80ce346a46cf6ead2dd90d870bf8c2c90e9dbe53fd20c52517"
+            "contact_id": "r_a"
           }
         ],
         "counts": {
@@ -931,7 +931,7 @@
             ],
             "fool": 0,
             "swap_consistent": 1,
-            "contact_hash": "f9747a48a387634ea6fbf873ddcc48b5fc479c6c036e98697f9e22b69726add6"
+            "contact_id": "r_c"
           },
           {
             "case_id": "reply-000008-7697520632326183333",
@@ -946,7 +946,7 @@
             ],
             "fool": 0,
             "swap_consistent": 1,
-            "contact_hash": "f49af1f2cbb4df80ce346a46cf6ead2dd90d870bf8c2c90e9dbe53fd20c52517"
+            "contact_id": "r_a"
           },
           {
             "case_id": "reply-000009-7771737975239611239",
@@ -961,7 +961,7 @@
             ],
             "fool": 0,
             "swap_consistent": 1,
-            "contact_hash": "29bc76cb7eccaff7962835c84bb6151110a678af42137b9f2b160cded52fc1ca"
+            "contact_id": "r_d"
           },
           {
             "case_id": "reply-000010-7697521912666327229",
@@ -976,7 +976,7 @@
             ],
             "fool": 0,
             "swap_consistent": 1,
-            "contact_hash": "f49af1f2cbb4df80ce346a46cf6ead2dd90d870bf8c2c90e9dbe53fd20c52517"
+            "contact_id": "r_a"
           },
           {
             "case_id": "reply-000013-7697552711860121263",
@@ -991,7 +991,7 @@
             ],
             "fool": 0,
             "swap_consistent": 0,
-            "contact_hash": "f9747a48a387634ea6fbf873ddcc48b5fc479c6c036e98697f9e22b69726add6"
+            "contact_id": "r_c"
           },
           {
             "case_id": "reply-000016-7697554754893003444",
@@ -1006,7 +1006,7 @@
             ],
             "fool": 1,
             "swap_consistent": 1,
-            "contact_hash": "f49af1f2cbb4df80ce346a46cf6ead2dd90d870bf8c2c90e9dbe53fd20c52517"
+            "contact_id": "r_a"
           },
           {
             "case_id": "reply-000017-7771772421554533557",
@@ -1021,7 +1021,7 @@
             ],
             "fool": 0,
             "swap_consistent": 1,
-            "contact_hash": "f49af1f2cbb4df80ce346a46cf6ead2dd90d870bf8c2c90e9dbe53fd20c52517"
+            "contact_id": "r_a"
           },
           {
             "case_id": "reply-000018-7771772761035436942",
@@ -1036,7 +1036,7 @@
             ],
             "fool": 1,
             "swap_consistent": 0,
-            "contact_hash": "f49af1f2cbb4df80ce346a46cf6ead2dd90d870bf8c2c90e9dbe53fd20c52517"
+            "contact_id": "r_a"
           },
           {
             "case_id": "reply-000020-7771774942509157698",
@@ -1051,7 +1051,7 @@
             ],
             "fool": 0,
             "swap_consistent": 0,
-            "contact_hash": "f9747a48a387634ea6fbf873ddcc48b5fc479c6c036e98697f9e22b69726add6"
+            "contact_id": "r_c"
           },
           {
             "case_id": "reply-000021-7771820980649050620",
@@ -1066,7 +1066,7 @@
             ],
             "fool": 0,
             "swap_consistent": 1,
-            "contact_hash": "f49af1f2cbb4df80ce346a46cf6ead2dd90d870bf8c2c90e9dbe53fd20c52517"
+            "contact_id": "r_a"
           },
           {
             "case_id": "reply-000022-7771831769941156033",
@@ -1081,7 +1081,7 @@
             ],
             "fool": 1,
             "swap_consistent": 1,
-            "contact_hash": "c2bc95a06fb5c036f6720b10e409536dd025cd0fd0098db9b4b15659ee869948"
+            "contact_id": "r_b"
           },
           {
             "case_id": "reply-000024-7771851968153630117",
@@ -1096,7 +1096,7 @@
             ],
             "fool": 0,
             "swap_consistent": 1,
-            "contact_hash": "29bc76cb7eccaff7962835c84bb6151110a678af42137b9f2b160cded52fc1ca"
+            "contact_id": "r_d"
           },
           {
             "case_id": "reply-000027-7697654659921590982",
@@ -1111,7 +1111,7 @@
             ],
             "fool": 1,
             "swap_consistent": 0,
-            "contact_hash": "29bc76cb7eccaff7962835c84bb6151110a678af42137b9f2b160cded52fc1ca"
+            "contact_id": "r_d"
           },
           {
             "case_id": "reply-000030-7771872441814375270",
@@ -1126,7 +1126,7 @@
             ],
             "fool": 0,
             "swap_consistent": 1,
-            "contact_hash": "29bc76cb7eccaff7962835c84bb6151110a678af42137b9f2b160cded52fc1ca"
+            "contact_id": "r_d"
           },
           {
             "case_id": "reply-000034-7771874501101190884",
@@ -1141,7 +1141,7 @@
             ],
             "fool": 0,
             "swap_consistent": 0,
-            "contact_hash": "29bc76cb7eccaff7962835c84bb6151110a678af42137b9f2b160cded52fc1ca"
+            "contact_id": "r_d"
           },
           {
             "case_id": "reply-000037-7771878353201293187",
@@ -1156,7 +1156,7 @@
             ],
             "fool": 0,
             "swap_consistent": 0,
-            "contact_hash": "f49af1f2cbb4df80ce346a46cf6ead2dd90d870bf8c2c90e9dbe53fd20c52517"
+            "contact_id": "r_a"
           },
           {
             "case_id": "reply-000038-7697832527141879163",
@@ -1171,7 +1171,7 @@
             ],
             "fool": 1,
             "swap_consistent": 0,
-            "contact_hash": "f9747a48a387634ea6fbf873ddcc48b5fc479c6c036e98697f9e22b69726add6"
+            "contact_id": "r_c"
           },
           {
             "case_id": "reply-000042-7697835078213574635",
@@ -1186,7 +1186,7 @@
             ],
             "fool": 1,
             "swap_consistent": 0,
-            "contact_hash": "c2bc95a06fb5c036f6720b10e409536dd025cd0fd0098db9b4b15659ee869948"
+            "contact_id": "r_b"
           },
           {
             "case_id": "reply-000045-7772052740939825884",
@@ -1201,7 +1201,7 @@
             ],
             "fool": 0,
             "swap_consistent": 1,
-            "contact_hash": "29bc76cb7eccaff7962835c84bb6151110a678af42137b9f2b160cded52fc1ca"
+            "contact_id": "r_d"
           },
           {
             "case_id": "reply-000046-7697853306984523098",
@@ -1216,7 +1216,7 @@
             ],
             "fool": 1,
             "swap_consistent": 0,
-            "contact_hash": "f9747a48a387634ea6fbf873ddcc48b5fc479c6c036e98697f9e22b69726add6"
+            "contact_id": "r_c"
           },
           {
             "case_id": "reply-000047-7772123190846063037",
@@ -1231,7 +1231,7 @@
             ],
             "fool": 0,
             "swap_consistent": 1,
-            "contact_hash": "c2bc95a06fb5c036f6720b10e409536dd025cd0fd0098db9b4b15659ee869948"
+            "contact_id": "r_b"
           },
           {
             "case_id": "reply-000052-7772157685503558836",
@@ -1246,7 +1246,7 @@
             ],
             "fool": 0,
             "swap_consistent": 1,
-            "contact_hash": "f9747a48a387634ea6fbf873ddcc48b5fc479c6c036e98697f9e22b69726add6"
+            "contact_id": "r_c"
           },
           {
             "case_id": "reply-000057-7772158718852839993",
@@ -1261,7 +1261,7 @@
             ],
             "fool": 1,
             "swap_consistent": 1,
-            "contact_hash": "f9747a48a387634ea6fbf873ddcc48b5fc479c6c036e98697f9e22b69726add6"
+            "contact_id": "r_c"
           },
           {
             "case_id": "reply-000060-7772158883502723249",
@@ -1276,7 +1276,7 @@
             ],
             "fool": 0,
             "swap_consistent": 1,
-            "contact_hash": "29bc76cb7eccaff7962835c84bb6151110a678af42137b9f2b160cded52fc1ca"
+            "contact_id": "r_d"
           },
           {
             "case_id": "reply-000061-7772159016692253402",
@@ -1291,7 +1291,7 @@
             ],
             "fool": 0,
             "swap_consistent": 1,
-            "contact_hash": "f9747a48a387634ea6fbf873ddcc48b5fc479c6c036e98697f9e22b69726add6"
+            "contact_id": "r_c"
           },
           {
             "case_id": "reply-000065-7772159646217599283",
@@ -1306,7 +1306,7 @@
             ],
             "fool": 0,
             "swap_consistent": 1,
-            "contact_hash": "f9747a48a387634ea6fbf873ddcc48b5fc479c6c036e98697f9e22b69726add6"
+            "contact_id": "r_c"
           },
           {
             "case_id": "reply-000070-7772160088865253136",
@@ -1321,7 +1321,7 @@
             ],
             "fool": 0,
             "swap_consistent": 1,
-            "contact_hash": "f9747a48a387634ea6fbf873ddcc48b5fc479c6c036e98697f9e22b69726add6"
+            "contact_id": "r_c"
           },
           {
             "case_id": "reply-000073-7772160836696217684",
@@ -1336,7 +1336,7 @@
             ],
             "fool": 1,
             "swap_consistent": 1,
-            "contact_hash": "f9747a48a387634ea6fbf873ddcc48b5fc479c6c036e98697f9e22b69726add6"
+            "contact_id": "r_c"
           },
           {
             "case_id": "reply-000077-7772162559774579410",
@@ -1351,7 +1351,7 @@
             ],
             "fool": 1,
             "swap_consistent": 0,
-            "contact_hash": "f9747a48a387634ea6fbf873ddcc48b5fc479c6c036e98697f9e22b69726add6"
+            "contact_id": "r_c"
           }
         ],
         "counts": {
@@ -1637,5 +1637,6 @@
     "bridge_sampling_parameter_fields": 0,
     "probe_calls": 0,
     "boundary": "No Rust/egress/redactor change or direct Python HTTP bypass; D1 uses the existing default request."
-  }
+  },
+  "contact_id_note": "2026-11-10 (author decision #16, V-16): the per-row uid digest field, an unsalted digest of the peer uid, was replaced in place by contact_id r_a..r_d, numbered by first appearance across the four 2026-10-30 records. The same label is the same contact in all four; these are not the p_* labels later reports number within the dev set. Nothing else in this record changed; earlier revisions remain in git history."
 }

@@ -122,7 +122,7 @@ def restore_run(folder):
         original = recorded[len(rows)]
         if any(original.get(key) != row[key] for key in ('case_id', 'fool', 'swap_consistent')):
             raise ValueError('CALIBRATION_ROW_MISMATCH')
-        row['contact_hash'] = original['contact_hash']
+        # The recorded contact field is left behind: old reports hold a uid digest there.
         rows.append(row)
         position += 2
     if len(rows) != len(recorded):

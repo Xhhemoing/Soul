@@ -83,7 +83,7 @@ class AdapterTests(unittest.TestCase):
         self.assertEqual(code, 0)
         got = json.loads(out.read_text(encoding='utf-8'))
         expected = json.loads((HERE.parents[1] / 'fixtures/synthetic-qq-v2/expected.replay.json').read_text(encoding='utf-8'))
-        del expected['contact_hash']
+        del expected['contact_id']
         self.assertEqual(got, expected)
         self.assertEqual(json.loads(stdout.getvalue()), {'status': 'DIAGNOSTIC_OK', 'cases': 1})
 
@@ -99,6 +99,7 @@ class AdapterTests(unittest.TestCase):
         with patch.object(diagnostic, 'diagnose_connection', side_effect=observe):
             results = self.run_online()
         self.assertEqual(results[0]['quote_classification']['position_target'], 1)
+        self.assertNotIn('contact_id', results[0])
         self.assertNotIn('contact_hash', results[0])
         self.assertEqual(self.events[-2:], ['connection_closed', 'closed'])
         self.assertEqual(self.events[-3], 'ROLLBACK')
@@ -193,7 +194,10 @@ $state | ConvertTo-Json -Compress
         result = self.run_online()[0]
         for mutation in [dict(result, text='secret'), dict(result, target_turn_rows=True),
                          dict(result, c12_excluded_rows=999), dict(result, case_id='secret'),
-                         dict(result, quote_classification={'unknown': 1})]:
+                         dict(result, quote_classification={'unknown': 1}),
+                         # The ordinal is the only extra field let in; a digest or a source id is refused.
+                         dict(result, contact_hash='a' * 64), dict(result, contact_id='a' * 64),
+                         dict(result, contact_id='qq:group:900009'), dict(result, contact_id=['c_a'])]:
             with self.subTest(mutation=mutation), self.assertRaises(diagnostic.DiagnosticError):
                 entry.sanitize_results([mutation], source=True)
 

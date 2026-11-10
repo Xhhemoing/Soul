@@ -100,7 +100,7 @@ class ReportModelTests(unittest.TestCase):
         replies = {'draft': '合成回复', 'blind': json.dumps({'human': 'A'}),
                    'score': json.dumps({'stance': 1, 'style': 3, 'assistant_tone': 0, 'attribution': 'missing_owner_fact'}),
                    'extract': json.dumps({'claims': []})}
-        case = {'case_id': 'c1', 'contact_hash': 'synthetic', 'conversation_id': 'g1', 'occurred_at': '2026-01-01T00:00:10Z',
+        case = {'case_id': 'c1', 'contact_hash': 'e' * 64, 'conversation_id': 'g1', 'occurred_at': '2026-01-01T00:00:10Z',
                 'reference': '合成真人回复', 'context': [{'sender_id': 'p', 'sender_scope': 'third_party', 'text': '合成问题',
                                                      'message_ids': ['m2'], 'end_at': '2026-01-01T00:00:05Z'}]}
         history = [{'id': 'm1', 'conversation_id': 'g1', 'sender_scope': 'self', 'text': '合成旧回复',
@@ -126,6 +126,13 @@ class ReportModelTests(unittest.TestCase):
             self.assertEqual({key: calibration[key] for key in (*labels, 'second_judge')},
                              labels | {'second_judge': evaluation.SECOND_JUDGE})
             self.assertEqual({key: report[key] for key in labels}, labels)
+            # Reports name the contact by its place in the set; the uid digest stays in the private set.
+            self.assertEqual(('p_a', 'p_a'), (calibration['rows'][0]['contact_id'],
+                                              report['variants']['V0']['cases'][0]['contact_id']))
+            for path in folder.iterdir():
+                text = path.read_text(encoding='utf-8')
+                self.assertNotIn('contact_hash', text)
+                self.assertNotIn('e' * 64, text)
 
 
 if __name__ == '__main__':

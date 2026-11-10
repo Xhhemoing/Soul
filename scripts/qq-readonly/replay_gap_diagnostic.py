@@ -4,7 +4,6 @@ import ast
 from collections import Counter
 from contextlib import closing
 from datetime import datetime
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -160,7 +159,8 @@ def replay_counts(case):
     others = {row['sender_id'] for turn in case['turns'] for row in turn
               if row['sender_scope'] != 'self' and row['sender_id'] != target[0]['sender_id']}
     return {'case_id': case['case_id'],
-            'contact_hash': hashlib.sha256(case['conversation'].encode('utf-8')).hexdigest(),
+            # The export's own ordinal (c_a, ...), already checked against the replay case; never a digest of the source id.
+            'contact_id': target[0]['contact_id'],
             'target_to_reference_seconds': reference[0]['time'] - target[-1]['time'],
             'c12_other_speakers': len(others), 'target_turn_rows': len(target),
             'target_turn_span_seconds': target[-1]['time'] - target[0]['time'],

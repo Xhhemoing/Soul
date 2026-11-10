@@ -69,7 +69,7 @@ def preflight_paths(values, *, output_index=2):
 
 
 def sanitize_results(results, *, source):
-    """Closed output schema. The old contact digest is discarded in memory."""
+    """Closed output schema. The contact ordinal is discarded in memory."""
     if type(results) is not list or not 1 <= len(results) <= 100000:
         refuse()
     fields = {'case_id', *BASE_COUNTS}
@@ -77,9 +77,10 @@ def sanitize_results(results, *, source):
         fields.update((*SOURCE_COUNTS, *REASONS, 'quote_classification'))
     clean, seen = [], set()
     for result in results:
-        if type(result) is not dict or set(result) not in (fields, fields | {'contact_hash'}):
+        if type(result) is not dict or set(result) not in (fields, fields | {'contact_id'}):
             refuse()
-        if 'contact_hash' in result and not re.fullmatch('[0-9a-f]{64}', result['contact_hash']):
+        if 'contact_id' in result and (type(result['contact_id']) is not str
+                                       or not re.fullmatch('c_[a-z]{1,8}', result['contact_id'])):
             refuse()
         case = result['case_id']
         if type(case) is not str or not re.fullmatch(r'reply-[1-9][0-9]{0,9}', case) or case in seen:

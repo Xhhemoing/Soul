@@ -52,6 +52,14 @@ class ReplaySetsTests(unittest.TestCase):
         self.assertNotIn('synthetic-peer', case['contact_hash'])
         self.assertEqual(cases, replay.build_cases(rows))
 
+    def test_report_labels_follow_first_appearance_and_never_contain_the_digest(self):
+        digests = [f'{i:064x}' for i in (5, 3, 5, 9, 3)] + [f'{i:064x}' for i in range(100, 124)]
+        cases = [{'case_id': f'k{i}', 'contact_hash': digest} for i, digest in enumerate(digests)]
+        labels = replay.contact_ids(cases)
+        self.assertEqual(['p_a', 'p_b', 'p_a', 'p_c', 'p_b'], [labels[f'k{i}'] for i in range(5)])
+        self.assertEqual(('p_z', 'p_aa'), (labels['k27'], labels['k28']))
+        self.assertEqual(len(digests), len(labels))
+
     def test_context_is_twelve_rounds_in_same_conversation_strictly_before_target(self):
         rows = [message(i + 1, i, 'self' if i % 2 else 'third_party') for i in range(30)]
         rows += [message(100, 28, text='另一会话', conversation='qq:c2c:synthetic-b')]

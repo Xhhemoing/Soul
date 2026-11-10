@@ -132,6 +132,22 @@ def build_cases(messages):
     return _cases(_normalize(messages))
 
 
+def contact_ids(cases):
+    """Report label per case: p_a, p_b, ... in order of first appearance in this set.
+
+    contact_hash is an unsalted digest of the peer uid, so whoever knows a uid can
+    match it. It stays in the private set for sampling; reports carry the label.
+    """
+    order, labels = {}, {}
+    for case in cases:
+        index, letters = order.setdefault(case['contact_hash'], len(order)), ''
+        while index >= 0:
+            letters = chr(97 + index % 26) + letters
+            index = index // 26 - 1
+        labels[case['case_id']] = 'p_' + letters
+    return labels
+
+
 def _sample(cases, maximum):
     if len(cases) <= maximum:
         return cases

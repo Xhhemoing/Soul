@@ -2,13 +2,13 @@
 
 此入口供作者在本人终端运行。会话只开发并验证合成库与 fake reader，不运行私有链。作者待办 #5 的交接目录为 `E:/Project/Soul-longrun-logs/m1-7-input/`，其中只放此入口生成的计数 JSONL。真实计数、SQLCipher/VFS、QQ 准备链与原窗口配置的实际兼容性仍待作者回执；合成通过不代表 EXP-010 已完成。
 
-`replay_gap_online.py replay` 复用 `metadata/replay_counts`，不导入 `online_source`，输出匿名 `reply-*` case_id 与原计数，剔除联系人哈希。`online` 模式只由下面的 PowerShell 入口调用，复用既有 `QQReadOnlyPreparation` 与 `load_config/OnlineReader.connect`，密钥只经子进程 stdin 内存帧传递。不会调用 `eval_export` 或 `refresh`，不会产生正文导出、明文数据库副本、预览或日志，不引入取钥或 SQLCipher 实现，不联网。
+`replay_gap_online.py replay` 复用 `metadata/replay_counts`，不导入 `online_source`，输出匿名 `reply-*` case_id 与原计数，剔除联系人序号。`online` 模式只由下面的 PowerShell 入口调用，复用既有 `QQReadOnlyPreparation` 与 `load_config/OnlineReader.connect`，密钥只经子进程 stdin 内存帧传递。不会调用 `eval_export` 或 `refresh`，不会产生正文导出、明文数据库副本、预览或日志，不引入取钥或 SQLCipher 实现，不联网。
 
 在线模式要求作者显式给出同一次 replay/export、原群号、本人 UIN、原起止 Unix 秒和原 typed partitions。本人和完整窗口必须与固定私有配置的 `self_account_id/start_epoch_seconds/end_epoch_seconds` 完全相等；缺少窗口字段即拒绝。先按原链用 `metadata.resolve_group` 核对原 `work_dir/group_info.db` 的批准群，再核对当前 `group_info.db`，均须与显式群号一致，之后才连接 `nt_msg.db`。群名称重用不能更换群号。typed partitions 必须来自原选择记录，不可猜测；旧配置没有分区记录可用于证明其来源，因此这一项仍由作者核对。实际 SQL 由既有 `ScopedSelector` 在读正文之前施加类型、值与固定窗口限制，锚点缺失拒绝而不补零。
 
 连接用现有只读加密链，`query_only`/内存临时存储仍由现有 reader 设置；新适配在同一显式读事务内调用 `diagnose_connection`，最后回滚，再由原 context manager 关闭，最终关闭 reader。原 group_info 沿用既有 `open_readonly`。固定配置和运行时路径与 `run_eval_export.ps1` 相同；这些文件只由作者实际运行时访问。Python 的私有链导入也是懒加载，合成测试注入 fake 替代它。
 
-每行输出使用封闭白名单：匿名 case_id、六项原 replay 计数，以及在线模式的排除行总数/固定原因计数、六类引用计数。检查整数类型（拒绝布尔值）、范围、原因合计及引用分类合计。任何正文、联系人哈希、路径、凭据、未知字段都不落盘。输出必须位于已有本地仓外目录且全新，独占创建防覆盖。脚本错误只返回固定 `DIAGNOSTIC_FAILED`；PS 吞掉子进程原始 stdout/stderr，仅返回固定状态、准备状态、真实 exit_code、cleanup_confirmed 和 cases。运行失败或 cleanup 未确认时停止，不重试、不换配置。
+每行输出使用封闭白名单：匿名 case_id、六项原 replay 计数，以及在线模式的排除行总数/固定原因计数、六类引用计数。检查整数类型（拒绝布尔值）、范围、原因合计及引用分类合计。任何正文、联系人序号或哈希、路径、凭据、未知字段都不落盘。输出必须位于已有本地仓外目录且全新，独占创建防覆盖。脚本错误只返回固定 `DIAGNOSTIC_FAILED`；PS 吞掉子进程原始 stdout/stderr，仅返回固定状态、准备状态、真实 exit_code、cleanup_confirmed 和 cases。运行失败或 cleanup 未确认时停止，不重试、不换配置。
 
 三个显式路径（export/replay/out）均先做新增的本地预检，之后才调用原诊断路径函数、读取 metadata 或进入准备/密钥链。仅接受 Windows 盘符绝对文件路径；UNC、设备命名空间、相对/盘符相对路径、ADS、设备名、点目录及结尾空格/点均拒绝。先检查全部路径字面形式，再检查全部卷类型（必须为本地 fixed 卷），之后才从卷根向文件逐级读取属性；发现 reparse 即停止，不向该节点下探测。输出只允许最后一个文件节点尚不存在，父目录必须存在；输入必须存在。旧 `diagnostic.local_path` 的叶到根探测不承担这项前置边界，新入口不会未经预检直接调用它。此检查不提供并发恶意替换目录的原子文件句柄保证，运行期间不得更换这些路径的目录或卷映射。
 

@@ -3,6 +3,7 @@ import json
 import random
 
 import metrics
+from build_sets import contact_ids
 from run import past_history, write_json
 
 # The replay bridge picks each operation's model; these only label its choice.
@@ -89,7 +90,7 @@ def calibrate(cases, history, bridge, folder):
     rng, pairs = random.Random(20261030), calibration_pairs(cases, history)
     if not pairs:
         raise ValueError('NO_HUMAN_CALIBRATION_PAIRS')
-    rows = []
+    rows, contacts = [], contact_ids(cases)
     report = {'kind': 'reply_judge_calibration', 'passed': False,
               'dev_case_ids': [r['case_id'] for r in cases],
               'synthetic': bool(bridge.synthetic_endpoint),
@@ -102,7 +103,7 @@ def calibrate(cases, history, bridge, folder):
         first = choice(bridge.call(case, 'blind', material))
         swapped = material | {'A': material['B'], 'B': material['A']}
         second = choice(bridge.call(case, 'blind', swapped))
-        rows.append({'case_id': case['case_id'], 'contact_hash': case['contact_hash'],
+        rows.append({'case_id': case['case_id'], 'contact_id': contacts[case['case_id']],
                      'fool': int(first == alternate), 'swap_consistent': int(swap_agrees(first, second))})
         write_json(folder / 'calibration.json', report)
         if not calibration_can_still_pass(rows, len(pairs)):
@@ -124,7 +125,7 @@ def calibrate(cases, history, bridge, folder):
         material, candidate = blind_material(case, generated, rng)
         a = choice(bridge.call(case, 'blind', material))
         b = choice(bridge.call(case, 'blind_second', material | {'A': material['B'], 'B': material['A']}))
-        comparisons.append({'case_id': case['case_id'], 'contact_hash': case['contact_hash'],
+        comparisons.append({'case_id': case['case_id'], 'contact_id': contacts[case['case_id']],
                             'first': int(a == candidate), 'second': int(b != candidate)})
         write_json(folder / 'second-judge.json', comparisons)
     report['second_judge_n'] = len(comparisons)
@@ -139,7 +140,7 @@ def calibrate(cases, history, bridge, folder):
 
 
 def evaluate(cases, history, variants, bridge, folder, split):
-    rng, results = random.Random(20261030), {}
+    rng, results, contacts = random.Random(20261030), {}, contact_ids(cases)
     for variant in variants:
         rows = results.setdefault(variant, [])
         for case in cases:
@@ -164,7 +165,7 @@ def evaluate(cases, history, variants, bridge, folder, split):
                 checks = metrics.validate_claim_checks(value['checks'], [r['claim_id'] for r in assertions],
                                                        {r['id'] for r in evidence})
             fabricated = sum(not c['supported'] and c['changes_meaning'] for c in checks)
-            rows.append({'case_id': case['case_id'], 'contact_hash': case['contact_hash'],
+            rows.append({'case_id': case['case_id'], 'contact_id': contacts[case['case_id']],
                          'fool': fooled, **score, 'pending': int('【待补' in candidate),
                          'len_ratio': len(candidate) / max(1, len(case['reference'])),
                          'claims': len(assertions), 'fabricated': fabricated,

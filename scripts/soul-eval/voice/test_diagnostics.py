@@ -71,6 +71,9 @@ class DiagnosticTests(unittest.TestCase):
         self.assertEqual(result['counts']['choice_A'], 8)
         self.assertEqual(result['intervals']['swap_consistency']['value'], .75)
         self.assertNotIn('上下', json.dumps(result, ensure_ascii=False))
+        # Reports of 10-30 hold a uid digest in this field; a restored row must not pass it on.
+        self.assertNotIn('hash-c1', json.dumps(result))
+        self.assertFalse(any('contact_hash' in row for row in result['rows']))
 
     def test_report_disagreement_is_rejected_instead_of_silently_recomputed(self):
         folder = self.run_folder('calibration-02', [('c1', 'A', 'A', 'B')])

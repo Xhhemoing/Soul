@@ -114,7 +114,7 @@ class StabilityTests(unittest.TestCase):
                 class RefusingBridge:
                     def call(self,*args):raise AssertionError('no request may start')
                 with patch('stability.restore_run') as restore,self.assertRaisesRegex(stability.StopRun,'^CALIBRATION_MODEL_MISMATCH$'):
-                    stability.d1(source,RefusingBridge(),output)
+                    stability.d1(Path(temp)/'sets',source,RefusingBridge(),output)
                 restore.assert_not_called()
                 self.assertEqual([],list(output.iterdir()))
 
@@ -122,10 +122,17 @@ class StabilityTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             source=Path(temp)/'source';source.mkdir()
             output=Path(temp)/'output';output.mkdir()
-            (source/'calibration.json').write_text(json.dumps({'primary_judge':stability.PRIMARY_JUDGE}),encoding='utf-8')
+            sets=Path(temp)/'sets';sets.mkdir()
+            # Dev holds one more contact than the rows do, so a label is a place in dev, not among the rows.
+            digests=['c'*64]+['ab'[index%2]*64 for index in range(20)]
+            (sets/'dev.jsonl').write_text(''.join(json.dumps({'case_id':name,'contact_hash':digest})+'\n'
+                for name,digest in zip(['other']+[str(index) for index in range(20)],digests)),encoding='utf-8')
+            (source/'calibration.json').write_text(json.dumps({'primary_judge':stability.PRIMARY_JUDGE,
+                'dev_case_ids':['other']+[str(index) for index in range(20)]}),encoding='utf-8')
             rows=[]
             for index in range(20):
-                row={'case_id':str(index),'contact_hash':'a'*64,'alternate_position':'A',
+                # What calibration-02 recorded on 10-30: the uid digest, which D1 must not copy.
+                row={'case_id':str(index),'contact_hash':'ab'[index%2]*64,'alternate_position':'A',
                      'first_request_index':index*2+1,'second_request_index':index*2+2,
                      'first_choice':'A','second_choice':'B' if index<10 else 'A',
                      'swap_consistent':int(index<10)}
@@ -147,8 +154,12 @@ class StabilityTests(unittest.TestCase):
                     return '{"human":"A"}'
             bridge=SyntheticBridge()
             with patch('stability.restore_run',return_value={'rows':rows}):
-                report=stability.d1(source,bridge,output)
+                report=stability.d1(sets,source,bridge,output)
             self.assertEqual(80,bridge.count)
+            written=(output/'D1.json').read_text(encoding='utf-8')
+            self.assertEqual(['p_b','p_c']*10,[row['contact_id'] for row in json.loads(written)['rows']])
+            for digest in ('contact_hash','a'*64,'b'*64,'c'*64):
+                self.assertNotIn(digest,written)
             self.assertEqual(160,report['tokens'])
             self.assertEqual(20,len(report['rows']))
             self.assertEqual(stability.PRIMARY_JUDGE,json.loads((output/'D1.json').read_text(encoding='utf-8'))['primary_judge'])
@@ -157,6 +168,28 @@ class StabilityTests(unittest.TestCase):
                 self.assertEqual((a,b),(again_a,again_b))
                 self.assertEqual((a['A'],a['B']),(b['B'],b['A']))
             self.assertNotIn('合成候选',(output/'D1.json').read_text(encoding='utf-8'))
+
+    def test_d1_stops_before_any_write_when_dev_is_not_the_set_the_votes_came_from(self):
+        twenty=[str(index) for index in range(20)]
+        # Dev differs from the calibrated one though it still holds every selected case; dev lacks selected cases.
+        for dev,recorded in ((twenty+['extra'],twenty),(['0','1'],['0','1','2']),(['0'],['0'])):
+            with self.subTest(dev=dev),tempfile.TemporaryDirectory() as temp:
+                source=Path(temp)/'source';source.mkdir()
+                output=Path(temp)/'output';output.mkdir()
+                sets=Path(temp)/'sets';sets.mkdir()
+                (sets/'dev.jsonl').write_text(''.join(json.dumps({'case_id':name,'contact_hash':'a'*64})+'\n'
+                    for name in dev),encoding='utf-8')
+                (source/'calibration.json').write_text(json.dumps({'primary_judge':stability.PRIMARY_JUDGE,
+                    'dev_case_ids':recorded}),encoding='utf-8')
+                rows=[{'case_id':str(index),'alternate_position':'A','first_request_index':1,'second_request_index':2,
+                       'first_choice':'A','second_choice':'B' if index<10 else 'A','swap_consistent':int(index<10)}
+                      for index in range(20)]
+                class RefusingBridge:
+                    def call(self,*args):raise AssertionError('no request may start')
+                with patch('stability.restore_run',return_value={'rows':rows}),patch('stability.source_materials',return_value={}),\
+                        self.assertRaisesRegex(ValueError,'^DEV_SET_CHANGED$'):
+                    stability.d1(sets,source,RefusingBridge(),output)
+                self.assertEqual([],list(output.iterdir()))
 
 
 def write_jsonl(path, rows):
@@ -280,6 +313,38 @@ def d3_rows(alternate, tie_aa, tie_bb):
 def d3_report(rows, **changes):
     return {'stage': 'D3', 'status': 'completed', 'primary_judge': evaluation.PRIMARY_JUDGE,
             'd2_session': 'calibration-03-r2', 'rows': rows} | changes
+
+
+class CalibrationReportTests(unittest.TestCase):
+    def test_a_calibration_that_reaches_the_second_judge_writes_labels_and_no_digest(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            _, cases, history = synthetic_sets(root)
+            folder = root / 'run'
+            folder.mkdir()
+
+            class Bridge:
+                synthetic_endpoint, credential_source = 'http://127.0.0.1:9', 'synthetic'
+                budget = Budget(1000, folder / 'ledger.jsonl')
+
+                def call(self, case, operation, material):
+                    if operation == 'draft':
+                        return '合成草稿'
+                    if '合成草稿' in (material['A'], material['B']):
+                        return json.dumps({'human': 'A' if material['A'] == '合成草稿' else 'B'})
+                    # Human controls: half the cases pick the earlier reply, in both orders.
+                    pick = earlier_reply if int(case['case_id'][1:]) % 2 else actual_reply
+                    return json.dumps({'human': pick(material)})
+
+            evaluation.calibrate(cases, history, Bridge(), folder)
+            report = json.loads((folder / 'calibration.json').read_text(encoding='utf-8'))
+            second = json.loads((folder / 'second-judge.json').read_text(encoding='utf-8'))
+            self.assertEqual((True, 60, 60), (report['passed'], len(report['rows']), len(second)))
+            self.assertEqual({'p_a'}, {row['contact_id'] for row in report['rows'] + second})
+            for path in folder.iterdir():
+                text = path.read_text(encoding='utf-8')
+                self.assertNotIn('contact_hash', text)
+                self.assertNotIn('f' * 64, text)
 
 
 class D2Tests(unittest.TestCase):
@@ -588,6 +653,11 @@ class StageCommandTests(unittest.TestCase):
         d1 = json.loads((self.lab / 'calibration-03-r2' / 'D1.json').read_text(encoding='utf-8'))
         self.assertIsInstance(d1['sampling_noise_flag'], bool)
         self.assertIs(d1['sampling_noise_flag'], summaries['D1']['sampling_noise_flag'])
+        self.assertEqual({'p_a'}, {row['contact_id'] for row in d1['rows']})
+        for name, text in self.snapshot('calibration-03-r2').items():
+            with self.subTest(file=name):
+                self.assertNotIn('contact_hash', text)
+                self.assertNotIn('f' * 64, text)
         self.assertEqual((True, True), (summaries['D2']['passed'], summaries['D4']['passed']))
         self.assertEqual(240, len(self.dispatched))
         ledger = self.ledger('calibration-03-r2')

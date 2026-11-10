@@ -4,6 +4,7 @@ import importlib.util
 import io
 import json
 from pathlib import Path
+import re
 import sqlite3
 import subprocess
 import sys
@@ -66,6 +67,9 @@ class ReplayGapTests(unittest.TestCase):
         result = json.loads(out.read_text(encoding='utf-8'))
         expected = json.loads((FIXTURE / 'expected.replay.json').read_text(encoding='utf-8'))
         self.assertEqual(result, expected)
+        # The contact is the export's ordinal; no digest of the conversation id is written.
+        self.assertEqual(result['contact_id'], 'c_a')
+        self.assertIsNone(re.search('[0-9a-f]{64}', out.read_text(encoding='utf-8')))
 
     def test_each_quote_classification_and_exclusion_matches_hand_counts(self):
         expected = json.loads((FIXTURE / 'expected.source.json').read_text(encoding='utf-8'))

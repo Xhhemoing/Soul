@@ -9,7 +9,7 @@ import statistics
 import sys
 
 import metrics
-from build_sets import _output_path
+from build_sets import _output_path, contact_ids
 from diagnostics import restore_run
 from evaluation import PRIMARY_JUDGE, blind_material, calibration_pairs, choice, context_material
 from run import (AUTHOR_TOKEN_LIMIT, BRIDGE_FAILURE_CODES, Bridge, Budget, StopRun, credential_source,
@@ -168,10 +168,13 @@ def _require_primary_judge(source):
         raise StopRun('CALIBRATION_MODEL_MISMATCH')
 
 
-def d1(source, bridge, folder):
+def d1(sets, source, bridge, folder):
     _require_primary_judge(source)
     selected=select_d1(restore_run(source)['rows'])
     materials=source_materials(source,selected)
+    # Local read only: the report names each contact by its place in dev, never by the uid digest.
+    contacts=contact_ids(dev_cases(sets,source))
+    if any(row['case_id'] not in contacts for row in selected):raise ValueError('DEV_SET_CHANGED')
     path=folder/'D1.json'
     if path.exists():raise ValueError('STAGE_ALREADY_STARTED')
     report={'stage':'D1','planned_new_calls':80,'status':'running','rows':[],'primary_judge':PRIMARY_JUDGE,
@@ -181,7 +184,7 @@ def d1(source, bridge, folder):
     write_json(path,report)
     start=bridge.budget.used
     for old in selected:
-        row={key:old[key] for key in ('case_id','contact_hash','alternate_position')}
+        row={'case_id':old['case_id'],'contact_id':contacts[old['case_id']],'alternate_position':old['alternate_position']}
         row.update(original_consistent=old['swap_consistent'],
                    original=[old['first_choice']],swapped=[old['second_choice']])
         report['rows'].append(row)
@@ -268,12 +271,16 @@ def same_d2_selection(d2_report, source):
         raise StopRun('D2_SELECTION_MISMATCH')
 
 
-def dev_sets(sets, source):
-    """Only dev and history: calibration-02 was built from them; test is never read."""
-    cases, history = read_jsonl(sets / 'dev.jsonl'), read_jsonl(sets / 'history.jsonl')
+def dev_cases(sets, source):
+    cases = read_jsonl(sets / 'dev.jsonl')
     if _read_json(source / 'calibration.json').get('dev_case_ids') != [case['case_id'] for case in cases]:
         raise ValueError('DEV_SET_CHANGED')
-    return cases, history
+    return cases
+
+
+def dev_sets(sets, source):
+    """Only dev and history: calibration-02 was built from them; test is never read."""
+    return dev_cases(sets, source), read_jsonl(sets / 'history.jsonl')
 
 
 def d3_pairs(sets, source):
@@ -601,7 +608,7 @@ def main(argv=None):
             bridge=Bridge(args.bridge,budget,folder,endpoint=args.endpoint,identifiers=identifiers)
             ledger=[json.loads(line) for line in (folder/'ledger.jsonl').read_text(encoding='utf-8').splitlines()]
             bridge.count=sum(e['event']=='dispatch_reserved' for e in ledger)
-            if args.stage=='D1':report=d1(source,bridge,folder)
+            if args.stage=='D1':report=d1(sets,source,bridge,folder)
             elif args.stage=='D2':report=d2(source,bridge,folder)
             else:report=d3(sets,source,bridge,folder,*d2_report)
             completion={'status':'completed','stage':args.stage,'new_calls':report['new_calls'],
