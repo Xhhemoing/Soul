@@ -22,6 +22,17 @@ pub struct Audit {
     pub http_status: Option<u16>,
     pub usage: Value,
     reason_code: Option<String>,
+    reservation: Option<(String, u64)>,
+}
+
+/// The only identifiers a caller can put in a record: short ASCII labels,
+/// never prose.
+pub fn is_metadata_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 100
+        && id
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || b"_-+.".contains(&c))
 }
 
 fn local_fixed_volume(path: &Path) -> bool {
@@ -63,13 +74,7 @@ impl Audit {
         let invalid = || io::Error::new(io::ErrorKind::InvalidInput, "audit_unavailable");
         let case_id = case_id
             .as_str()
-            .filter(|id| {
-                !id.is_empty()
-                    && id.len() <= 100
-                    && id
-                        .bytes()
-                        .all(|c| c.is_ascii_alphanumeric() || b"_-+.".contains(&c))
-            })
+            .filter(|id| is_metadata_id(id))
             .ok_or_else(invalid)?;
         if !matches!(model, "gpt-6.1-sol" | "gpt-6-sol") {
             return Err(invalid());
@@ -171,7 +176,25 @@ impl Audit {
             http_status: None,
             usage: Value::Null,
             reason_code: None,
+            reservation: None,
         })
+    }
+
+    /// What the runner set aside for this request. The dispatch line then says
+    /// how much of the run's limit stays held until the usage is known; a
+    /// refusal before that line holds nothing. The replay bridge shares this
+    /// file and keeps its reservations in the runner's own ledger, so it never
+    /// calls this.
+    #[allow(dead_code)]
+    pub fn reserve(&mut self, id: &str, tokens: u64) -> io::Result<()> {
+        if tokens == 0 || !is_metadata_id(id) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "invalid_reservation",
+            ));
+        }
+        self.reservation = Some((id.to_owned(), tokens));
+        Ok(())
     }
 
     fn append(&mut self, event: &str, code: Option<&str>) -> io::Result<()> {
@@ -179,12 +202,18 @@ impl Audit {
             .duration_since(UNIX_EPOCH)
             .map_err(|_| io::Error::other("clock_unavailable"))?
             .as_millis();
-        let record = json!({"request_id":self.request_id,"case_id":self.case_id,
+        let mut record = json!({"request_id":self.request_id,"case_id":self.case_id,
             "purpose":self.purpose,"model":self.model,"timestamp_ms":timestamp_ms,
             "event":event,"dispatch_intent":event == "dispatch","dispatched":self.dispatched,"http_status":self.http_status,
             "usage":self.usage,"code":code,"reason_code":self.reason_code,
             "elapsed_ms":self.elapsed_ms,"transport_type":self.transport_type,
             "transport_phase":self.transport_phase,"transport_detail":self.transport_detail});
+        // Only the dispatch line of a reserved request carries these two keys;
+        // every other record keeps the shape it had before reservations existed.
+        if let (true, Some((id, tokens))) = (event == "dispatch", &self.reservation) {
+            record["reservation_id"] = json!(id);
+            record["reserved_tokens"] = json!(tokens);
+        }
         let mut line = serde_json::to_vec(&record)?;
         line.push(b'\n');
         self.file.write_all(&line)?;
@@ -367,6 +396,108 @@ mod tests {
             serde_json::from_str(std::fs::read_to_string(&path).unwrap().trim()).unwrap();
         assert_eq!(record["event"], "refused");
         assert_eq!(record["dispatched"], false);
+        drop(audit);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn a_reservation_is_on_the_dispatch_line_and_on_no_other_record() {
+        let records = |reserve: Option<(&str, u64)>| {
+            let path = std::env::temp_dir().join(format!(
+                "soul-audit-reservation-{}.jsonl",
+                uuid::Uuid::now_v7()
+            ));
+            let mut audit = Audit::open(
+                path.to_str().unwrap(),
+                &json!("synthetic-reservation"),
+                "evaluation",
+                "gpt-6-sol",
+            )
+            .unwrap();
+            if let Some((id, tokens)) = reserve {
+                audit.reserve(id, tokens).unwrap();
+            }
+            audit.dispatch().unwrap();
+            audit.finish(&json!({"ok":true})).unwrap();
+            let text = std::fs::read_to_string(&path).unwrap();
+            drop(audit);
+            std::fs::remove_file(path).unwrap();
+            text.lines()
+                .map(|line| serde_json::from_str::<Value>(line).unwrap())
+                .collect::<Vec<_>>()
+        };
+        // Every allowed kind of character, at the longest allowed length.
+        let id = format!("r-1.a_b+c{}", "x".repeat(91));
+        assert_eq!(id.len(), 100);
+        let reserved = records(Some((&id, 70_000)));
+        assert_eq!(
+            reserved
+                .iter()
+                .map(|r| r["event"].as_str().unwrap())
+                .collect::<Vec<_>>(),
+            ["dispatch", "result"]
+        );
+        assert_eq!(reserved[0]["reservation_id"], id);
+        assert_eq!(reserved[0]["reserved_tokens"], 70_000);
+        let unreserved = records(None);
+        assert_eq!(unreserved.len(), 2);
+        for record in unreserved.iter().chain(&reserved[1..]) {
+            assert!(record.get("reservation_id").is_none(), "{record}");
+            assert!(record.get("reserved_tokens").is_none(), "{record}");
+        }
+    }
+
+    #[test]
+    fn a_reserved_request_refused_before_its_dispatch_line_holds_nothing() {
+        let path = std::env::temp_dir().join(format!(
+            "soul-audit-reservation-refused-{}.jsonl",
+            uuid::Uuid::now_v7()
+        ));
+        let mut audit = Audit::open(
+            path.to_str().unwrap(),
+            &json!("synthetic-refused"),
+            "evaluation",
+            "gpt-6-sol",
+        )
+        .unwrap();
+        audit.reserve("r-1", 70_000).unwrap();
+        audit
+            .finish(&json!({"error":{"code":"audit_write_failed"}}))
+            .unwrap();
+        let record: Value =
+            serde_json::from_str(std::fs::read_to_string(&path).unwrap().trim()).unwrap();
+        assert_eq!(record["event"], "refused");
+        assert!(record.get("reservation_id").is_none(), "{record}");
+        assert!(record.get("reserved_tokens").is_none(), "{record}");
+        drop(audit);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn a_reservation_needs_a_label_shaped_id_and_a_positive_amount() {
+        let path = std::env::temp_dir().join(format!(
+            "soul-audit-reservation-shape-{}.jsonl",
+            uuid::Uuid::now_v7()
+        ));
+        let mut audit = Audit::open(
+            path.to_str().unwrap(),
+            &json!("synthetic-reservation-shape"),
+            "evaluation",
+            "gpt-6-sol",
+        )
+        .unwrap();
+        let long = "r".repeat(101);
+        for id in ["", "合成材料", "two words", "a/b", "a\"b", long.as_str()] {
+            assert!(audit.reserve(id, 1).is_err(), "{id}");
+        }
+        assert!(audit.reserve("r-1", 0).is_err());
+        // A refused reservation leaves nothing behind for the next record.
+        audit.dispatch().unwrap();
+        let record: Value =
+            serde_json::from_str(std::fs::read_to_string(&path).unwrap().trim()).unwrap();
+        assert_eq!(record["event"], "dispatch");
+        assert!(record.get("reservation_id").is_none(), "{record}");
+        assert!(record.get("reserved_tokens").is_none(), "{record}");
         drop(audit);
         std::fs::remove_file(path).unwrap();
     }
