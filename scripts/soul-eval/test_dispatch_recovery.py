@@ -10,6 +10,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 import eval_common
+from test_support import FakeBridgeProcesses
 
 
 LOG_ROOT = Path('E:/Project/Soul-longrun-logs') if os.name == 'nt' else Path(tempfile.gettempdir())
@@ -127,14 +128,14 @@ class DispatchRecoveryTests(unittest.TestCase):
         process = Mock(returncode=0)
         process.communicate.side_effect = finish
         with patch.dict(os.environ, {'SYNTHETIC_RECOVERY_KEY': 'synthetic-only'}), patch.object(
-                eval_common.subprocess, 'Popen', return_value=process) as popen:
+                eval_common.subprocess, 'Popen', FakeBridgeProcesses(lambda: process)) as fake:
             bridge = eval_common.Bridge(['synthetic-no-process'], 'SYNTHETIC_RECOVERY_KEY', approved=True, dispatch_policy=self.policy())
             # Preserve this response's HTTP observation while latching the
             # earlier global policy reason for all later admission decisions.
             with self.assertRaisesRegex(eval_common.StopEgress, '^HTTP_403$'):
                 bridge.call('draft', {'case_id': 'synthetic-inflight'}, [])
             self.assertEqual(bridge.stop_reason, 'CONSECUTIVE_TRANSPORT_FAILURES')
-            self.assertEqual(popen.call_count, 1)  # A mocked process; never an actual Popen.
+            self.assertEqual(fake.started, 1)  # A mocked process; never an actual Popen.
         self.assert_bridge_blocked('CONSECUTIVE_TRANSPORT_FAILURES')
 
     def test_known_auth_latches_even_when_inflight_ledger_becomes_invalid(self):
@@ -151,7 +152,7 @@ class DispatchRecoveryTests(unittest.TestCase):
                 process = Mock(returncode=0)
                 process.communicate.side_effect = finish
                 with patch.dict(os.environ, {'SYNTHETIC_RECOVERY_KEY': 'synthetic-only'}), patch.object(
-                        eval_common.subprocess, 'Popen', return_value=process) as popen:
+                        eval_common.subprocess, 'Popen', FakeBridgeProcesses(lambda: process)) as fake:
                     bridge = eval_common.Bridge(['synthetic-no-process'], 'SYNTHETIC_RECOVERY_KEY', approved=True, dispatch_policy=self.policy())
                     with self.assertRaises(eval_common.EvalError) as first:
                         bridge.call('draft', {'case_id': 'synthetic-inflight'}, [])
@@ -161,7 +162,7 @@ class DispatchRecoveryTests(unittest.TestCase):
                     self.path.write_text('', encoding='utf-8')
                     with self.assertRaises(eval_common.EvalError) as second:
                         bridge.call('draft', {'case_id': 'synthetic-inflight'}, [])
-                    self.assertEqual(popen.call_count, 1)
+                    self.assertEqual(fake.started, 1)
                     self.assertEqual(str(second.exception), 'EGRESS_STOPPED')
                     self.assertEqual(bridge.stop_reason, reason)
                     self.assertTrue(bridge.stopped.is_set())
@@ -189,7 +190,7 @@ class DispatchRecoveryTests(unittest.TestCase):
                 process.communicate.side_effect = finish
                 policy = self.policy(limit=50)
                 with patch.dict(os.environ, {'SYNTHETIC_RECOVERY_KEY': 'synthetic-only'}), patch.object(
-                        eval_common.subprocess, 'Popen', return_value=process) as popen:
+                        eval_common.subprocess, 'Popen', FakeBridgeProcesses(lambda: process)) as fake:
                     bridge = eval_common.Bridge(['synthetic-no-process'], 'SYNTHETIC_RECOVERY_KEY', approved=True, dispatch_policy=policy)
                     with self.assertRaisesRegex(eval_common.EvalError, '^DISPATCH_LEDGER_INVALID$'):
                         bridge.call('draft', {'case_id': 'synthetic-inflight'}, [])
@@ -198,7 +199,7 @@ class DispatchRecoveryTests(unittest.TestCase):
                     self.path.write_text(valid_prefix, encoding='utf-8')
                     with self.assertRaisesRegex(eval_common.StopEgress, '^EGRESS_STOPPED$'):
                         bridge.call('draft', {'case_id': 'synthetic-inflight'}, [])
-                    self.assertEqual(popen.call_count, 1)
+                    self.assertEqual(fake.started, 1)
                     self.assertEqual(policy.stop_reason, first_reason)
                     self.assertEqual(bridge.stop_reason, first_reason)
                     self.assertTrue(bridge.stopped.is_set())
@@ -216,13 +217,13 @@ class DispatchRecoveryTests(unittest.TestCase):
         process = Mock(returncode=0)
         process.communicate.side_effect = finish
         with patch.dict(os.environ, {'SYNTHETIC_RECOVERY_KEY': 'synthetic-only'}), patch.object(
-                eval_common.subprocess, 'Popen', return_value=process) as popen:
+                eval_common.subprocess, 'Popen', FakeBridgeProcesses(lambda: process)) as fake:
             bridge = eval_common.Bridge(['synthetic-no-process'], 'SYNTHETIC_RECOVERY_KEY', approved=True, dispatch_policy=self.policy())
             self.assertEqual(bridge.call('draft', {'case_id': 'synthetic-inflight'}, [])['text'], 'synthetic late success')
             self.assertEqual(bridge.stop_reason, 'CONSECUTIVE_TRANSPORT_FAILURES')
             with self.assertRaisesRegex(eval_common.StopEgress, '^EGRESS_STOPPED$'):
                 bridge.call('draft', {'case_id': 'synthetic-next'}, [])
-            self.assertEqual(popen.call_count, 1)
+            self.assertEqual(fake.started, 1)
         self.assert_bridge_blocked('CONSECUTIVE_TRANSPORT_FAILURES')
 
     def test_production_rust_partial_usage_ledgers_restore_token_stop(self):
@@ -252,19 +253,28 @@ class DispatchRecoveryTests(unittest.TestCase):
         with patch.dict(os.environ, {'SYNTHETIC_RECOVERY_KEY': 'synthetic-only'}), patch.object(
                 eval_common, 'ENDPOINT', f'http://127.0.0.1:{server.server_port}'):
             bridge = eval_common.Bridge([str(binary)], 'SYNTHETIC_RECOVERY_KEY', approved=True,
-                                        audit_path=self.path, dispatch_policy=self.policy(limit=100))
+                                        audit_path=self.path, dispatch_policy=self.policy())
             for index in range(len(usages)):
                 result = bridge.call('judge', {'case_id': f'synthetic-production-{index}', 'as_of': 10, 'context': []}, [],
                                      payload={'task': 'verify_qa_answer', 'data': {'text': 'PRIVATE SYNTHETIC MATERIAL'}, 'rubric': '仅合成'})
                 self.assertEqual(result['text'], '{"supported":true}')
-            self.assertEqual(bridge.stop_reason, 'TOKEN_LIMIT')
-        stats = self.policy(limit=100).snapshot()
+            self.assertIsNone(bridge.stop_reason)
+        stats = self.policy().snapshot()
         self.assertEqual((stats['attempts'], stats['results'], stats['http_200']), (6, 6, 6))
         self.assertEqual((stats['known_tokens'], stats['usage_known'], stats['usage_missing']), (100, 2, 4))
         records = [json.loads(line) for line in self.path.read_text(encoding='utf-8').splitlines()]
-        self.assertTrue(all(item['dispatched'] is False for item in records if item['event'] == 'dispatch'))
+        dispatched = [item for item in records if item['event'] == 'dispatch']
+        self.assertTrue(all(item['dispatched'] is False for item in dispatched))
+        # The four answers whose usage is not a total keep what they held; the two known ones count as used.
+        self.assertEqual(stats['reserved_tokens'], sum(item['reserved_tokens'] for item in dispatched[:4]))
+        self.assertGreater(min(item['reserved_tokens'] for item in dispatched), 65536 + 8192)
         self.assertNotIn('PRIVATE SYNTHETIC MATERIAL', self.path.read_text(encoding='utf-8'))
-        self.assert_bridge_blocked('TOKEN_LIMIT', limit=100)
+        self.assertEqual(stats['occupied_tokens'], stats['reserved_tokens'] + 100)
+        # A new process reads the same from the ledger alone. The most ever held at once was while the last
+        # request was out: four kept holds, 99 used, and its own hold. That fits exactly; one token less stops.
+        most = stats['reserved_tokens'] + 99 + dispatched[5]['reserved_tokens']
+        self.assertIsNone(self.policy(limit=most).snapshot()['stop_reason'])
+        self.assert_bridge_blocked('TOKEN_LIMIT', limit=most - 1)
         self.assertEqual(len(observed), 6)
 
     def test_bad_consumed_fields_are_fixed_errors_before_process_creation(self):

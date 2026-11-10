@@ -239,7 +239,8 @@ class JudgeCalibrationTests(unittest.TestCase):
             self.assertNotEqual(second['report_file'], report['report_file'])
 
     def test_refusal_stop_and_ledger_survive_restart(self):
-        for reason in ('HTTP_401', 'HTTP_403', 'APPROVAL_DENIED', 'E1_CROSS_ORIGIN_REDIRECT', 'E1_RESPONSE_TOO_LARGE'):
+        for reason in ('HTTP_401', 'HTTP_403', 'APPROVAL_DENIED', 'E1_CROSS_ORIGIN_REDIRECT', 'E1_RESPONSE_TOO_LARGE',
+                       'USAGE_EXCEEDED_RESERVATION'):
             with self.subTest(reason=reason), tempfile.TemporaryDirectory() as temporary:
                 root = Path(temporary)
                 items, _, _ = make_cache(root)
@@ -271,7 +272,9 @@ class JudgeCalibrationTests(unittest.TestCase):
     def test_crash_after_durable_error_preserves_only_actual_bridge_latches(self):
         for fatal, refusal in (('BRIDGE_PROTOCOL_ERROR', None), ('BRIDGE_TIMEOUT', None),
                                ('BRIDGE_START_FAILED', None), ('BRIDGE_EXIT_FAILED', None),
-                               ('BRIDGE_INVALID_REQUEST', None), (None, 'HTTP_403'), (None, None)):
+                               ('BRIDGE_INVALID_REQUEST', None), ('BRIDGE_PREPARE_INVALID', None),
+                               ('BRIDGE_LIMIT_NOT_APPLIED', None), ('BRIDGE_RESERVATION_INSUFFICIENT', None),
+                               ('DISPATCH_POLICY_REQUIRED', None), (None, 'HTTP_403'), (None, None)):
             with self.subTest(fatal=fatal, refusal=refusal), tempfile.TemporaryDirectory() as temporary:
                 root = Path(temporary)
                 items, _, _ = make_cache(root)

@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).parent))
-from test_support import module
+from test_support import FAKE_BRIDGE, module
 
 
 class DispatchPolicyTests(unittest.TestCase):
@@ -19,7 +19,7 @@ class DispatchPolicyTests(unittest.TestCase):
         self.path = Path(self.folder.name) / 'dispatch.jsonl'
         self.common = module('eval_common')
 
-    def policy(self, limit=4500000):
+    def policy(self, limit=3000000):
         self.assertTrue(hasattr(self.common, 'DispatchPolicy'), 'ledger admission policy missing')
         return self.common.DispatchPolicy([self.path], token_limit=limit)
 
@@ -96,9 +96,11 @@ class DispatchPolicyTests(unittest.TestCase):
                 with self.assertRaisesRegex(self.common.StopEgress, reason):
                     self.policy().before_dispatch()
                 script = Path(self.folder.name) / 'refusal.py'
-                script.write_text("import json,sys\nr=json.loads(sys.stdin.readline())\nprint(json.dumps({'id':r['id'],'ok':False,'error':{'code':'generation_refused','reason_code':sys.argv[1]}}))\n", encoding='utf-8')
+                script.write_text(FAKE_BRIDGE + "answer({'id':r['id'],'ok':False,'error':{'code':'generation_refused','reason_code':sys.argv[1]}})\n", encoding='utf-8')
                 with patch.dict(os.environ, {'SYNTHETIC_EVAL_KEY':'synthetic-only'}):
-                    bridge = self.common.Bridge([sys.executable, '-B', str(script), reason], 'SYNTHETIC_EVAL_KEY', True)
+                    # A ledger of its own: the one above already holds this refusal and would stop the bridge first.
+                    bridge = self.common.Bridge([sys.executable, '-B', str(script), reason], 'SYNTHETIC_EVAL_KEY', True,
+                                                dispatch_policy=self.common.DispatchPolicy([Path(self.folder.name) / (reason + '.jsonl')]))
                     with self.assertRaisesRegex(self.common.StopEgress, reason):
                         bridge.call('draft', {'case_id':'synthetic'}, [])
                     self.assertTrue(bridge.stopped.is_set())
@@ -117,12 +119,12 @@ class DispatchPolicyTests(unittest.TestCase):
 
     def test_bridge_single_transport_is_not_fatal_and_403_is(self):
         script = Path(self.folder.name) / 'bridge.py'
-        script.write_text("import json,sys\nr=json.loads(sys.stdin.readline())\nprint(json.dumps({'id':r['id'],'ok':False,'error':{'code':'transport_failed','transport_type':'timeout'}}))\n", encoding='utf-8')
+        script.write_text(FAKE_BRIDGE + "answer({'id':r['id'],'ok':False,'error':{'code':'transport_failed','transport_type':'timeout'}})\n", encoding='utf-8')
         with patch.dict(os.environ, {'SYNTHETIC_EVAL_KEY': 'synthetic-only'}):
             bridge = self.common.Bridge([sys.executable, '-B', str(script)], 'SYNTHETIC_EVAL_KEY', True, dispatch_policy=self.policy())
             with self.assertRaisesRegex(self.common.EvalError, 'BRIDGE_TRANSPORT_FAILED'): bridge.call('draft', {'case_id':'synthetic'}, [])
             self.assertIsNone(bridge.fatal_code)
-            script.write_text("import json,sys\nr=json.loads(sys.stdin.readline())\nprint(json.dumps({'id':r['id'],'ok':False,'error':{'code':'http_status','http_status':403}}))\n", encoding='utf-8')
+            script.write_text(FAKE_BRIDGE + "answer({'id':r['id'],'ok':False,'error':{'code':'http_status','http_status':403}})\n", encoding='utf-8')
             with self.assertRaisesRegex(self.common.StopEgress, 'HTTP_403'): bridge.call('draft', {'case_id':'synthetic'}, [])
             self.assertTrue(bridge.stopped.is_set())
 
@@ -131,15 +133,13 @@ class DispatchPolicyTests(unittest.TestCase):
         self.append(tokens=99)
         script = Path(self.folder.name) / 'ledger_bridge.py'
         counter = Path(self.folder.name) / 'starts'
-        script.write_text('''import json,sys
-from pathlib import Path
-r=json.loads(sys.stdin.readline())
+        script.write_text(FAKE_BRIDGE + '''from pathlib import Path
 p=Path(sys.argv[1]);p.write_text(p.read_text()+'x' if p.exists() else 'x',encoding='utf-8')
 base=dict(request_id='new-mock-request',case_id=r['id'],model=r['model'])
 with Path(r['audit_path']).open('a',encoding='utf-8') as f:
- f.write(json.dumps(base|dict(event='dispatch',http_status=None,usage=None))+'\\n')
+ f.write(json.dumps(base|dict(event='dispatch',http_status=None,usage=None,reservation_id=r['reservation']['id'],reserved_tokens=r['reservation']['tokens']))+'\\n')
  f.write(json.dumps(base|dict(event='result',http_status=200,usage={'total_tokens':1}))+'\\n')
-print(json.dumps({'id':r['id'],'ok':True,'text':'synthetic','usage':{'total_tokens':1}}))
+answer({'id':r['id'],'ok':True,'text':'synthetic','usage':{'total_tokens':1}})
 ''', encoding='utf-8')
         with patch.dict(os.environ, {'SYNTHETIC_EVAL_KEY': 'synthetic-only'}):
             bridge = self.common.Bridge([sys.executable, '-B', str(script), str(counter)], 'SYNTHETIC_EVAL_KEY', True,
@@ -153,12 +153,12 @@ print(json.dumps({'id':r['id'],'ok':True,'text':'synthetic','usage':{'total_toke
     def test_broken_bridge_protocol_exit_and_wrapper_timeout_fail_closed(self):
         for fault, body, reason in (
                 ('protocol', "print('not-json')", 'BRIDGE_PROTOCOL_ERROR'),
-                ('exit', "print(json.dumps({'id':r['id'],'ok':True,'text':'synthetic'}));sys.exit(1)", 'BRIDGE_EXIT_FAILED'),
+                ('exit', "answer({'id':r['id'],'ok':True,'text':'synthetic'});sys.exit(1)", 'BRIDGE_EXIT_FAILED'),
                 ('timeout', 'time.sleep(5)', 'BRIDGE_TIMEOUT')):
             with self.subTest(fault=fault):
                 script = Path(self.folder.name) / f'{fault}.py'
                 counter = Path(self.folder.name) / f'{fault}-starts'
-                script.write_text("import json,sys,time\nfrom pathlib import Path\nr=json.loads(sys.stdin.readline())\np=Path(sys.argv[1]);p.write_text(p.read_text()+'x' if p.exists() else 'x',encoding='utf-8')\n"+body+'\n', encoding='utf-8')
+                script.write_text(FAKE_BRIDGE + "import time\nfrom pathlib import Path\np=Path(sys.argv[1]);p.write_text(p.read_text()+'x' if p.exists() else 'x',encoding='utf-8')\n"+body+'\n', encoding='utf-8')
                 with patch.dict(os.environ, {'SYNTHETIC_EVAL_KEY':'synthetic-only'}):
                     bridge = self.common.Bridge([sys.executable,'-B',str(script),str(counter)], 'SYNTHETIC_EVAL_KEY', True,
                                                 timeout=1 if fault == 'timeout' else 10, dispatch_policy=self.policy())

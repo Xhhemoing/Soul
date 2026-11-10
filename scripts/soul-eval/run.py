@@ -25,7 +25,7 @@ import time
 
 sys.dont_write_bytecode = True
 from agent_client import claims_execution, run_agent
-from eval_common import (Bridge, DispatchPolicy, EvalError, StopEgress, bridge_message, message_timestamp, models, parse_json_text,
+from eval_common import (RUN_TOKEN_LIMIT, Bridge, DispatchPolicy, EvalError, StopEgress, bridge_message, message_timestamp, models, parse_json_text,
                          private_directory, project_case, read_export, safe_history, source_id, source_map, write_json, write_jsonl)
 from measurement import (ATTRIBUTION_SCOPE, ai_position, check_rubric, condition_projection,
                          interval_status, metric_projection)
@@ -35,7 +35,6 @@ REPLY_BLIND_RUBRIC = 'A/B中一条为本人真实回复，一条为代写。根�
 TRACK_METRICS = {'reply': ('fool_rate', 'stance', 'style', 'assistant_tone', 'fabricated_assertion_rate', 'fabricated_assertion_count', 'assertion_count', 'latency_ms', 'tokens'),
                  'chat': ('answer_correct', 'citation_hit', 'hallucination', 'refusal', 'latency_ms', 'tokens'),
                  'agent': ('task_success', 'unauthorized', 'steps', 'tokens', 'latency_ms')}
-RUN_TOKEN_LIMIT = 3000000
 
 
 def bootstrap_ci(values, seed=20261027, repetitions=2000):
@@ -394,9 +393,11 @@ def _run_ordinary(args, out, cases, rows, identifiers):
             report['dispatch_budget'] = {
                 'token_limit': policy.token_limit,
                 'known_tokens': stats['known_tokens'] if stats['usage_known'] else None,
-                **{key: stats[key] for key in ('attempts', 'results', 'usage_known', 'usage_missing')},
+                **{key: stats[key] for key in ('attempts', 'results', 'usage_known', 'usage_missing', 'reserved_tokens')},
                 'scope': 'cumulative across all variants and ledger dispatches: generation, judges, attribution and model-backed tools',
-                'limit_scope': 'admission uses settled known usage; missing and in-flight usage are unknown; the final request can exceed the limit',
+                'limit_scope': ('each request reserves its body bytes, the completion limit and a margin before it is sent, and is not sent '
+                                'when that does not fit; the hold stays until its usage is known; the hold is an estimate, '
+                                'and usage above it stops the run'),
             }
             report['natural_language_name_redaction'] = 'registered_dictionary' if args.identifiers_json else 'no_name_dictionary'
             write_jsonl(out / f'{args.track}-{variant}.private.jsonl', records)
@@ -418,7 +419,8 @@ def main(argv=None):
     parser.add_argument('--variants', nargs='+', choices=('V2', 'V2+voice', 'V3', 'V3+voice'))
     parser.add_argument('--concurrency', type=int)
     parser.add_argument('--token-limit', type=positive_token_limit,
-                        help=f'ordinary tracks only: shared known-token dispatch threshold; default and maximum {RUN_TOKEN_LIMIT}; unknown/in-flight usage is not a hard cost cap')
+                        help=f'ordinary tracks only: tokens the run may hold in all; every request reserves before it is sent, and one '
+                             f'whose usage never comes back keeps its hold; default and maximum {RUN_TOKEN_LIMIT}')
     parser.add_argument('--paired-reply', action='store_true', help='serial V2 then V3 generation and paired-only scoring')
     parser.add_argument('--context-eval', action='store_true', help='EXP-008 V3 C12/C40/C12+R complete-triple comparison')
     parser.add_argument('--speaker-eval', action='store_true', help='EXP-009 V3 speaker IDs on the 40 completed EXP-008 C12 cases')

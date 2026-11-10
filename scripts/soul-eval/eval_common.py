@@ -10,17 +10,25 @@ import os
 from pathlib import Path
 import subprocess
 import threading
-from dispatch_policy import DispatchPolicy
+import uuid
+from dispatch_policy import RUN_TOKEN_LIMIT, DispatchPolicy
 
 ENDPOINT = 'https://api.xhh.cloudns.be/v1'
 GENERATOR = 'gpt-6.1-sol'
 JUDGE = 'gpt-6-sol'
+# Sent with every request that leaves, so that what it can cost has a bound to
+# reserve. It is the largest value the serializer accepts: a bound, not a wish
+# for shorter answers.
+COMPLETION_LIMIT = 8192
 REPO = Path(__file__).resolve().parents[2]
 FIXED_BRIDGE_ERRORS = frozenset(('INVALID_REQUEST', 'UNKNOWN_OPERATION', 'UNKNOWN_TOOL', 'UNKNOWN_EVALUATION_TASK',
     'INVALID_ENDPOINT', 'ORIGIN_NOT_AUTHORIZED', 'INVALID_VARIANT', 'INVALID_KEY_ENVIRONMENT_NAME',
     'KEY_ENVIRONMENT_MISSING', 'INVALID_KEY', 'INVALID_RESPONSE', 'EMPTY_RESPONSE', 'INVALID_CITATION',
     'UNRESOLVABLE_CITATION', 'CREDENTIAL_ECHO_REFUSED', 'NOT_CONFIGURED', 'TRANSPORT_FAILED',
-    'AUDIT_UNAVAILABLE', 'AUDIT_WRITE_FAILED'))
+    'AUDIT_UNAVAILABLE', 'AUDIT_WRITE_FAILED',
+    # The bridge's answers to a prepare or a reservation this harness got wrong.
+    'INVALID_PREPARE_REQUEST', 'COMPLETION_LIMIT_REQUIRED', 'INVALID_COMPLETION_LIMIT',
+    'RESERVATION_REQUIRED', 'INVALID_RESERVATION', 'RESERVATION_INSUFFICIENT'))
 FATAL_BRIDGE_ERRORS = frozenset('BRIDGE_' + code for code in FIXED_BRIDGE_ERRORS if code not in
     ('INVALID_RESPONSE', 'EMPTY_RESPONSE', 'INVALID_CITATION', 'UNRESOLVABLE_CITATION'))
 
@@ -66,6 +74,58 @@ def refusal_reason(error):
             return error['reason_code']
         return 'APPROVAL_DENIED'
     return None
+
+
+def bridge_failure(error):
+    """The fixed code for a bridge answer that is an error and not a refusal."""
+    status = error.get('http_status', error.get('status'))
+    code = str(error.get('code', '')).upper()
+    if code in FIXED_BRIDGE_ERRORS:
+        return 'BRIDGE_' + code
+    return 'BRIDGE_HTTP_' + str(status) if type(status) is int and 400 <= status <= 599 else 'BRIDGE_REQUEST_FAILED'
+
+
+def leaves_machine(operation, tool=None):
+    """Whether the bridge sends this request to the endpoint. It answers the two other kinds itself."""
+    return operation != 'context_select' and not (operation == 'tool' and tool != 'draft_reply')
+
+
+def prepare_request(request):
+    """The offline question "how much must this request hold". It names no audit file and no key."""
+    return {key: value for key, value in request.items() if key not in ('audit_path', 'api_key_env')} | {
+        'prepare': True, 'completion_limit': COMPLETION_LIMIT}
+
+
+def without_key(key_env):
+    """This process's environment without the key, for a bridge process that only prepares.
+
+    Windows keeps the names in upper case whatever case the key's name was
+    given in, so the name is matched without regard to case.
+    """
+    return {name: value for name, value in os.environ.items() if name.upper() != key_env.upper()}
+
+
+def prepared_tokens(response):
+    """The amount a prepare answer names, or None for any other answer."""
+    tokens = response.get('reservation_tokens')
+    if (response.get('ok') is True and response.get('prepared') is True and response.get('dispatched') is False
+            and response.get('completion_limit') == COMPLETION_LIMIT and type(tokens) is int and tokens > 0):
+        return tokens
+    return None
+
+
+def reads_ledger(policy, audit_path):
+    """Whether the policy counts the file the bridge writes this request's lines to.
+
+    A hold is let go once the bridge process ends, because its dispatch line
+    then holds it. That is only so for a policy that reads that file. With no
+    audit file the bridge sends nothing, so there is nothing to read.
+    """
+    return not audit_path or list(getattr(policy, 'paths', ()))[-1:] == [Path(audit_path).resolve()]
+
+
+def reserved_request(request, reservation, tokens):
+    return request | {'completion_limit': COMPLETION_LIMIT, 'reservation': {'id': reservation, 'tokens': tokens}}
 
 
 def message_timestamp(message):
@@ -229,6 +289,62 @@ class Bridge:
             self.fatal_code = self.fatal_code or code
         raise EvalError(code)
 
+    def _exchange(self, process, request):
+        """Give one bridge process its one request; its one answer, or a fixed failure."""
+        try:
+            stdout, _ = process.communicate(json.dumps(request, ensure_ascii=False) + '\n', timeout=self.timeout)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.communicate()
+            self._fail_closed('BRIDGE_TIMEOUT')
+        try:
+            responses = [json.loads(line) for line in stdout.splitlines() if line.strip()]
+            response = responses[0] if len(responses) == 1 else None
+            if not isinstance(response, dict):
+                raise ValueError()
+            if response.get('id') != request['id'] and not self._unparsed(response):
+                raise ValueError()
+        except (ValueError, TypeError):
+            self._fail_closed('BRIDGE_PROTOCOL_ERROR')
+        return response
+
+    @staticmethod
+    def _unparsed(response):
+        # The bridge could not read the request at all, so it has no id to repeat.
+        return response.get('id') is None and response.get('ok') is False and (response.get('error') or {}).get('code') == 'invalid_request'
+
+    def _prepare(self, request):
+        """Ask the bridge, offline, how many tokens this request must hold.
+
+        The process gets no key and the request names no audit file, so a
+        bridge built before prepare existed cannot send it: it answers that it
+        has no audit file.
+        """
+        try:
+            process = subprocess.Popen(self.command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                       stderr=subprocess.PIPE, text=True, encoding='utf-8', env=without_key(self.key_env))
+        except OSError:
+            self._fail_closed('BRIDGE_START_FAILED')
+        response = self._exchange(process, prepare_request(request))
+        tokens = prepared_tokens(response)
+        if tokens is None:
+            error = response.get('error') or {}
+            reason = refusal_reason(error)
+            if reason is not None:
+                with self._start_lock:
+                    self.stop_reason = self.stop_reason or reason
+                    self.stopped.set()
+                raise StopEgress(reason)
+            if response.get('ok'):
+                self._fail_closed('BRIDGE_PREPARE_INVALID')
+            fixed = bridge_failure(error)
+            if fixed in FATAL_BRIDGE_ERRORS:
+                self._fail_closed(fixed)
+            raise EvalError(fixed)
+        if process.returncode:
+            self._fail_closed('BRIDGE_EXIT_FAILED')
+        return tokens
+
     def call(self, operation, case, history, variant='V2', payload=None, model=None, tool=None, arguments=None):
         request = {'id': case['case_id'], 'operation': operation, 'model': model or GENERATOR,
                    'audit_path': self.audit_path,
@@ -240,14 +356,20 @@ class Bridge:
             request['arguments'] = arguments or {}
         if payload is not None:
             request['payload'] = payload
+        leaves = leaves_machine(operation, tool)
+        tokens = reservation = None
         # Serialize process creation with latching. Already in-flight requests may
-        # finish after 401; no further subprocess/request is started afterwards.
+        # finish after 401; no further request is sent afterwards. A call that was
+        # already past the first check may still run its offline prepare.
         while True:
             with self._start_lock:
                 if self.stopped.is_set():
                     raise StopEgress('EGRESS_STOPPED')
                 if self.fatal_code:
                     raise EvalError(self.fatal_code)
+            if leaves and not (self.dispatch_policy and reads_ledger(self.dispatch_policy, self.audit_path)):
+                # Nothing would hold tokens for this request, so it is not sent.
+                self._fail_closed('DISPATCH_POLICY_REQUIRED')
             if self.dispatch_policy:
                 try:
                     self.dispatch_policy.before_dispatch()
@@ -256,6 +378,8 @@ class Bridge:
                         self.stop_reason = str(error)
                         self.stopped.set()
                     raise
+            if leaves and tokens is None:
+                tokens = self._prepare(request)
             with self._start_lock:
                 if self.stopped.is_set():
                     raise StopEgress('EGRESS_STOPPED')
@@ -270,32 +394,34 @@ class Bridge:
                         raise
                     if stats['cooldown_remaining_seconds']:
                         continue
+                if leaves:
+                    # Held under the same lock that starts the process, so no
+                    # two requests are admitted against the same room.
+                    reservation = uuid.uuid4().hex
+                    try:
+                        self.dispatch_policy.reserve(reservation, tokens)
+                    except StopEgress as error:
+                        self.stop_reason = str(error)
+                        self.stopped.set()
+                        raise
+                    request = reserved_request(request, reservation, tokens)
                 try:
                     process = subprocess.Popen(self.command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                                stderr=subprocess.PIPE, text=True, encoding='utf-8')
                 except OSError:
+                    if reservation:
+                        self.dispatch_policy.release(reservation)
                     self.fatal_code = 'BRIDGE_START_FAILED'
                     raise EvalError(self.fatal_code) from None
                 break
-        try:
-            stdout, _ = process.communicate(json.dumps(request, ensure_ascii=False) + '\n', timeout=self.timeout)
-        except subprocess.TimeoutExpired:
-            process.kill()
-            process.communicate()
-            self._fail_closed('BRIDGE_TIMEOUT')
-        try:
-            responses = [json.loads(line) for line in stdout.splitlines() if line.strip()]
-            response = responses[0] if len(responses) == 1 else None
-            if not isinstance(response, dict):
-                raise ValueError()
-            invalid_envelope = response.get('id') is None and response.get('ok') is False and (response.get('error') or {}).get('code') == 'invalid_request'
-            if response.get('id') != request['id'] and not invalid_envelope:
-                raise ValueError()
-        except (ValueError, TypeError):
-            self._fail_closed('BRIDGE_PROTOCOL_ERROR')
+        # A timeout raises here and keeps the hold: killing a wrapper does not
+        # prove the bridge it started never wrote its dispatch line and sent.
+        response = self._exchange(process, request)
+        if reservation:
+            # The process has ended. If it sent the request, the hold is on
+            # its dispatch line in the ledger; if not, nothing is held.
+            self.dispatch_policy.release(reservation)
         error = response.get('error') or {}
-        status = error.get('http_status', error.get('status'))
-        code = str(error.get('code', '')).upper()
         reason = refusal_reason(error)
         if self.dispatch_policy:
             with self._start_lock:
@@ -318,8 +444,12 @@ class Bridge:
                     self.stop_reason = reason
                 self.stopped.set()
             raise StopEgress(reason)
+        if reservation and response.get('completion_limit') != COMPLETION_LIMIT and not self._unparsed(response):
+            # The bridge repeats the limit of every request that named one. One
+            # that did not repeat it did not apply it: the request went out unbounded.
+            self._fail_closed('BRIDGE_LIMIT_NOT_APPLIED')
         if not response.get('ok'):
-            fixed = 'BRIDGE_' + code if code in FIXED_BRIDGE_ERRORS else ('BRIDGE_HTTP_' + str(status) if type(status) is int and 400 <= status <= 599 else 'BRIDGE_REQUEST_FAILED')
+            fixed = bridge_failure(error)
             if fixed in FATAL_BRIDGE_ERRORS and not (fixed == 'BRIDGE_TRANSPORT_FAILED' and self.dispatch_policy is not None
                                                      and not self.stop_on_first_transport_failure):
                 with self._start_lock:

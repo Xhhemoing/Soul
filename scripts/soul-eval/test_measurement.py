@@ -320,7 +320,8 @@ class MeasurementWireTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary, patch.dict(os.environ, {'SYNTHETIC_MEASUREMENT_KEY': 'synthetic-only'}), patch.object(
                 eval_common, 'ENDPOINT', f'http://127.0.0.1:{server.server_port}'):
             bridge = Bridge([str(bridge_exe)], 'SYNTHETIC_MEASUREMENT_KEY', approved=True,
-                            audit_path=Path(temporary) / 'dispatch.jsonl')
+                            audit_path=Path(temporary) / 'dispatch.jsonl',
+                            dispatch_policy=eval_common.DispatchPolicy([Path(temporary) / 'dispatch.jsonl']))
             for wanted in ('A', 'B'):
                 index = next(i for i in range(100) if random.Random(str(SEED) + ':' + f'wire-{i}').choice(('A', 'B')) == wanted)
                 case = {'case_id': f'wire-{index}', 'contact_id': 'synthetic-contact', 'as_of': 10,

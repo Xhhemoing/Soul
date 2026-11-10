@@ -17,6 +17,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).parent))
 import eval_common as common
 import run
+from test_support import FakeBridgeProcesses
 
 HERE = Path(__file__).resolve().parent
 BRIDGE = HERE.parents[1] / 'target/debug/examples/soul_eval_bridge.exe'
@@ -96,26 +97,32 @@ class OrdinaryBudgetTests(unittest.TestCase):
         for track in ('reply', 'chat', 'agent'):
             with self.subTest(track=track):
                 before = len(self.observed)
-                result, out = self.cli('limit-' + track, track, ['--token-limit', '5', '--variants', 'V2', 'V3'])
+                # Each request holds its body, the completion limit and 65,536 before it is sent. One fits in
+                # 140,000; after it used 70,000 the next one cannot.
+                self.usage = {'total_tokens': 70000}
+                result, out = self.cli('limit-' + track, track, ['--token-limit', '140000', '--variants', 'V2', 'V3'])
                 self.assertEqual(result.returncode, 2, result.stderr)
                 self.assertTrue(result.stdout, result.stderr)
                 reports = json.loads(result.stdout)
                 self.assertEqual(len(reports), 1)
                 budget = reports[0]['dispatch_budget']
-                self.assertEqual((budget['token_limit'], budget['known_tokens'], budget['usage_known']), (5, 5, 1))
+                self.assertEqual((budget['token_limit'], budget['known_tokens'], budget['usage_known']), (140000, 70000, 1))
+                self.assertEqual(budget['reserved_tokens'], 0)
                 self.assertEqual(reports[0]['stop_reason'], 'TOKEN_LIMIT')
                 self.assertEqual(len(self.observed) - before, 1)
                 ledger = [json.loads(line) for line in (out / 'dispatch.jsonl').read_text(encoding='utf-8').splitlines()]
                 self.assertEqual(sum(row['event'] == 'dispatch' for row in ledger), 1)
 
     def test_cross_variants_share_budget_and_include_judges(self):
-        result, out = self.cli('variants', extra=['--token-limit', '25', '--limit', '1', '--variants', 'V2', 'V3'])
+        # Five requests of 70,000 each fit in 400,000 with the fifth one's hold; a sixth does not.
+        self.usage = {'total_tokens': 70000}
+        result, out = self.cli('variants', extra=['--token-limit', '400000', '--limit', '1', '--variants', 'V2', 'V3'])
         self.assertEqual(result.returncode, 2, result.stderr)
         reports = json.loads(result.stdout)
         self.assertEqual(len(reports), 2)
         self.assertEqual(reports[0]['completed'], 1)
-        self.assertEqual(reports[0]['dispatch_budget']['known_tokens'], 20)
-        self.assertEqual(reports[1]['dispatch_budget']['known_tokens'], 25)
+        self.assertEqual(reports[0]['dispatch_budget']['known_tokens'], 280000)
+        self.assertEqual(reports[1]['dispatch_budget']['known_tokens'], 350000)
         self.assertEqual(len(self.observed), 5)
         models = json.loads((out / 'reply-V2.private.jsonl').read_text(encoding='utf-8').splitlines()[0])['source']['models']
         self.assertEqual(models, common.models())
@@ -123,7 +130,7 @@ class OrdinaryBudgetTests(unittest.TestCase):
 
     def test_first_transport_failure_starts_no_next_case_or_variant(self):
         self.mode = 'disconnect'
-        result, out = self.cli('transport', extra=['--token-limit', '100', '--variants', 'V2', 'V3'])
+        result, out = self.cli('transport', extra=['--token-limit', '3000000', '--variants', 'V2', 'V3'])
         self.assertEqual(result.returncode, 1, result.stderr)
         reports = json.loads(result.stdout)
         self.assertEqual(len(reports), 1)
@@ -141,12 +148,16 @@ class OrdinaryBudgetTests(unittest.TestCase):
         self.assertEqual(budget['token_limit'], 3000000)
         self.assertIsNone(budget['known_tokens'])
         self.assertEqual((budget['usage_known'], budget['usage_missing']), (0, 4))
+        # Unknown is not nothing: the report shows that each of the four still holds what it reserved.
+        ledger = [json.loads(line) for line in (out / 'dispatch.jsonl').read_text(encoding='utf-8').splitlines()]
+        self.assertEqual(budget['reserved_tokens'], sum(row['reserved_tokens'] for row in ledger if row['event'] == 'dispatch'))
+        self.assertGreater(budget['reserved_tokens'], 4 * (65536 + common.COMPLETION_LIMIT))
 
     def test_auth_refusal_still_stops_after_one_request(self):
         for status in ('401', '403'):
             self.mode = status
             before = len(self.observed)
-            result, _ = self.cli('http-' + status, extra=['--token-limit', '100'])
+            result, _ = self.cli('http-' + status, extra=['--token-limit', '3000000'])
             self.assertEqual(result.returncode, 2, result.stderr)
             self.assertEqual(json.loads(result.stdout)[0]['stop_reason'], 'HTTP_' + status)
             self.assertEqual(len(self.observed) - before, 1)
@@ -176,14 +187,14 @@ class OrdinaryBudgetTests(unittest.TestCase):
 
         with patch.dict(os.environ, SYNTHETIC_E2_KEY='synthetic-only'):
             for ordinary in (True, False):
-                with self.subTest(ordinary=ordinary), patch.object(common.subprocess, 'Popen', return_value=Process()) as popen:
+                with self.subTest(ordinary=ordinary), patch.object(common.subprocess, 'Popen', FakeBridgeProcesses(Process)) as fake:
                     policy = common.DispatchPolicy([self.root / ('ordinary' if ordinary else 'structured') / 'dispatch.jsonl'])
                     bridge = common.Bridge([str(BRIDGE)], 'SYNTHETIC_E2_KEY', True, dispatch_policy=policy,
                                            **({'stop_on_first_transport_failure': True} if ordinary else {}))
                     for index in range(2):
                         with self.assertRaisesRegex(common.EvalError, 'BRIDGE_TRANSPORT_FAILED'):
                             bridge.call('draft', {'case_id': 'synthetic-' + str(index)}, [])
-                    self.assertEqual(popen.call_count, 1 if ordinary else 2)
+                    self.assertEqual(fake.started, 1 if ordinary else 2)
                     self.assertEqual(bridge.fatal_code, 'BRIDGE_TRANSPORT_FAILED' if ordinary else None)
 
     def test_late_inflight_success_cannot_clear_ordinary_fatal(self):
@@ -200,7 +211,7 @@ class OrdinaryBudgetTests(unittest.TestCase):
                 return json.dumps({'id': frame['id'], 'ok': False, 'error': {'code': 'transport_failed'}}), ''
 
         with patch.dict(os.environ, SYNTHETIC_E2_KEY='synthetic-only'), \
-                patch.object(common.subprocess, 'Popen', side_effect=lambda *a, **kw: Process()) as popen:
+                patch.object(common.subprocess, 'Popen', FakeBridgeProcesses(Process)) as fake:
             policy = common.DispatchPolicy([self.root / 'dispatch.jsonl'])
             bridge = common.Bridge([str(BRIDGE)], 'SYNTHETIC_E2_KEY', True, dispatch_policy=policy,
                                    stop_on_first_transport_failure=True)
@@ -217,19 +228,19 @@ class OrdinaryBudgetTests(unittest.TestCase):
             self.assertEqual(len(completed), 1)
             with self.assertRaisesRegex(common.EvalError, 'BRIDGE_TRANSPORT_FAILED'):
                 bridge.call('draft', {'case_id': 'never-start'}, [])
-            self.assertEqual(popen.call_count, 2)
+            self.assertEqual(fake.started, 2)
 
     def test_approval_denial_keeps_next_process_blocked(self):
         process = SimpleNamespace(returncode=0, communicate=lambda request, timeout: (
             json.dumps({'id': json.loads(request)['id'], 'ok': False, 'error': {'code': 'approval_required'}}), ''))
         with patch.dict(os.environ, SYNTHETIC_E2_KEY='synthetic-only'), \
-                patch.object(common.subprocess, 'Popen', return_value=process) as popen:
+                patch.object(common.subprocess, 'Popen', FakeBridgeProcesses(lambda: process)) as fake:
             bridge = common.Bridge([str(BRIDGE)], 'SYNTHETIC_E2_KEY', True,
                 dispatch_policy=common.DispatchPolicy([self.root / 'dispatch.jsonl']), stop_on_first_transport_failure=True)
             for index in range(2):
                 with self.assertRaises(common.StopEgress):
                     bridge.call('draft', {'case_id': 'synthetic-' + str(index)}, [])
-            self.assertEqual((popen.call_count, bridge.stop_reason), (1, 'APPROVAL_DENIED'))
+            self.assertEqual((fake.started, bridge.stop_reason), (1, 'APPROVAL_DENIED'))
 
     def test_structured_thresholds_stay_within_the_d124_run_limit(self):
         import paired_reply

@@ -7,8 +7,10 @@ whose usage never came back and one left behind by a crashed process all keep
 their full hold.
 
 Limits of this accounting:
-- Nothing reserves yet. Until the callers do, a request sent without a
-  reservation still counts only once its usage is known.
+- A request written to the ledger without a reservation (an older bridge, or a
+  tool outside this folder) still counts only once its usage is known.
+- The hold is an estimate: the bytes of the request, the completion limit and
+  a fixed margin. Usage reported above it stops the run after the fact.
 - A reservation that does not fit stops this policy object for good. The stop
   is not written to the ledger, so a later process on the same ledger starts
   from what the ledger holds.
@@ -25,6 +27,8 @@ import time
 
 # The same shape the bridge accepts, so an id can never carry prose into the ledger.
 RESERVATION_ID = re.compile(r'[A-Za-z0-9_.+-]{1,100}')
+# D124: no run may be given more than this. A caller may ask for less.
+RUN_TOKEN_LIMIT = 3000000
 
 
 def _usage_total(usage):
@@ -80,10 +84,10 @@ def _reservation(item):
 
 
 class DispatchPolicy:
-    def __init__(self, paths, token_limit=4500000, cooldown_seconds=0, clock=None, sleep=None):
+    def __init__(self, paths, token_limit=RUN_TOKEN_LIMIT, cooldown_seconds=0, clock=None, sleep=None):
         from eval_common import EvalError
         self.paths = [Path(path).resolve() for path in paths]
-        if len(self.paths) != len(set(self.paths)) or type(token_limit) is not int or token_limit <= 0:
+        if len(self.paths) != len(set(self.paths)) or type(token_limit) is not int or not 0 < token_limit <= RUN_TOKEN_LIMIT:
             raise EvalError('INVALID_DISPATCH_POLICY')
         self.token_limit = token_limit
         if type(cooldown_seconds) not in (int, float) or not 0 <= cooldown_seconds <= 30:

@@ -16,8 +16,9 @@ import re
 import sys
 
 sys.dont_write_bytecode = True
-from eval_common import (Bridge, EvalError, StopEgress, FATAL_BRIDGE_ERRORS, bridge_message, message_timestamp, normalize_messages, project_case,
-                         private_directory, read_export, safe_history, source_id, source_map, write_json, write_jsonl)
+from eval_common import (RUN_TOKEN_LIMIT, Bridge, DispatchPolicy, EvalError, StopEgress, FATAL_BRIDGE_ERRORS, bridge_message, message_timestamp,
+                         normalize_messages, project_case, private_directory, read_export, safe_history, source_id, source_map,
+                         write_json, write_jsonl)
 
 SEED = 20261027
 REQUEST = re.compile(r'[?？]|请|麻烦|帮我|记得|能不能|可以吗')
@@ -228,6 +229,44 @@ def make_qa(seeds, rows, bridge, concurrency=4):
     status = 'stopped_after_refusal' if bridge.stopped.is_set() else 'stopped_after_bridge_failure' if getattr(bridge, 'fatal_code', None) else 'generated_and_citation_checked'
     return output, dict(counts), records, status
 
+def build(args, out):
+    if any((out / name).exists() for name in ('replay.jsonl', 'selfqa.jsonl', 'tasks.jsonl', 'sets-summary.json', 'source-map.jsonl', 'qa-progress.jsonl')):
+        raise EvalError('OUTPUT_EXISTS')
+    # Refused here, before anything is written, when the limit is not one a run may have.
+    policy = None if args.local_only else DispatchPolicy([out / 'dispatch.jsonl'], token_limit=args.token_limit)
+    rows = read_export(args.input)
+    sets = build_local_sets(rows, args.seed, args.replay_limit, args.qa_limit, args.task_limit)
+    qa, rejected, status = [], 0, 'not_run_local_only'
+    rejection_counts, progress = {}, []
+    fatal_code, stop_reason = None, None
+    # Preserve usable local sets before a possible auth failure; empty QA is
+    # explicitly described as missing and cannot produce a passing metric.
+    write_jsonl(out / 'source-map.jsonl', source_map(rows))
+    write_jsonl(out / 'replay.jsonl', sets['replay'])
+    write_jsonl(out / 'tasks.jsonl', sets['tasks'])
+    if not args.local_only:
+        command = json.loads(args.bridge_command or 'null')
+        identifiers = json.loads(Path(args.identifiers_json).read_text(encoding='utf-8-sig')) if args.identifiers_json else None
+        # As before it had a policy: the first transport failure ends question building.
+        bridge = Bridge(command, args.key_env, args.approved_egress, identifiers=identifiers,
+                        audit_path=out / 'dispatch.jsonl', dispatch_policy=policy,
+                        stop_on_first_transport_failure=True)
+        qa, rejection_counts, progress, status = make_qa(sets['qa_seeds'], rows, bridge, args.concurrency)
+        rejected = sum(value for key, value in rejection_counts.items() if key != 'accepted')
+        fatal_code = bridge.fatal_code
+        stop_reason = bridge.stop_reason
+    write_jsonl(out / 'selfqa.jsonl', qa)
+    write_jsonl(out / 'qa-progress.jsonl', progress)
+    summary = {'seed': args.seed, 'split_time': sets['split_time'], 'messages': len(rows),
+               'replay': len(sets['replay']), 'selfqa': len(qa), 'tasks': len(sets['tasks']),
+               'qa_status': status, 'bridge_fatal_code': fatal_code, 'stop_reason': stop_reason, 'qa_rejected': rejected, 'qa_rejection_counts': rejection_counts, 'qa_available_seeds': len(sets['qa_seeds']),
+               'natural_language_name_redaction': 'registered_dictionary' if args.identifiers_json else 'no_name_dictionary',
+               'task_types': {kind: sum(case['kind'] == kind for case in sets['tasks']) for kind in ('find_last_request', 'todo_list', 'summarize_decisions', 'unreplied_drafts')}}
+    write_json(out / 'sets-summary.json', summary)
+    print(json.dumps(summary))
+    return 2 if status == 'stopped_after_refusal' else 1 if status == 'stopped_after_bridge_failure' or any(key.startswith('BRIDGE_') or key in ('bridge_or_judge_failed', 'INVALID_MODEL_JSON') for key in rejection_counts) or not args.local_only and not qa else 0
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--input', required=True)
@@ -242,44 +281,19 @@ def main(argv=None):
     parser.add_argument('--key-env', default='SOUL_EVAL_API_KEY')
     parser.add_argument('--approved-egress', action='store_true')
     parser.add_argument('--identifiers-json', help='local JSON {names:[],accounts:[]} for registered production redaction')
+    parser.add_argument('--token-limit', type=int, default=RUN_TOKEN_LIMIT,
+                        help=f'tokens this run may hold in all: every judge request reserves before it is sent; default and maximum {RUN_TOKEN_LIMIT}')
     args = parser.parse_args(argv)
     try:
         if not 1 <= args.concurrency <= 8:
             raise EvalError('INVALID_CONCURRENCY')
         if min(args.replay_limit, args.qa_limit, args.task_limit) < 0:
             raise EvalError('NEGATIVE_LIMIT')
-        out = private_directory(args.out)
-        if any((out / name).exists() for name in ('replay.jsonl', 'selfqa.jsonl', 'tasks.jsonl', 'sets-summary.json', 'source-map.jsonl', 'qa-progress.jsonl')):
-            raise EvalError('OUTPUT_EXISTS')
-        rows = read_export(args.input)
-        sets = build_local_sets(rows, args.seed, args.replay_limit, args.qa_limit, args.task_limit)
-        qa, rejected, status = [], 0, 'not_run_local_only'
-        rejection_counts, progress = {}, []
-        fatal_code, stop_reason = None, None
-        # Preserve usable local sets before a possible auth failure; empty QA is
-        # explicitly described as missing and cannot produce a passing metric.
-        write_jsonl(out / 'source-map.jsonl', source_map(rows))
-        write_jsonl(out / 'replay.jsonl', sets['replay'])
-        write_jsonl(out / 'tasks.jsonl', sets['tasks'])
-        if not args.local_only:
-            command = json.loads(args.bridge_command or 'null')
-            identifiers = json.loads(Path(args.identifiers_json).read_text(encoding='utf-8-sig')) if args.identifiers_json else None
-            bridge = Bridge(command, args.key_env, args.approved_egress, identifiers=identifiers,
-                            audit_path=out / 'dispatch.jsonl')
-            qa, rejection_counts, progress, status = make_qa(sets['qa_seeds'], rows, bridge, args.concurrency)
-            rejected = sum(value for key, value in rejection_counts.items() if key != 'accepted')
-            fatal_code = bridge.fatal_code
-            stop_reason = bridge.stop_reason
-        write_jsonl(out / 'selfqa.jsonl', qa)
-        write_jsonl(out / 'qa-progress.jsonl', progress)
-        summary = {'seed': args.seed, 'split_time': sets['split_time'], 'messages': len(rows),
-                   'replay': len(sets['replay']), 'selfqa': len(qa), 'tasks': len(sets['tasks']),
-                   'qa_status': status, 'bridge_fatal_code': fatal_code, 'stop_reason': stop_reason, 'qa_rejected': rejected, 'qa_rejection_counts': rejection_counts, 'qa_available_seeds': len(sets['qa_seeds']),
-                   'natural_language_name_redaction': 'registered_dictionary' if args.identifiers_json else 'no_name_dictionary',
-                   'task_types': {kind: sum(case['kind'] == kind for case in sets['tasks']) for kind in ('find_last_request', 'todo_list', 'summarize_decisions', 'unreplied_drafts')}}
-        write_json(out / 'sets-summary.json', summary)
-        print(json.dumps(summary))
-        return 2 if status == 'stopped_after_refusal' else 1 if status == 'stopped_after_bridge_failure' or any(key.startswith('BRIDGE_') or key in ('bridge_or_judge_failed', 'INVALID_MODEL_JSON') for key in rejection_counts) or not args.local_only and not qa else 0
+        from run_lock import RunLock
+        # The policy counts what this process holds, so the output directory
+        # and its ledger belong to one process at a time.
+        with RunLock(args.out):
+            return build(args, private_directory(args.out))
     except StopEgress as error:
         print('BUILD_SETS_STOPPED ' + str(error), file=sys.stderr)
         return 2

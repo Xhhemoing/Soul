@@ -11,7 +11,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).parent))
 
 
-from test_support import module, synthetic_messages
+from test_support import FAKE_BRIDGE, module, synthetic_messages
 
 class RunnerTests(unittest.TestCase):
     def setUp(self):
@@ -89,9 +89,10 @@ class SafetyTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             script = Path(temporary) / 'bridge.py'
             counter = Path(temporary) / 'count'
-            script.write_text("import json,sys\nfrom pathlib import Path\np=Path(sys.argv[1]);p.write_text(p.read_text()+'x' if p.exists() else 'x')\nr=json.loads(sys.stdin.readline())\nprint(json.dumps({'id':r['id'],'ok':False,'error':{'code':'http','http_status':401}}))\n", encoding='utf-8')
+            script.write_text(FAKE_BRIDGE + "from pathlib import Path\np=Path(sys.argv[1]);p.write_text(p.read_text()+'x' if p.exists() else 'x')\nanswer({'id':r['id'],'ok':False,'error':{'code':'http','http_status':401}})\n", encoding='utf-8')
             with patch.dict(os.environ, {'SYNTHETIC_EVAL_KEY': 'synthetic-only'}):
-                bridge = common.Bridge([sys.executable, '-B', str(script), str(counter)], 'SYNTHETIC_EVAL_KEY', True)
+                bridge = common.Bridge([sys.executable, '-B', str(script), str(counter)], 'SYNTHETIC_EVAL_KEY', True,
+                                       dispatch_policy=common.DispatchPolicy([Path(temporary) / 'dispatch.jsonl']))
                 case = {'case_id': 'synthetic-1', 'contact_id': 'c', 'as_of': 20, 'context': []}
                 for _ in range(2):
                     with self.assertRaises(common.StopEgress):
@@ -235,9 +236,12 @@ class BridgeFailureCodeTests(unittest.TestCase):
         common = module('eval_common')
         with tempfile.TemporaryDirectory() as temporary:
             script = Path(temporary) / 'bridge.py'
-            script.write_text("import json,sys\nr=json.loads(sys.stdin.readline())\nprint(json.dumps({'id':r['id'],'ok':False,'error':{'code':'transport_failed'}}))\n", encoding='utf-8')
+            script.write_text(FAKE_BRIDGE + "answer({'id':r['id'],'ok':False,'error':{'code':'transport_failed'}})\n", encoding='utf-8')
             with patch.dict(os.environ, {'SYNTHETIC_EVAL_KEY': 'synthetic-only'}):
-                bridge = common.Bridge([sys.executable, '-B', str(script)], 'SYNTHETIC_EVAL_KEY', True)
+                # As an ordinary track runs: the first transport failure ends the run.
+                bridge = common.Bridge([sys.executable, '-B', str(script)], 'SYNTHETIC_EVAL_KEY', True,
+                                       dispatch_policy=common.DispatchPolicy([Path(temporary) / 'dispatch.jsonl']),
+                                       stop_on_first_transport_failure=True)
                 with self.assertRaises(common.EvalError) as caught:
                     bridge.call('judge', {'case_id': 'transport-case'}, [])
                 self.assertEqual(str(caught.exception), 'BRIDGE_TRANSPORT_FAILED')
@@ -251,9 +255,10 @@ class BridgeFailureCodeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             script = Path(temporary) / 'bridge.py'
             count = Path(temporary) / 'count'
-            script.write_text("import json,sys\nfrom pathlib import Path\np=Path(sys.argv[1]);p.write_text(p.read_text()+'x' if p.exists() else 'x')\njson.loads(sys.stdin.readline())\nprint(json.dumps({'id':None,'ok':False,'error':{'code':'invalid_request'}}))\n", encoding='utf-8')
+            script.write_text(FAKE_BRIDGE + "from pathlib import Path\np=Path(sys.argv[1]);p.write_text(p.read_text()+'x' if p.exists() else 'x')\nprint(json.dumps({'id':None,'ok':False,'error':{'code':'invalid_request'}}))\n", encoding='utf-8')
             with patch.dict(os.environ, {'SYNTHETIC_EVAL_KEY': 'synthetic-only'}):
-                bridge = common.Bridge([sys.executable, '-B', str(script), str(count)], 'SYNTHETIC_EVAL_KEY', True)
+                bridge = common.Bridge([sys.executable, '-B', str(script), str(count)], 'SYNTHETIC_EVAL_KEY', True,
+                                       dispatch_policy=common.DispatchPolicy([Path(temporary) / 'dispatch.jsonl']))
                 case = {'case_id': 'synthetic-1', 'contact_id': 'c_a', 'as_of': 20, 'context': []}
                 for _ in range(2):
                     with self.assertRaises(common.EvalError) as caught:

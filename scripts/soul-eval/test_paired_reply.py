@@ -15,7 +15,7 @@ from unittest.mock import patch
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).parent))
-from test_support import module, synthetic_messages
+from test_support import FAKE_BRIDGE, module, synthetic_messages
 import eval_common
 from eval_common import EvalError, StopEgress, message_timestamp, models
 
@@ -410,15 +410,16 @@ class PairedReplyTests(unittest.TestCase):
             root = Path(temporary)
             script, log = root / 'bridge.py', root / 'requests.jsonl'
             script.write_text(
-                "import json,sys\nr=json.loads(sys.stdin.readline())\n"
+                FAKE_BRIDGE +
                 "open(sys.argv[1],'a',encoding='utf-8').write(json.dumps([r['operation'],r['model']])+'\\n')\n"
                 "task=(r.get('payload') or {}).get('task')\n"
                 "verdicts={'reply_blind':{'human_choice':'A'},'reply_quality':{'stance':1,'style':3,'assistant_tone':0},"
                 "'extract_assertions':{'assertions':[]}}\n"
-                "print(json.dumps({'id':r['id'],'ok':True,'text':json.dumps(verdicts[task]) if task else 'SYNTHETIC CANDIDATE',"
-                "'usage':{'total_tokens':2}}))\n", encoding='utf-8')
+                "answer({'id':r['id'],'ok':True,'text':json.dumps(verdicts[task]) if task else 'SYNTHETIC CANDIDATE',"
+                "'usage':{'total_tokens':2}})\n", encoding='utf-8')
             with patch.dict(os.environ, {'SYNTHETIC_EVAL_KEY': 'synthetic-only'}):
-                bridge = eval_common.Bridge([sys.executable, '-B', str(script), str(log)], 'SYNTHETIC_EVAL_KEY', True)
+                bridge = eval_common.Bridge([sys.executable, '-B', str(script), str(log)], 'SYNTHETIC_EVAL_KEY', True,
+                                            dispatch_policy=eval_common.DispatchPolicy([root / 'bridge-ledger.jsonl']))
                 self.paired.run_paired(cases(1), synthetic_messages(), bridge, root / 'run', SEED)
             requested = [json.loads(line) for line in log.read_text(encoding='utf-8').splitlines()]
             config = json.loads((root / 'run' / self.paired.CONFIG).read_text(encoding='utf-8'))

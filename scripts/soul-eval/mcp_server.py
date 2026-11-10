@@ -9,10 +9,12 @@ import json
 from pathlib import Path
 import subprocess
 import sys
+import uuid
 
 sys.dont_write_bytecode = True
-from eval_common import (ENDPOINT, GENERATOR, EvalError, StopEgress, FIXED_BRIDGE_ERRORS,
-                         FATAL_BRIDGE_ERRORS, bridge_message, read_export, refusal_reason)
+from eval_common import (COMPLETION_LIMIT, ENDPOINT, GENERATOR, RUN_TOKEN_LIMIT, DispatchPolicy, EvalError, StopEgress,
+                         FATAL_BRIDGE_ERRORS, bridge_failure, bridge_message, leaves_machine, prepare_request,
+                         prepared_tokens, read_export, reads_ledger, refusal_reason, reserved_request, without_key)
 
 TOOLS = [
     {'name': 'search_history', 'description': 'Read relevant history strictly before the snapshot cutoff.',
@@ -27,12 +29,50 @@ TOOLS = [
 
 
 class StdioBridge:
-    def __init__(self, command, key_env, approved, identifiers, audit_path=None):
+    def __init__(self, command, key_env, approved, identifiers, audit_path=None, dispatch_policy=None):
         self.command, self.key_env, self.approved = command, key_env, approved
         self.identifiers, self.stopped = identifiers, False
         self.audit_path = str(audit_path) if audit_path is not None else ''
+        self.dispatch_policy = dispatch_policy
         self.fatal_code = None
         self.stop_reason = None
+
+    def _fatal(self, code):
+        self.fatal_code = code
+        raise EvalError(code)
+
+    def _stop(self, reason):
+        self.stopped = True
+        if self.stop_reason is None:
+            self.stop_reason = reason
+        raise StopEgress(self.stop_reason)
+
+    def _exchange(self, request, environment=None):
+        """One bridge process for one request; its answer and exit code."""
+        try:
+            completed = subprocess.run(self.command, input=json.dumps(request, ensure_ascii=False) + '\n',
+                capture_output=True, text=True, encoding='utf-8', timeout=240, check=False, env=environment)
+            response = json.loads(completed.stdout)
+        except (OSError, ValueError, subprocess.TimeoutExpired):
+            raise EvalError('BRIDGE_PROTOCOL_ERROR') from None
+        if not isinstance(response,dict):
+            raise EvalError('BRIDGE_PROTOCOL_ERROR')
+        unparsed = response.get('id') is None and response.get('ok') is False and (response.get('error') or {}).get('code') == 'invalid_request'
+        if response.get('id') != request['id'] and not unparsed:
+            raise EvalError('BRIDGE_PROTOCOL_ERROR')
+        return response, completed.returncode, unparsed
+
+    def _refuse(self, response):
+        """Raise for an answer that is a refusal or an error, latching what must stop later requests."""
+        failure = response.get('error') or {}
+        reason = refusal_reason(failure)
+        if reason is not None:
+            self._stop(reason)
+        if not response.get('ok'):
+            fixed = bridge_failure(failure)
+            if fixed in FATAL_BRIDGE_ERRORS:
+                self.fatal_code = fixed
+            raise EvalError(fixed)
 
     def call(self, operation, case, history, variant='V3+voice', tool=None, arguments=None):
         if self.stopped:
@@ -44,33 +84,37 @@ class StdioBridge:
                    'endpoint': ENDPOINT, 'api_key_env': self.key_env, 'variant': variant,
                    'case': case, 'history': history, 'tool': tool, 'arguments': arguments or {},
                    'approval': {'confirmed': self.approved}, 'identifiers': self.identifiers}
-        try:
-            completed = subprocess.run(self.command, input=json.dumps(request, ensure_ascii=False) + '\n',
-                capture_output=True, text=True, encoding='utf-8', timeout=240, check=False)
-            response = json.loads(completed.stdout)
-        except (OSError, ValueError, subprocess.TimeoutExpired):
-            raise EvalError('BRIDGE_PROTOCOL_ERROR') from None
-        if not isinstance(response,dict):
-            raise EvalError('BRIDGE_PROTOCOL_ERROR')
-        invalid_envelope = response.get('id') is None and response.get('ok') is False and (response.get('error') or {}).get('code') == 'invalid_request'
-        if response.get('id') != request['id'] and not invalid_envelope:
-            raise EvalError('BRIDGE_PROTOCOL_ERROR')
+        reservation = None
+        if leaves_machine(operation, tool):
+            if not (self.dispatch_policy and reads_ledger(self.dispatch_policy, self.audit_path)):
+                # Nothing would hold tokens for this request, so it is not sent.
+                self._fatal('DISPATCH_POLICY_REQUIRED')
+            # Offline: the process gets no key and the request names no audit
+            # file, so a bridge built before prepare existed cannot send it.
+            response, exit_code, _ = self._exchange(prepare_request(request), without_key(self.key_env))
+            tokens = prepared_tokens(response)
+            if tokens is None:
+                self._refuse(response)
+                self._fatal('BRIDGE_PREPARE_INVALID')
+            if exit_code:
+                self._fatal('BRIDGE_EXIT_FAILED')
+            reservation = uuid.uuid4().hex
+            try:
+                self.dispatch_policy.reserve(reservation, tokens)
+            except StopEgress as stop:
+                self._stop(str(stop))
+            request = reserved_request(request, reservation, tokens)
+        # A timeout raises here and keeps the hold: killing a wrapper does not
+        # prove the bridge it started never wrote its dispatch line and sent.
+        response, exit_code, unparsed = self._exchange(request)
+        if reservation:
+            self.dispatch_policy.release(reservation)
         failure = response.get('error') or {}
-        status = failure.get('http_status',failure.get('status'))
-        code = str(failure.get('code','')).upper()
-        reason = refusal_reason(failure)
-        if reason is not None:
-            self.stopped = True
-            if self.stop_reason is None:
-                self.stop_reason = reason
-            raise StopEgress(self.stop_reason)
-        if not response.get('ok'):
-            fixed = 'BRIDGE_' + code if code in FIXED_BRIDGE_ERRORS else (
-                'BRIDGE_HTTP_' + str(status) if type(status) is int and 400 <= status <= 599 else 'BRIDGE_REQUEST_FAILED')
-            if fixed in FATAL_BRIDGE_ERRORS:
-                self.fatal_code = fixed
-            raise EvalError(fixed)
-        if completed.returncode:
+        if refusal_reason(failure) is None and reservation and response.get('completion_limit') != COMPLETION_LIMIT and not unparsed:
+            # The bridge did not repeat the limit, so it did not apply it.
+            self._fatal('BRIDGE_LIMIT_NOT_APPLIED')
+        self._refuse(response)
+        if exit_code:
             raise EvalError('BRIDGE_EXIT_FAILED')
         return response
 
@@ -141,7 +185,11 @@ def main():
     parser.add_argument('--identifiers', help='Explicit local names/accounts JSON dictionary.')
     parser.add_argument('--approved-egress', action='store_true')
     parser.add_argument('--audit-path', help='External local JSONL audit path required for any generation.')
+    parser.add_argument('--token-limit', type=int, default=RUN_TOKEN_LIMIT,
+                        help=f'Tokens this audit file may hold in all: every draft reserves before it is sent; default and maximum {RUN_TOKEN_LIMIT}.')
     args = parser.parse_args()
+    if not 0 < args.token_limit <= RUN_TOKEN_LIMIT:
+        raise EvalError('INVALID_DISPATCH_POLICY')
     command = json.loads(args.bridge_command)
     if not isinstance(command, list) or not command or any(not isinstance(part, str) for part in command):
         raise EvalError('INVALID_BRIDGE_COMMAND')
@@ -150,8 +198,22 @@ def main():
         with Path(args.identifiers).open(encoding='utf-8-sig') as stream:
             identifiers = json.load(stream)
     history = [bridge_message(row) for row in read_export(args.snapshot)]
-    server = SnapshotServer(StdioBridge(command, args.key_env, args.approved_egress, identifiers, args.audit_path),
-                            history, args.cutoff, args.approved_egress)
+    if args.audit_path is None:
+        # No audit file, so no draft can be sent; the local tools need neither.
+        serve(SnapshotServer(StdioBridge(command, args.key_env, args.approved_egress, identifiers),
+                             history, args.cutoff, args.approved_egress))
+        return
+    from run_lock import RunLock
+    audit = Path(args.audit_path).absolute()
+    # The policy counts what this process holds, so the audit file's folder
+    # belongs to one process at a time.
+    with RunLock(audit.parent):
+        policy = DispatchPolicy([audit], token_limit=args.token_limit)
+        serve(SnapshotServer(StdioBridge(command, args.key_env, args.approved_egress, identifiers, audit, policy),
+                             history, args.cutoff, args.approved_egress))
+
+
+def serve(server):
     for line in sys.stdin:
         try:
             message = json.loads(line)
