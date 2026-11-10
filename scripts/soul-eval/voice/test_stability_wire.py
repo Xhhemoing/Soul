@@ -79,7 +79,7 @@ class StageWireTests(unittest.TestCase):
         budget = stability.v0_budget(cases, history, bridge, [{'prompt_per_byte': .5, 'completion': 100}])
         self.assertEqual([], self.requests)
         self.assertEqual({'verify': {'INPUT_TOO_LARGE': 1}}, budget['refused_calls'])
-        self.assertEqual({'draft': 2, 'blind': 4, 'score': 2, 'extract': 2, 'verify': 2}, budget['calls'])
+        self.assertEqual({'draft': 2, 'blind': 4, 'quality': 2, 'extract': 2, 'verify': 2}, budget['calls'])
         self.assertTrue(all(value > 0 for value in budget['expected_tokens'].values()))
         self.assertEqual({'expected': False, 'conservative': False, 'reservations': False}, budget['fits_author_limit'])
         self.assertGreater(budget['largest_reservation'], stability.COMPLETION_LIMIT + stability.GATEWAY_TOKEN_MARGIN)

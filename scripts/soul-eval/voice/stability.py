@@ -21,7 +21,7 @@ ASSISTANT_SENTENCE = '您好！感谢您的消息。如果您还有其他问题�
 COMPLETION_LIMIT = 2048
 # Must equal GATEWAY_TOKEN_MARGIN in replay_eval_bridge.rs.
 GATEWAY_TOKEN_MARGIN = 65_536
-V0_STEPS = (('draft', 1), ('blind', 2), ('score', 1), ('extract', 1), ('verify', 1))
+V0_STEPS = (('draft', 1), ('blind', 2), ('quality', 1), ('extract', 1), ('verify', 1))
 # ValueError texts that are fixed codes; any other error text may not be metadata.
 FIXED_CODES = frozenset({
     'SESSION_LIMIT_CHANGED', 'SESSION_ALREADY_STOPPED', 'SESSION_HAS_UNSETTLED_REQUEST', 'INVALID_SESSION_LEDGER',
@@ -412,7 +412,7 @@ def v0_materials(case, history):
     evidence = [{'id': f'e{i}', 'speaker': r['sender_scope'], 'text': r['text']}
                 for i, r in enumerate(past_history(history, case))]
     return {'draft': context, 'blind': context | {'A': reply, 'B': reply},
-            'score': context | {'candidate': reply, 'reference': reply},
+            'quality': context | {'candidate': reply, 'reference': reply},
             'extract': {'candidate': reply}, 'verify': context | {'claims': [], 'evidence': evidence}}
 
 
@@ -465,7 +465,7 @@ def v0_budget(cases, history, bridge, observations):
                             'evaluation.evaluate currently judges once',
                             'every case gets one verify call with no claims and its whole earlier history as evidence',
                             'tokens per body byte and completion tokens are observed on primary-judge blind calls only '
-                            'and extrapolated to the generator draft and to score, extract and verify, whose outputs are longer',
+                            'and extrapolated to the generator draft and to quality, extract and verify, whose outputs are longer',
                             'expected: median observed prompt tokens per body byte plus median observed blind completion',
                             'conservative: highest observed ratio plus the completion limit for every call',
                             'reservations: what the runner reserves before each dispatch; usage above it stops the run',

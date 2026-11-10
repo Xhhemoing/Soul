@@ -149,7 +149,7 @@ def evaluate(cases, history, variants, bridge, folder, split):
             candidate = bridge.call(case, 'draft', context)
             blind, candidate_position = blind_material(case, candidate, rng)
             fooled = int(choice(bridge.call(case, 'blind', blind)) == candidate_position)
-            score = metrics.validate_score(json.loads(bridge.call(case, 'score', context | {
+            score = metrics.validate_score(json.loads(bridge.call(case, 'quality', context | {
                 'candidate': candidate, 'reference': case['reference']})))
             assertions = claims(bridge.call(case, 'extract', {'candidate': candidate}))
             # The entire available slice before this case is evidence, rather than a

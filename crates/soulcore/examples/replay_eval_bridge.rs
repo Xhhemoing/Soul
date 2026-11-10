@@ -85,7 +85,7 @@ fn operation_spec(operation: &str) -> Result<(E1Purpose, &'static str), &'static
         "draft" => (E1Purpose::Draft, GENERATOR),
         "blind" => (E1Purpose::EvaluationBlind, JUDGE),
         "blind_second" => (E1Purpose::EvaluationBlind, GENERATOR),
-        "score" => (E1Purpose::EvaluationQuality, JUDGE),
+        "quality" => (E1Purpose::EvaluationQuality, JUDGE),
         "extract" => (E1Purpose::EvaluationClaims, JUDGE),
         "verify" => (E1Purpose::EvaluationVerify, JUDGE),
         _ => return Err("INVALID_OPERATION"),
@@ -502,6 +502,18 @@ mod tests {
         assert!(!body.to_string().contains("合成甲"));
         assert!(!body.to_string().contains("13800138000"));
         assert!(body.to_string().contains("CURRENT_OWNER"));
+    }
+
+    #[test]
+    fn the_quality_operation_sends_the_quality_instruction_to_the_primary_judge() {
+        let (plan, _, _) = prepare(&input("quality"), "http://127.0.0.1:9000").unwrap();
+        let body = plan.json_body();
+        assert_eq!(
+            body["messages"][0]["content"],
+            soul_policy::e1::EVALUATION_QUALITY_INSTRUCTION
+        );
+        assert_eq!(body["model"], JUDGE);
+        assert!(!body.to_string().contains("合成甲"));
     }
 
     #[test]

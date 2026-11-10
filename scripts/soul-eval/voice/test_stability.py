@@ -1,4 +1,5 @@
 """Synthetic checks for repeated judgments, case CI and a shared session cap."""
+import ast
 from contextlib import redirect_stderr, redirect_stdout
 from datetime import datetime, timedelta, timezone
 import io
@@ -482,7 +483,7 @@ class D4Tests(unittest.TestCase):
                 self.assertEqual(failing, {key for key, value in conditions.items() if not value})
 
     def test_v0_estimate_scales_observed_tokens_per_byte_and_counts_refused_calls(self):
-        sizes = {'draft': 1000, 'blind': 2000, 'score': 3000, 'extract': 400, 'verify': 10000}
+        sizes = {'draft': 1000, 'blind': 2000, 'quality': 3000, 'extract': 400, 'verify': 10000}
         overhead = 2048 + stability.GATEWAY_TOKEN_MARGIN
 
         class PreparingBridge:
@@ -507,13 +508,13 @@ class D4Tests(unittest.TestCase):
                         {'prompt_per_byte': 1.0, 'completion': 200}]
         bridge = PreparingBridge()
         budget = stability.v0_budget(cases, history, bridge, observations)
-        self.assertEqual({'draft': 2, 'blind': 4, 'score': 2, 'extract': 2, 'verify': 2}, budget['calls'])
+        self.assertEqual({'draft': 2, 'blind': 4, 'quality': 2, 'extract': 2, 'verify': 2}, budget['calls'])
         self.assertEqual({'verify': {'INPUT_TOO_LARGE': 1}}, budget['refused_calls'])
-        self.assertEqual({'draft': 1400, 'blind': 4800, 'score': 3400, 'extract': 800, 'verify': 5200, 'total': 15600},
+        self.assertEqual({'draft': 1400, 'blind': 4800, 'quality': 3400, 'extract': 800, 'verify': 5200, 'total': 15600},
                          budget['expected_tokens'])
-        self.assertEqual({'draft': 6096, 'blind': 16192, 'score': 10096, 'extract': 4896, 'verify': 12048,
+        self.assertEqual({'draft': 6096, 'blind': 16192, 'quality': 10096, 'extract': 4896, 'verify': 12048,
                           'total': 49328}, budget['conservative_tokens'])
-        self.assertEqual({'draft': 2 * (1000 + overhead), 'blind': 4 * (2000 + overhead), 'score': 2 * (3000 + overhead),
+        self.assertEqual({'draft': 2 * (1000 + overhead), 'blind': 4 * (2000 + overhead), 'quality': 2 * (3000 + overhead),
                           'extract': 2 * (400 + overhead), 'verify': 10000 + overhead, 'total': 770224},
                          budget['reservation_tokens'])
         self.assertEqual(10000 + overhead, budget['largest_reservation'])
@@ -572,6 +573,23 @@ class BridgeContractTests(unittest.TestCase):
         operations = set(re.findall(r'"(\w+)" => \(E1Purpose::', source.read_text(encoding='utf-8')))
         self.assertIn('blind', operations)
         self.assertLessEqual({operation for operation, _ in stability.V0_STEPS}, operations)
+
+    def test_every_operation_the_runner_sends_is_a_bridge_operation(self):
+        # The fakes answer whatever name the caller uses; only the bridge source says which names dispatch.
+        here = Path(__file__).resolve().parent
+        source = here.parents[2] / 'crates/soulcore/examples/replay_eval_bridge.rs'
+        operations = set(re.findall(r'"(\w+)" => \(E1Purpose::', source.read_text(encoding='utf-8')))
+
+        def sent(name):
+            calls = [node for node in ast.walk(ast.parse((here / name).read_text(encoding='utf-8')))
+                     if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == 'call']
+            # A name that is not a literal cannot be read here, so it fails instead of passing unseen.
+            self.assertTrue(all(isinstance(call.args[1], ast.Constant) for call in calls), name)
+            return {call.args[1].value for call in calls}
+
+        self.assertIn('verify', sent('evaluation.py'))
+        self.assertEqual({'blind'}, sent('stability.py'))
+        self.assertLessEqual(sent('evaluation.py'), operations)
 
     def test_a_preparation_request_carries_the_dispatch_request_fields(self):
         captured = []

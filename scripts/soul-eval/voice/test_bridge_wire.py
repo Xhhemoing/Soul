@@ -135,9 +135,23 @@ class WireTests(unittest.TestCase):
                                   {'A': '合成甲', 'B': '合成乙'})), {'human': 'A'})
         self.assertEqual([r[1]['model'] for r in self.requests], ['gpt-6-sol', 'gpt-6.1-sol'])
         self.assertEqual([r[1]['model'] for r in self.requests], [PRIMARY_JUDGE, SECOND_JUDGE])
-        for operation in ['score', 'extract', 'verify']:
+        for operation in ['quality', 'extract', 'verify']:
             self.assertTrue(self.dispatch(self.request(operation, material={'candidate': '合成回复'}))['ok'])
         self.assertEqual([r[1]['model'] for r in self.requests[2:]], [PRIMARY_JUDGE] * 3)
+        self.assertIn('回复质量裁判', self.requests[2][1]['messages'][0]['content'])
+
+    def test_the_former_name_of_the_quality_operation_is_refused_with_no_socket_and_no_audit_line(self):
+        for mode in ('--prepare', '--dispatch'):
+            with self.subTest(mode=mode):
+                result = subprocess.run([str(BINARY), mode, '--synthetic-endpoint', self.endpoint],
+                                        input=json.dumps(self.request('score', material={'candidate': '合成回复'})),
+                                        capture_output=True, text=True, encoding='utf-8', timeout=15)
+                self.assertEqual(result.returncode, 0)
+                value = json.loads(result.stdout)
+                self.assertEqual((False, 'INVALID_OPERATION', False),
+                                 (value.get('ok'), value.get('code'), value.get('dispatched')))
+        self.assertEqual(self.requests, [])
+        self.assertFalse(self.audit_path.exists())
 
     def test_dispatch_metadata_is_durable_before_the_socket(self):
         value = self.dispatch(self.request('blind', material={'A': '合成甲', 'B': '合成乙'}))

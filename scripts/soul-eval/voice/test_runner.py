@@ -98,7 +98,7 @@ class CalibrationGateTests(unittest.TestCase):
 class ReportModelTests(unittest.TestCase):
     def test_reports_name_the_generator_and_judges_the_bridge_uses(self):
         replies = {'draft': '合成回复', 'blind': json.dumps({'human': 'A'}),
-                   'score': json.dumps({'stance': 1, 'style': 3, 'assistant_tone': 0, 'attribution': 'missing_owner_fact'}),
+                   'quality': json.dumps({'stance': 1, 'style': 3, 'assistant_tone': 0, 'attribution': 'missing_owner_fact'}),
                    'extract': json.dumps({'claims': []})}
         case = {'case_id': 'c1', 'contact_hash': 'e' * 64, 'conversation_id': 'g1', 'occurred_at': '2026-01-01T00:00:10Z',
                 'reference': '合成真人回复', 'context': [{'sender_id': 'p', 'sender_scope': 'third_party', 'text': '合成问题',
