@@ -61,6 +61,11 @@ class BridgeAuditTests(unittest.TestCase):
                                                       answer.get('dispatched'), answer.get('completion_limit')), answer)
         return answer['reservation_tokens']
 
+    def reserved(self, request, limit=2048, spare=0):
+        """The request as a runner sends it: with a limit and a hold that covers it."""
+        return request | {'completion_limit': limit,
+                          'reservation': {'id': 'synthetic-r-0', 'tokens': self.prepared(request, limit) + spare}}
+
     def serve(self, status):
         observed = []
         audit = self.audit
@@ -90,7 +95,7 @@ class BridgeAuditTests(unittest.TestCase):
 
     def test_dispatch_is_durable_before_http_and_usage_is_allowlisted(self):
         endpoint, observed = self.serve(200)
-        result = self.call(self.request(endpoint))
+        result = self.call(self.reserved(self.request(endpoint)))
         self.assertTrue(result['ok'])
         self.assertEqual(len(observed), 1)
         self.assertEqual(observed[0][0]['event'], 'dispatch')
@@ -111,7 +116,7 @@ class BridgeAuditTests(unittest.TestCase):
 
     def test_401_is_recorded_with_raw_status_after_pre_dispatch_count(self):
         endpoint, observed = self.serve(401)
-        result = self.call(self.request(endpoint))
+        result = self.call(self.reserved(self.request(endpoint)))
         self.assertEqual(result['error']['http_status'], 401)
         self.assertEqual(observed[0][0]['event'], 'dispatch')
         final = self.records()[-1]
@@ -119,7 +124,8 @@ class BridgeAuditTests(unittest.TestCase):
 
     def test_approval_refusal_is_not_counted_as_a_dispatch(self):
         endpoint, observed = self.serve(200)
-        result = self.call(self.request(endpoint, approved=False))
+        # Approval is all this request lacks: its limit and its hold are in order.
+        result = self.call(self.reserved(self.request(endpoint)) | {'approval': {'confirmed': False}})
         self.assertEqual(result['error']['code'], 'approval_required')
         self.assertEqual(observed, [])
         self.assertEqual(len(self.records()), 1)
@@ -132,7 +138,7 @@ class BridgeAuditTests(unittest.TestCase):
         with socket.socket() as listener:
             listener.bind(('127.0.0.1', 0))
             port = listener.getsockname()[1]
-        result = self.call(self.request(f'http://127.0.0.1:{port}'))
+        result = self.call(self.reserved(self.request(f'http://127.0.0.1:{port}')))
         self.assertEqual(result['error']['code'], 'transport_failed')
         self.assertIn('transport_type', result['error'])
         self.assertEqual(result['error']['transport_type'], 'connect')
@@ -230,6 +236,7 @@ class BridgeAuditTests(unittest.TestCase):
             ('limit without a reservation', {'completion_limit': 2048}, 'reservation_required'),
             ('reservation without a limit', {'reservation': {'id': 'synthetic-r-3', 'tokens': held}},
              'completion_limit_required'),
+            ('neither a limit nor a reservation', {}, 'completion_limit_required'),
             ('reservation id carrying prose', {'completion_limit': 2048, 'reservation': {'id': '合成 材料', 'tokens': held}},
              'invalid_reservation'),
         ):
@@ -256,19 +263,40 @@ class BridgeAuditTests(unittest.TestCase):
                 self.assertEqual(result.get('error', {}).get('code'), 'invalid_prepare_request', result)
         self.assertEqual(([], False), (self.bodies, self.audit.exists()))
 
-    def test_a_request_without_a_limit_is_sent_as_before_and_holds_nothing(self):
+    def test_no_operation_that_leaves_is_sent_without_a_limit(self):
         endpoint, _ = self.serve(200)
-        result = self.call(self.request(endpoint))
-        self.assertTrue(result['ok'], result)
-        self.assertNotIn('completion_limit', result)
-        self.assertNotIn('max_completion_tokens', json.loads(self.bodies[0]))
-        for record in self.records():
-            self.assertNotIn('reservation_id', record)
-            self.assertNotIn('reserved_tokens', record)
+        # The key is in the environment and the server is listening: the limit is all these requests lack.
+        for index, (name, request) in enumerate((
+            ('judge', self.request(endpoint)),
+            ('draft', self.conversation(endpoint, operation='draft', variant='V3')),
+            ('draft through the tool', self.conversation(endpoint, operation='tool', tool='draft_reply', variant='V2')),
+            ('chat', self.conversation(endpoint, operation='chat')),
+            ('agent', self.conversation(endpoint, operation='agent')),
+        )):
+            with self.subTest(name):
+                self.audit = Path(self.folder.name) / f'unbounded-{index}.jsonl'
+                result = self.call(request | {'audit_path': str(self.audit)})
+                self.assertEqual('completion_limit_required', (result.get('error') or {}).get('code'), result)
+                self.assertNotIn('completion_limit', result)
+                self.assertEqual([('refused', False, 'completion_limit_required')],
+                                 [(record['event'], record['dispatched'], record['code']) for record in self.records()])
+                # The same request with a limit and a hold is sent, so nothing else stood in its way.
+                self.assertTrue(self.call(self.reserved(request) | {'audit_path': str(self.audit)})['ok'])
+                self.assertEqual(len(self.bodies), 1)
+                self.bodies.clear()
+
+    def test_what_the_bridge_answers_itself_needs_no_limit(self):
+        history = [{'message_id': 'earlier_1', 'contact_id': 'synthetic-contact', 'timestamp': 1, 'is_owner': False,
+                    'text': '合成甲问周末有空吗'}]
+        result = self.call({'id': 'synthetic-audit-3', 'operation': 'tool', 'tool': 'search_history', 'history': history,
+                            'case': {'contact_id': 'synthetic-contact', 'as_of': 20, 'query': '周末', 'context': []}}, key=False)
+        self.assertEqual((True, ['earlier_1']), (result.get('ok'), [item['message_id'] for item in result['result']]), result)
+        self.assertFalse(self.audit.exists())
 
     def test_banned_model_is_refused_before_audit_or_dispatch(self):
         endpoint, observed = self.serve(200)
-        request = self.request(endpoint)
+        # A hold with room to spare for the two bytes the longer model name adds to the body.
+        request = self.reserved(self.request(endpoint), spare=100)
         request['model'] = 'gpt-5.6-sol'
         result = self.call(request)
         self.assertEqual(result['error']['code'], 'audit_unavailable')
@@ -277,7 +305,7 @@ class BridgeAuditTests(unittest.TestCase):
 
     def test_invalid_audit_destination_prevents_dispatch(self):
         endpoint, observed = self.serve(200)
-        request = self.request(endpoint)
+        request = self.reserved(self.request(endpoint))
         request['audit_path'] = str(Path(self.folder.name) / 'missing-parent' / 'audit.jsonl')
         result = self.call(request)
         self.assertEqual(result['error']['code'], 'audit_unavailable')
@@ -314,7 +342,7 @@ class BridgeAuditTests(unittest.TestCase):
                 thread = threading.Thread(target=server.serve_forever, daemon=True)
                 thread.start()
                 try:
-                    result = self.call(self.request(f'http://127.0.0.1:{server.server_port}'))
+                    result = self.call(self.reserved(self.request(f'http://127.0.0.1:{server.server_port}')))
                 finally:
                     server.shutdown()
                     server.server_close()

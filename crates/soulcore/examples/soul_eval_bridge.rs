@@ -3,8 +3,9 @@
 //! are read only from the explicitly named environment variable.
 //!
 //! A `prepare` request is answered offline with the tokens it would have to
-//! set aside: no credential, no audit file, no connection. A request with a
-//! `completion_limit` is sent only when its `reservation` covers that amount.
+//! set aside: no credential, no audit file, no connection. A request is sent
+//! only when it names a `completion_limit` and its `reservation` covers that
+//! amount; what the bridge answers itself needs neither.
 use serde::Deserialize;
 use serde_json::{json, Value};
 use soul_draft::owner_voice::{quoted_body, reply_body, HistoryMessage, OwnerVoice};
@@ -89,9 +90,8 @@ struct Request {
     /// Answer with what this request would have to set aside, and stop there.
     #[serde(default)]
     prepare: bool,
-    /// Upper bound on the answer's tokens. A request sent with one must also
-    /// carry a reservation that covers it; one that carries neither is sent
-    /// as it was before either existed.
+    /// Upper bound on the answer's tokens. A request that would leave must
+    /// name one and carry a reservation that covers it.
     #[serde(default)]
     completion_limit: Option<u32>,
     #[serde(default)]
@@ -510,15 +510,12 @@ fn process_inner(request: Request, audit: Option<&mut audit::Audit>) -> Value {
         return error(id, "unknown_operation", None);
     }
     // Settled before the key is read: how much this request has to set aside,
-    // and whether the runner did.
-    let limit = request.completion_limit;
-    if limit.is_none() && (request.prepare || request.reservation.is_some()) {
+    // and whether the runner did. A request that names no limit has no bound
+    // to hold, so it is never sent.
+    let Some(limit) = request.completion_limit else {
         return error(id, "completion_limit_required", None);
-    }
-    let needed = match limit
-        .map(|limit| reservation_tokens(&request, purpose, &body, limit))
-        .transpose()
-    {
+    };
+    let needed = match reservation_tokens(&request, purpose, &body, limit) {
         Ok(needed) => needed,
         Err(code) => return error(id, code, None),
     };
@@ -526,16 +523,14 @@ fn process_inner(request: Request, audit: Option<&mut audit::Audit>) -> Value {
         return json!({"id":id,"ok":true,"prepared":true,"dispatched":false,
             "reservation_tokens":needed});
     }
-    if let Some(needed) = needed {
-        let Some(held) = &request.reservation else {
-            return error(id, "reservation_required", None);
-        };
-        if !audit::is_metadata_id(&held.id) {
-            return error(id, "invalid_reservation", None);
-        }
-        if held.tokens < needed {
-            return error(id, "reservation_insufficient", None);
-        }
+    let Some(held) = &request.reservation else {
+        return error(id, "reservation_required", None);
+    };
+    if !audit::is_metadata_id(&held.id) {
+        return error(id, "invalid_reservation", None);
+    }
+    if held.tokens < needed {
+        return error(id, "reservation_insufficient", None);
     }
     if request.api_key_env.is_empty()
         || !request
@@ -571,21 +566,16 @@ fn process_inner(request: Request, audit: Option<&mut audit::Audit>) -> Value {
         Err(E1Refusal::NotConfigured) => return error(id, "not_configured", None),
         Err(E1Refusal::Transport(failure)) => return transport_error(id, &failure),
     };
-    let dispatch = match limit {
-        Some(limit) => match dispatch.with_completion_limit(limit) {
-            Ok(dispatch) => dispatch,
-            Err(_) => return error(id, "invalid_completion_limit", None),
-        },
-        None => dispatch,
+    let dispatch = match dispatch.with_completion_limit(limit) {
+        Ok(dispatch) => dispatch,
+        Err(_) => return error(id, "invalid_completion_limit", None),
     };
     let Some(audit) = audit else {
         return error(id, "audit_unavailable", None);
     };
     // From the dispatch line on, the ledger says how much this request holds.
-    if let Some(held) = &request.reservation {
-        if audit.reserve(&held.id, held.tokens).is_err() {
-            return error(id, "invalid_reservation", None);
-        }
+    if audit.reserve(&held.id, held.tokens).is_err() {
+        return error(id, "invalid_reservation", None);
     }
     if audit.dispatch().is_err() {
         return error(id, "audit_write_failed", None);
@@ -815,7 +805,8 @@ mod tests {
                 json!({"completion_limit":2048,"reservation":held(needed + 1000)}),
                 "key_environment_missing",
             ),
-            (json!({}), "key_environment_missing"),
+            // Neither: there is no bound to hold, so it is not sent either.
+            (json!({}), "completion_limit_required"),
         ] {
             let (response, rows) = dispatch(&extra);
             assert_eq!(response["error"]["code"], code, "{extra}");
@@ -831,6 +822,81 @@ mod tests {
             assert_eq!(rows[0]["dispatched"], false);
             assert!(rows[0].get("reservation_id").is_none(), "{extra}");
             assert!(rows[0].get("reserved_tokens").is_none(), "{extra}");
+        }
+    }
+    #[test]
+    fn a_request_that_names_no_limit_is_never_sent_whatever_it_asks_for() {
+        // The key variable is never set: a request that got as far as the key
+        // would answer key_environment_missing.
+        for extra in [
+            json!({}),
+            json!({"operation":"draft","model":"gpt-6.1-sol"}),
+            json!({"operation":"chat","model":"gpt-6.1-sol"}),
+            json!({"operation":"agent","model":"gpt-6.1-sol"}),
+            json!({"operation":"tool","tool":"draft_reply","model":"gpt-6.1-sol"}),
+            // A chat that asks for a reply is routed to the drafting capability.
+            json!({"operation":"chat","model":"gpt-6.1-sol",
+                "case":{"as_of":10,"context":[],"query":"帮我回一下他刚刚的邀请"}}),
+        ] {
+            let send = |more: Value| {
+                let audit = audit_file();
+                let mut value = judge(json!({"audit_path":audit,
+                    "api_key_env":"SOUL_SYNTHETIC_KEY_NEVER_SET"}));
+                for part in [&extra, &more] {
+                    for (key, value_extra) in part.as_object().unwrap() {
+                        value[key] = value_extra.clone();
+                    }
+                }
+                let response = answer(value);
+                let rows: Vec<Value> = std::fs::read_to_string(&audit)
+                    .unwrap()
+                    .lines()
+                    .map(|line| serde_json::from_str(line).unwrap())
+                    .collect();
+                std::fs::remove_file(audit).unwrap();
+                (response, rows)
+            };
+            let (response, rows) = send(json!({}));
+            assert_eq!(
+                response["error"]["code"], "completion_limit_required",
+                "{extra}"
+            );
+            assert_eq!(rows.len(), 1, "{extra}");
+            assert_eq!(rows[0]["event"], "refused", "{extra}");
+            assert_eq!(rows[0]["dispatched"], false, "{extra}");
+            // The same request with a limit and a hold gets as far as the key,
+            // so the limit was the only thing it lacked.
+            let (response, _) = send(json!({"completion_limit":2048,
+                "reservation":{"id":"r-1","tokens":3_000_000}}));
+            assert_eq!(
+                response["error"]["code"], "key_environment_missing",
+                "{extra}"
+            );
+        }
+        // What the bridge answers itself was never going to leave and needs none.
+        let local = process(request(json!({"operation":"tool","tool":"search_history"})));
+        assert!(local["result"].is_array(), "{local}");
+    }
+    #[test]
+    fn a_request_without_a_limit_is_refused_first_for_what_it_was_refused_for_before() {
+        // Runners latch on these answers, so the missing limit must not hide them.
+        for (extra, code) in [
+            (json!({"approval":{"confirmed":false}}), "approval_required"),
+            (
+                json!({"endpoint":"https://example.invalid"}),
+                "origin_not_authorized",
+            ),
+            (json!({"variant":"V9"}), "invalid_variant"),
+        ] {
+            let audit = audit_file();
+            let mut value = judge(json!({"audit_path":audit,
+                "api_key_env":"SOUL_SYNTHETIC_KEY_NEVER_SET"}));
+            for (key, value_extra) in extra.as_object().unwrap() {
+                value[key] = value_extra.clone();
+            }
+            let response = answer(value);
+            std::fs::remove_file(audit).unwrap();
+            assert_eq!(response["error"]["code"], code, "{extra}");
         }
     }
     #[test]

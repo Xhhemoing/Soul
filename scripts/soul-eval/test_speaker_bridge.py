@@ -48,7 +48,10 @@ class SpeakerBridgeTests(unittest.TestCase):
         messages = [('source_private_a', False, '合成人名 alice@example.com 一起吃饭吗'),
                     ('source_private_b', True, '好呀'), ('source_private_c', False, '我也去'),
                     ('source_private_d', False, '那就六点'), ('source_private_e', True, '好的')]
+        # Every request carries a limit and a hold larger than any of these bodies needs, so
+        # what a test refuses is refused for its own reason and not for lacking them.
         return {'id': 'synthetic-speaker', 'operation': 'draft', 'variant': 'V3',
+                'completion_limit': 2048, 'reservation': {'id': 'synthetic-speaker-hold', 'tokens': 1000000},
                 'model': 'gpt-6.1-sol', 'endpoint': self.endpoint,
                 'audit_path': str(self.audit), 'api_key_env': 'SYNTHETIC_SPEAKER_KEY',
                 'approval': {'confirmed': True}, 'identifiers': {'names': ['合成人名']},
