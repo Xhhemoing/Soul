@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ComponentType, type ReactNode } from "react";
 import {
-  conversationTimeline, draftConversationReply, DraftSourceChangedError, draftOperationResult, libraryItem,
-  getDraftSourceRevision, listConversations, prepareConversationDraft, selectConversationSegment,
+  conversationTimeline, discardDraft, draftConversationReply, DraftSourceChangedError, draftOperationResult, libraryItem,
+  getDraftSourceRevision, hasPendingSourceChanges, listConversations, prepareConversationDraft, selectConversationSegment,
   subscribeDraftSource, type ConversationList, type ConversationSegment, type ConversationTimeline,
   type Draft, type E1DraftPlan, type Refusal, type ReplyIntent,
 } from "../core";
@@ -16,6 +16,23 @@ import { WorkspaceLayout } from "../components/WorkspaceLayout";
 import { draftOperationFlow } from "./draftOperationFlow";
 
 type Conversation = ConversationList["conversations"][number];
+type Message = ConversationTimeline["messages"][number];
+/** The message the next local preview is for, and how it came to be picked. */
+interface Picked {
+  readonly id: string;
+  readonly origin: "default" | "chosen" | "library";
+}
+/**
+ * The one automatic step still owed to the user's last click. It is carried out
+ * through the same guarded calls as the buttons, and is dead as soon as
+ * `generation` moves on: any input, route or material change drops it, and so
+ * does any source change other than the two made by this page's own confirmed
+ * discard (see discardHeld), which is how a preview owed after it survives.
+ */
+type Next =
+  | { readonly step: "timeline"; readonly generation: number; readonly pages: number; readonly whole: boolean }
+  | { readonly step: "library"; readonly generation: number }
+  | { readonly step: "preview"; readonly generation: number };
 interface ConversationConfirmationProps {
   readonly plan: E1DraftPlan;
   readonly onApprove: (plan: E1DraftPlan) => void;
@@ -29,8 +46,51 @@ export interface DraftConversationProps {
   readonly initialTarget?: DraftLibraryTarget | null;
 }
 const AVAILABILITY = { available: "正文可用", no_body: "没有正文", unavailable: "来源不可用", too_large: "正文超出上限" };
+/** Conversations up to this many messages are read to the end before a default target is picked. */
+const WHOLE_LIMIT = 250;
+/** Follow-up pages use the largest page the core allows, so five of them cover WHOLE_LIMIT. */
+const WHOLE_PAGE = 50;
+const WHOLE_PAGES = 5;
+/** discard_draft invalidates the draft source exactly twice: when it is called and when it settles (core.draftSource.test.ts). */
+const OWN_DISCARD_CHANGES = 2;
 const sameConversation = (left: ConversationTimeline["conversation"], right: ConversationTimeline["conversation"]): boolean =>
   left.namespace_id === right.namespace_id && left.conversation_ref === right.conversation_ref;
+const replyable = (row: Message): boolean => row.direction === "incoming" && row.availability === "available";
+/** The core refuses a whole fragment, target included, that is longer than this many characters. */
+const FRAGMENT_CHARS = 4000;
+/** Why the walk back from the target ended before the number of messages asked for. */
+type Stop = Exclude<Message["availability"], "available"> | "unknown" | "total";
+const STOPPED: Record<Stop, string> = {
+  no_body: "再往前的那条消息没有正文",
+  too_large: "再往前的那条消息正文超出上限",
+  unavailable: "再往前的那条消息来源不可用",
+  unknown: "再往前的那条消息字数未知",
+  total: `加上再往前的那条消息，合计会超过 ${FRAGMENT_CHARS} 字`,
+};
+const counted = (chars: number | null): chars is number => typeof chars === "number" && Number.isInteger(chars) && chars >= 0;
+/**
+ * How many of the messages right before the target the core will accept, read
+ * from metadata alone: at most `wanted`, ending before the first message that
+ * has no usable body or would take the fragment past FRAGMENT_CHARS. It only
+ * shortens: it never skips a message and never exceeds `wanted`. `stop` is null
+ * when nothing was cut short, which includes the conversation starting there.
+ * Null when the target, or its own length, is not in the metadata read.
+ */
+function carriable(messages: readonly Message[], target: string, wanted: number): { readonly preceding: number; readonly stop: Stop | null } | null {
+  const at = messages.findIndex((row) => row.event_id === target);
+  const own = at < 0 ? null : messages[at]!.body_chars;
+  if (!counted(own)) return null;
+  let total = own; let preceding = 0;
+  while (preceding < wanted) {
+    const row = messages[at - preceding - 1];
+    if (row === undefined) break;
+    if (row.availability !== "available") return { preceding, stop: row.availability };
+    if (!counted(row.body_chars)) return { preceding, stop: "unknown" };
+    if (total + row.body_chars > FRAGMENT_CHARS) return { preceding, stop: "total" };
+    total += row.body_chars; preceding += 1;
+  }
+  return { preceding, stop: null };
+}
 
 /** Local text is never assembled into an outbound request by this component. */
 export function DraftConversation({ Confirmation, renderResult, initialTarget }: DraftConversationProps): React.JSX.Element {
@@ -38,11 +98,20 @@ export function DraftConversation({ Confirmation, renderResult, initialTarget }:
   const lane = useSyncExternalStore(draftLane.subscribe, draftLane.snapshot);
   const execution = useSyncExternalStore(draftOperationFlow.subscribe, draftOperationFlow.snapshot);
   const [list, setList] = useState<ConversationList | null>(null);
+  // "owed": the first page of the list is read once the lane is free;
+  // "reading": that read is in flight. It is owed once after mounting without a
+  // library target and once per press of the list button. A source, route or
+  // material change never owes it again; only the user's own edit of an input
+  // while it is in flight, which drops that read, makes it owed once more.
+  const [listWanted, setListWanted] = useState<"owed" | "reading" | null>(initialTarget == null ? "owed" : null);
   const [chosen, setChosen] = useState<Conversation | null>(null);
   const [timeline, setTimeline] = useState<ConversationTimeline | null>(null);
-  const [target, setTarget] = useState("");
+  const [picked, setPicked] = useState<Picked | null>(null);
+  const [next, setNext] = useState<Next | null>(null);
   const [preceding, setPreceding] = useState("6");
   const [segment, setSegment] = useState<ConversationSegment | null>(null);
+  // Set and cleared together with `segment`: what was wanted, what was asked of the core, and why it was less.
+  const [shortened, setShortened] = useState<{ readonly wanted: number; readonly asked: number; readonly stop: Stop } | null>(null);
   const [usable, setUsable] = useState(false);
   const [plan, setPlan] = useState<E1DraftPlan | null>(null);
   const [result, setResult] = useState<Draft | null>(null);
@@ -59,22 +128,39 @@ export function DraftConversation({ Confirmation, renderResult, initialTarget }:
   const retrieved = useRef<string | null>(null);
   const executionOwner = useRef<{ readonly id: string; readonly generation: number } | null>(null);
   const submitted = useRef<{ readonly id: string; readonly source: symbol } | null>(null);
+  const ownDiscard = useRef<{ changes: number } | null>(null);
+  const count = Number(preceding);
+  const validRange = preceding.trim() !== "" && Number.isInteger(count) && count >= 0 && count <= 9;
 
   const clearDraft = useCallback((): void => {
     generation.current += 1;
     executionOwner.current = null;
     segmentRef.current = null; planRef.current = null;
-    setSegment(null); setUsable(false); setPlan(null); setResult(null); setError(null); setReading(false);
+    // An owed automatic step belongs to the generation that just ended.
+    setSegment(null); setShortened(null); setUsable(false); setPlan(null); setResult(null); setError(null); setReading(false); setNext(null);
   }, []);
+  const invalidate = useCallback((): void => {
+    clearDraft(); setList(null); setChosen(null); setTimeline(null); setPicked(null);
+    setListWanted((wanted) => wanted === "reading" ? null : wanted);
+  }, [clearDraft]);
   useEffect(() => {
     live.current = true;
     let source = getDraftSourceRevision();
-    const invalidate = (): void => {
-      clearDraft(); setList(null); setChosen(null); setTimeline(null); setTarget("");
-    };
-    const unsubscribe = subscribeDraftSource((next) => {
-      if (next === source) return;
-      source = next; submitted.current = null; setRenderedSource(next); invalidate();
+    const unsubscribe = subscribeDraftSource((revision) => {
+      if (revision === source) return;
+      source = revision; submitted.current = null; setRenderedSource(revision);
+      // While this page's own discard is in flight its two source changes are
+      // only counted; discardHeld decides at settlement whether the page is
+      // cleared. One change more than that cannot be its own and clears at once.
+      // A single change from elsewhere in that window looks like the discard's
+      // own second one, so the page is cleared for it only when the count
+      // passes two: when the discard settles, or at that other operation's next
+      // change. Until then the lane is held by the discard, so nothing can be
+      // read, previewed, prepared or approved, and no body text is on screen.
+      const mine = ownDiscard.current;
+      if (mine === null) { invalidate(); return; }
+      mine.changes += 1; setReading(false);
+      if (mine.changes > OWN_DISCARD_CHANGES) invalidate();
     });
     const unsubscribeRoute = subscribeRouteAddress(invalidate);
     const unsubscribeMaterial = draftMaterialSelection.subscribe(() => { submitted.current = null; draftOperationFlow.abandon(); invalidate(); });
@@ -85,7 +171,7 @@ export function DraftConversation({ Confirmation, renderResult, initialTarget }:
       const task = submitted.current;
       if (task === null || task.source !== getDraftSourceRevision() || !draftOperationFlow.retains(task.id)) requestDraftDiscard();
     };
-  }, [clearDraft]);
+  }, [invalidate]);
 
   useEffect(() => {
     const id = execution.operationId;
@@ -118,15 +204,37 @@ export function DraftConversation({ Confirmation, renderResult, initialTarget }:
   const ownership = () => ({ generation: generation.current, source: getDraftSourceRevision(), address: getRouteAddress(), material: draftMaterialSelection.generation() });
   const owns = (ticket: ReturnType<typeof ownership>): boolean => live.current && ticket.generation === generation.current
     && ticket.source === getDraftSourceRevision() && ticket.address === getRouteAddress() && ticket.material === draftMaterialSelection.generation();
+  /**
+   * Natively discards what this page holds. The conversation, its metadata and
+   * the picked target stay on screen only if this exact discard is confirmed
+   * and its own two source invalidations were the only ones meanwhile. A busy
+   * or paused lane, an unknown receipt or any other source change clears the
+   * page exactly as the shared discard always has.
+   */
+  const discardHeld = (): void => {
+    const slot = draftLane.begin("discard");
+    if (slot === null) { requestDraftDiscard(); return; }
+    const mine = { changes: 0 }; ownDiscard.current = mine;
+    void Promise.resolve().then(() => discardDraft()).then(() => true, () => false).then((confirmed) => {
+      if (ownDiscard.current === mine) ownDiscard.current = null;
+      if (live.current && (!confirmed || mine.changes !== OWN_DISCARD_CHANGES)) invalidate();
+      draftLane.finish(slot, !confirmed);
+    });
+  };
   const changedInput = (): void => {
     const held = segmentRef.current !== null || planRef.current !== null || draftLane.isPreparing() || draftOperationFlow.retains();
     submitted.current = null; draftOperationFlow.abandon();
     clearDraft();
-    if (held) requestDraftDiscard();
+    setListWanted((wanted) => wanted === "reading" ? "owed" : wanted);
+    if (held) discardHeld();
   };
-  const fail = (problem: unknown): void => setError(problem instanceof DraftSourceChangedError
-    ? { reason_code: "SOURCE_CHANGED", explanation: "来源或授权已变化，请重新读取会话并选择片段。" }
-    : asRefusal(problem));
+  const fail = (problem: unknown): void => {
+    // A refused or failed step ends the automatic sequence; nothing is retried.
+    setNext(null); setListWanted((wanted) => wanted === "reading" ? null : wanted);
+    setError(problem instanceof DraftSourceChangedError
+      ? { reason_code: "SOURCE_CHANGED", explanation: "来源或授权已变化，请重新读取会话并选择片段。" }
+      : asRefusal(problem));
+  };
 
   const read = <T,>(work: () => Promise<T>, deliver: (value: T) => void): void => {
     if (!scopeCurrent() || reading || lane.busy) return;
@@ -166,14 +274,24 @@ export function DraftConversation({ Confirmation, renderResult, initialTarget }:
     const rows = after === undefined ? value.conversations : [...(list?.conversations ?? []), ...value.conversations];
     if (new Set(rows.map((row) => JSON.stringify(row.conversation))).size !== rows.length) throw new Error("会话列表重复，未采用。请重新读取。");
     setList({ ...value, conversations: rows });
+    if (after === undefined) setListWanted(null);
   });
-  const readLibraryTarget = (): void => {
+  const reload = (): void => {
+    if (!controlsCurrent()) return;
+    changedInput(); setChosen(null); setTimeline(null); setPicked(null); setListWanted("owed");
+  };
+  const startLibrary = (): void => {
     if (!controlsCurrent() || initialTarget == null) return;
-    changedInput();
+    changedInput(); setChosen(null); setTimeline(null); setPicked(null);
+    setNext({ step: "library", generation: generation.current });
+  };
+  const locate = (): void => {
+    if (initialTarget == null) return;
+    const hint = initialTarget;
     read(async () => {
-      const value = await libraryItem({ namespace_id: initialTarget.namespace_id, event_id: initialTarget.event_id });
+      const value = await libraryItem({ namespace_id: hint.namespace_id, event_id: hint.event_id });
       const item = value.item;
-      if (item.namespace_id !== initialTarget.namespace_id || item.event_id !== initialTarget.event_id || item.conversation_ref !== initialTarget.conversation_ref
+      if (item.namespace_id !== hint.namespace_id || item.event_id !== hint.event_id || item.conversation_ref !== hint.conversation_ref
         || item.venue !== "direct" || item.direction !== "incoming" || item.availability !== "available") throw new Error("这条定位不是当前可用的一对一收到消息，未选入起草。");
       const conversation = { namespace_id: item.namespace_id, conversation_ref: item.conversation_ref };
       const page = await conversationTimeline({ conversation });
@@ -181,43 +299,60 @@ export function DraftConversation({ Confirmation, renderResult, initialTarget }:
       return { item, page, conversation };
     }, ({ item, page, conversation }) => {
       setChosen({ conversation, source: item.source, peer_contact_id: item.sender_contact_id, peer_label: "资料库所选会话", message_count: page.messages.length, last_occurred_at: item.occurred_at ?? "时间未知" });
-      setTimeline(page); setTarget(page.messages.some((row) => row.event_id === initialTarget.event_id) ? initialTarget.event_id : "");
+      // The checked library message is the target even when the first page of
+      // metadata does not list it; the local preview is the next owed step.
+      setTimeline(page); setPicked({ id: hint.event_id, origin: "library" });
+      setNext({ step: "preview", generation: generation.current });
     });
   };
   const choose = (value: Conversation): void => {
     if (!controlsCurrent() || lane.busy || reading || !list?.conversations.includes(value)) return;
-    changedInput(); setChosen(value); setTimeline(null); setTarget("");
-    read(() => conversationTimeline({ conversation: value.conversation }), (page) => {
-      if (!sameConversation(page.conversation, value.conversation)) throw new Error("时间线与所选会话不一致，未显示。");
-      setTimeline(page);
-    });
+    changedInput(); setChosen(value); setTimeline(null); setPicked(null);
+    setNext({ step: "timeline", generation: generation.current, pages: 0, whole: value.message_count <= WHOLE_LIMIT });
   };
-  const moreMessages = (): void => {
+  const openTimeline = (value: Conversation): void => read(() => conversationTimeline({ conversation: value.conversation }), (page) => {
+    if (!sameConversation(page.conversation, value.conversation)) throw new Error("时间线与所选会话不一致，未显示。");
+    setTimeline(page);
+  });
+  const moreMessages = (limit?: number): void => {
     if (!controlsCurrent() || chosen === null || timeline?.next_after_event_id == null) return;
     const expected = chosen;
-    read(() => conversationTimeline({ conversation: expected.conversation, after_event_id: timeline.next_after_event_id! }), (page) => {
+    read(() => conversationTimeline({ conversation: expected.conversation, after_event_id: timeline.next_after_event_id!, ...(limit === undefined ? {} : { limit }) }), (page) => {
       if (!sameConversation(page.conversation, expected.conversation)) throw new Error("时间线与所选会话不一致，未显示。");
       const messages = [...timeline.messages, ...page.messages];
       if (new Set(messages.map((row) => row.event_id)).size !== messages.length) throw new Error("时间线事件重复，未采用。请重新读取。");
       setTimeline({ ...page, messages });
     });
   };
-  const preview = (): void => {
-    if (!controlsCurrent() || chosen === null || !validRange || !timeline?.messages.some((row) => row.event_id === target && row.direction === "incoming" && row.availability === "available")) return;
-    const expected = chosen; const expectedTarget = target; const expectedTimeline = timeline; const expectedList = list;
-    changedInput();
-    perform("prepare", () => selectConversationSegment({ conversation: expected.conversation, target_event_id: expectedTarget, preceding: count }).then((value) => {
+  /** A target is either a replyable message in the metadata already read, or the library message checked by this page. */
+  const previewable = (choice: Picked): boolean => choice.origin === "library"
+    ? initialTarget != null && choice.id === initialTarget.event_id
+    : timeline?.messages.some((row) => row.event_id === choice.id && replyable(row)) === true;
+  const preview = (choice: Picked | null = picked): void => {
+    if (!controlsCurrent() || chosen === null || choice === null || !validRange || !previewable(choice)) return;
+    const expected = chosen; const expectedTarget = choice.id; const expectedTimeline = timeline; const expectedList = list;
+    // The one place the range is decided, for every origin and for automatic and
+    // manual previews alike. `fit` is null when the target is not in the metadata
+    // read (a library target beyond the pages read): then the number is sent as filled in.
+    const wanted = count;
+    const fit = expectedTimeline === null ? null : carriable(expectedTimeline.messages, expectedTarget, wanted);
+    const asked = fit === null ? wanted : fit.preceding;
+    changedInput(); setPicked(choice);
+    // A fragment that was still held is being discarded first; the preview is owed once that has settled.
+    if (draftLane.snapshot().busy) { setNext({ step: "preview", generation: generation.current }); return; }
+    perform("prepare", () => selectConversationSegment({ conversation: expected.conversation, target_event_id: expectedTarget, preceding: asked }).then((value) => {
       if (value.namespace_id !== expected.conversation.namespace_id || value.source !== expected.source || value.contact_id !== expected.peer_contact_id
         || value.target_event_id !== expectedTarget || value.messages.at(-1)?.event_id !== expectedTarget || value.messages.at(-1)?.direction !== "incoming"
-        || value.message_count !== value.messages.length || value.message_count < 1 || value.message_count > count + 1
+        || value.message_count !== value.messages.length || value.message_count < 1 || value.message_count > asked + 1
         || new Set(value.messages.map((row) => row.event_id)).size !== value.messages.length
         || value.total_chars !== value.messages.reduce((sum, row) => sum + Array.from(row.body).length, 0) || value.total_chars > 4000) {
         throw new Error("片段返回的范围或字数与本次选择不一致，未显示。");
       }
       return value;
     }), (value) => {
-      setChosen(expected); setTarget(expectedTarget); setTimeline(expectedTimeline); setList(expectedList);
+      setChosen(expected); setPicked(choice); setTimeline(expectedTimeline); setList(expectedList);
       segmentRef.current = value; setSegment(value); setUsable(true);
+      setShortened(fit === null || fit.stop === null ? null : { wanted, asked, stop: fit.stop });
     }, true);
   };
   const prepare = (original = false, expected?: E1DraftPlan): void => {
@@ -249,15 +384,88 @@ export function DraftConversation({ Confirmation, renderResult, initialTarget }:
       segmentRef.current = null; setUsable(false); setResult(value); setAttempt((previous) => previous + 1);
     });
   };
-  const count = Number(preceding);
-  const validRange = preceding.trim() !== "" && Number.isInteger(count) && count >= 0 && count <= 9;
+  /**
+   * Local reads and the local preview only. This never prepares a model request
+   * and never approves one: those stay behind their own buttons.
+   */
+  const proceed = (): void => {
+    if (reading || lane.busy || draftLane.snapshot().busy) return;
+    if (listWanted === "owed") {
+      // A source write that is still pending would only refuse this read; its
+      // settlement changes the source, which renders again and comes back here.
+      if (scopeCurrent() && !hasPendingSourceChanges()) { setListWanted("reading"); load(); }
+      return;
+    }
+    if (next === null) return;
+    if (next.generation !== generation.current || !controlsCurrent()) { setNext(null); return; }
+    if (next.step === "library") { setNext(null); locate(); return; }
+    if (next.step === "preview") {
+      setNext(null);
+      if (validRange && !lane.uncertain) preview();
+      return;
+    }
+    if (chosen === null) { setNext(null); return; }
+    if (timeline === null) { openTimeline(chosen); return; }
+    if (!next.whole) { setNext(null); return; }
+    if (timeline.next_after_event_id !== null) {
+      if (next.pages >= WHOLE_PAGES) { setNext(null); return; }
+      setNext({ ...next, pages: next.pages + 1 }); moreMessages(WHOLE_PAGE);
+      return;
+    }
+    setNext(null);
+    const latest = [...timeline.messages].reverse().find(replyable);
+    if (latest === undefined) return;
+    const choice: Picked = { id: latest.event_id, origin: "default" };
+    setPicked(choice);
+    if (validRange && !lane.uncertain) preview(choice);
+  };
+  useEffect(() => {
+    if (reading || lane.busy || (listWanted !== "owed" && next === null)) return;
+    let cancelled = false;
+    void Promise.resolve().then(() => { if (!cancelled) proceed(); });
+    return () => { cancelled = true; };
+  });
+  const target = picked?.id ?? "";
+  const working = reading || next !== null || listWanted === "owed";
+  const fetching = reading || listWanted === "owed" || (next !== null && next.step !== "preview");
+  // A read that is owed but cannot start yet: the lane is held, or a source write elsewhere has not settled.
+  const waiting = !reading && (lane.busy || (listWanted === "owed" && hasPendingSourceChanges()));
+  const listed = chosen !== null && list?.conversations.includes(chosen) === true;
+  const basis = segment !== null && picked?.id === segment.target_event_id ? picked.origin : null;
+  const carried = segment === null ? 0 : segment.message_count - 1;
+  // Counts and metadata only, never body text. Shown as long as the fragment it describes is on screen, used up or not.
+  const shortNote = segment === null || shortened === null ? null
+    : carried === shortened.asked
+      ? `这次要的是目标前 ${shortened.wanted} 条，实际带了前 ${carried} 条：${STOPPED[shortened.stop]}。这里只缩短范围，不会跳过它去取更早的消息。`
+      : `这次要的是目标前 ${shortened.wanted} 条，按消息元数据只请求了前 ${shortened.asked} 条：${STOPPED[shortened.stop]}；实际带了前 ${carried} 条。`;
+  const pickedAt = timeline?.messages.findIndex((row) => row.event_id === target) ?? -1;
+  // The default is the latest replyable message; say so when a newer incoming one had to be passed over.
+  const passedOver = picked?.origin === "default" && timeline !== null && pickedAt >= 0
+    && timeline.messages.slice(pickedAt + 1).some((row) => row.direction === "incoming");
+  let timelineNote: ReactNode = null;
+  if (timeline !== null && chosen !== null && !working) {
+    if (picked?.origin === "library" && !timeline.messages.some((row) => row.event_id === picked.id)) {
+      timelineNote = <p>本次目标是资料库所选的那条消息，它不在上面已显示的消息里。改选上面的消息会换掉这个目标。这种情况下算不出它前面能带几条，所以按填写的条数请求；其中有不可用的消息或合计超过 {FRAGMENT_CHARS} 字时，预览会被整段拒绝，可以把条数改小再预览。</p>;
+    } else if (timeline.next_after_event_id !== null && listed && (chosen.message_count > WHOLE_LIMIT || timeline.messages.length >= WHOLE_LIMIT)) {
+      timelineNote = <p>这个会话较长（{chosen.message_count > WHOLE_LIMIT ? `${chosen.message_count} 条` : `超过 ${timeline.messages.length} 条`}），这里从最早的消息开始显示。要回复最近的消息，可以在资料库里找到那条消息，再点“选择这条消息开始回复”。<a href="#/library">去资料库找这条消息</a></p>;
+    } else if (timeline.next_after_event_id !== null && listed && picked === null) {
+      timelineNote = <p>消息还没有读完，所以没有默认选中目标。可以点“继续读取消息元数据”接着读，或重新点一次这个会话。</p>;
+    } else if (timeline.next_after_event_id === null && picked === null && !timeline.messages.some(replyable)) {
+      timelineNote = <p>这个会话里没有正文可用的收到消息，所以没有默认目标，也没有自动预览。</p>;
+    }
+  }
 
   return <WorkspaceLayout sources={<section className="panel" aria-labelledby="conversation-heading">
       <h2 id="conversation-heading">选择已导入的一对一会话</h2>
-      {initialTarget == null ? null : <><p>资料库定位只是一条导航提示，尚未选择任何起草材料。</p><button type="button" disabled={reading || lane.busy} onClick={readLibraryTarget}>读取资料库所选消息</button></>}
-      <p>先选择会话和收到的目标消息，再在本机预览目标及其前面的连续消息。本模式不合并手选记忆、统计或辅助事项。</p>
-      <button type="button" disabled={reading || lane.busy} onClick={() => { if (!controlsCurrent()) return; changedInput(); setChosen(null); setTimeline(null); setTarget(""); load(); }}>读取已导入的一对一会话</button>
-      {reading ? <p role="status">正在读取本地会话元数据…</p> : null}
+      {initialTarget == null ? null : <>
+        {picked?.origin === "library"
+          ? <p>已按资料库定位核对并选中这条消息；改条数后可以重新预览。</p>
+          : <p>资料库定位只是一条导航提示，尚未选择任何起草材料。点下面的按钮才会核对这条消息，并在本机预览它和它前面的连续消息。</p>}
+        <button type="button" disabled={reading || lane.busy} onClick={startLibrary}>读取并预览资料库所选消息</button>
+      </>}
+      <p>{initialTarget == null ? "进入本模式会先读取本机已导入的一对一会话列表。" : "从资料库进入时不会自动读取会话列表。"}点一个不超过 {WHOLE_LIMIT} 条的会话，会默认选中其中最近一条正文可用的收到消息，并在本机预览它和它前面的连续消息；更长的会话先显示最早的一页，不默认选中；可以改选目标或条数后重新预览。本模式不合并手选记忆、统计或辅助事项。</p>
+      <button type="button" disabled={reading || lane.busy} onClick={reload}>读取已导入的一对一会话</button>
+      {fetching ? <p role="status">{waiting ? "正在等上一步操作结束，结束后再读取本地会话元数据…" : "正在读取本地会话元数据…"}</p> : null}
       {list === null ? null : <><p>{list.notice}</p>{list.conversations.length === 0 ? <p>没有可用的一对一会话。</p> : <ul>{list.conversations.map((row) => <li key={JSON.stringify(row.conversation)}>
         <button type="button" disabled={reading || lane.busy} onClick={() => choose(row)}>选择会话：{row.peer_label}（{row.source}）</button>
         <span> {row.message_count} 条；最近 {row.last_occurred_at}</span>
@@ -265,18 +473,24 @@ export function DraftConversation({ Confirmation, renderResult, initialTarget }:
       {chosen === null ? null : <><p>当前会话：{chosen.peer_label}；来源 {chosen.source}。</p><details><summary>会话技术详情</summary><p>命名空间 {chosen.conversation.namespace_id}；会话 {chosen.conversation.conversation_ref}</p></details></>}
       {timeline === null ? null : <><p>{timeline.notice}</p><ul aria-label="会话消息元数据">{timeline.messages.map((row) => <li key={row.event_id}>
         <label><input type="radio" name="conversation-target" aria-label={`目标消息：${row.event_id}`} checked={target === row.event_id}
-          disabled={row.direction !== "incoming" || row.availability !== "available"}
-          onChange={() => { if (!controlsCurrent()) return; changedInput(); setTarget(row.event_id); }} />
+          disabled={!replyable(row)}
+          onChange={() => { if (!controlsCurrent()) return; changedInput(); setPicked({ id: row.event_id, origin: "chosen" }); }} />
           {row.direction === "incoming" ? "对方" : "本人"}；{row.occurred_at}；{row.body_chars ?? "未知"} 字；{AVAILABILITY[row.availability]}</label>
-      </li>)}</ul>{timeline.next_after_event_id === null ? null : <button type="button" disabled={reading || lane.busy} onClick={moreMessages}>继续读取消息元数据</button>}</>}
+      </li>)}</ul>{timeline.next_after_event_id === null ? null : <button type="button" disabled={reading || lane.busy} onClick={() => moreMessages()}>继续读取消息元数据</button>}{timelineNote}</>}
       <label className="field" htmlFor="conversation-preceding">包含目标前面的连续消息条数</label>
       <input id="conversation-preceding" type="number" min={0} max={9} step={1} value={preceding}
         onChange={(event) => { if (!scopeCurrent()) return; changedInput(); setPreceding(event.target.value); }} />
-      <p>默认前 6 条；含目标最多 10 条、4000 个 Unicode 字符。不足时会显示实际范围；中间不可用消息不会被静默跳过。</p>
-      <button type="button" disabled={target === "" || !validRange || reading || lane.busy || lane.uncertain} onClick={preview}>在本机预览所选片段</button>
+      <p>默认前 6 条；含目标最多 10 条、4000 个 Unicode 字符。不足时会显示实际范围；中间不可用消息不会被静默跳过：遇到它，或再带一条合计会超过 4000 字时，只带到那之前，并在“本次用了什么”里写明原因。</p>
+      <button type="button" disabled={picked === null || !validRange || reading || lane.busy || lane.uncertain} onClick={() => preview()}>在本机预览所选片段</button>
     </section>} context={<section className="panel"><h2>本次用了什么</h2>
-      {segment === null ? <p>尚未明确选择材料。先选择收到的消息，再预览连续片段。</p> : <p>已明确选择 {segment.message_count} 条连续消息，共 {segment.total_chars} 个字符。{usable ? "本次选材可用。" : "选材已消费或失效。"}</p>}
-      <h2>为什么用</h2><p>你明确选中的收到消息及紧邻的上文，用于理解这一次回复；不混入其他会话、手选记忆或统计。</p>
+      {segment === null ? <p>还没有在本机预览任何片段，所以还没有选入材料。</p>
+        : <p>{basis === "default" ? "默认选入了" : basis === "library" ? "按资料库所选消息选入了" : basis === "chosen" ? "已明确选择" : "已选入"} {segment.message_count} 条连续消息，共 {segment.total_chars} 个字符。{usable ? "本次选材可用。" : "选材已消费或失效。"}</p>}
+      {shortNote === null ? null : <p>{shortNote}</p>}
+      <h2>为什么用</h2>
+      <p>{picked?.origin === "default" ? `默认选中了最近一条收到的消息及其前面的连续消息，可改选；${passedOver ? "更新的收到消息没有可用正文，所以没有选它；" : ""}`
+        : picked?.origin === "library" ? "你在资料库里选的那条收到消息及紧邻的上文，"
+        : picked?.origin === "chosen" ? "你明确选中的收到消息及紧邻的上文，"
+        : "只用一条收到的消息及紧邻的上文，"}用于理解这一次回复；不混入其他会话、手选记忆或统计。</p>
       <h2>缺什么</h2><p>时间线逐条标记无正文、来源不可用和超限；本地资料不能证明导出范围完整。</p>
       <h2>实际执行了什么</h2><p>{lane.busy ? "操作仍在实际执行；修改输入不会停止物理工作。" : result !== null ? result.source_notice : plan !== null ? "准备已完成，等待你批准；还没有调用模型。" : "还没有生成结果。"}</p>
       <a href="#/library">查证导入范围与来源</a>

@@ -8,10 +8,9 @@ import { setUserEndpoint, type DraftOperationView, type DraftStartRequest } from
 async function prepared(options: FakeCoreOptions = {}) {
   const core = installFakeCore(options); const user = userEvent.setup(); const view = render(<Draft />);
   await user.selectOptions(screen.getByLabelText("输入方式"), "conversation");
-  await user.click(screen.getByRole("button", { name: "读取已导入的一对一会话" }));
+  // The list is read on entry; one click on the conversation previews its default target locally.
   await user.click(await screen.findByRole("button", { name: /选择会话：合成联系人/ }));
-  await user.click(await screen.findByLabelText(`目标消息：${CONVERSATION_TARGET_ID}`));
-  await user.click(screen.getByRole("button", { name: "在本机预览所选片段" }));
+  await waitFor(() => expect(screen.getByLabelText(`目标消息：${CONVERSATION_TARGET_ID}`)).toBeChecked());
   await user.click(await screen.findByRole("button", { name: "用片段准备模型请求" }));
   await screen.findByRole("button", { name: "确认，开始生成" });
   return { core, user, ...view };
@@ -53,9 +52,8 @@ it("开始被核心明确拒绝时释放准入槽，作者可重新选材准备�
   await user.click(screen.getByRole("button", { name: "确认，开始生成" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("本次批准被拒绝");
   await user.click(screen.getByRole("button", { name: "读取已导入的一对一会话" }));
+  // Choosing the conversation again previews its default target; no separate target and preview clicks.
   await user.click(await screen.findByRole("button", { name: /选择会话：合成联系人/ }));
-  await user.click(await screen.findByLabelText(`目标消息：${CONVERSATION_TARGET_ID}`));
-  await user.click(screen.getByRole("button", { name: "在本机预览所选片段" }));
   await user.click(await screen.findByRole("button", { name: "用片段准备模型请求" }));
   expect(await screen.findByRole("button", { name: "确认，开始生成" })).toBeEnabled();
   expect(core.callsTo("start_draft")).toHaveLength(1);

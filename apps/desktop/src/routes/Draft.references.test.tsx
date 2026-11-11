@@ -14,10 +14,9 @@ async function resumed(options: FakeCoreOptions = {}) {
   const core = installFakeCore({ libraryItem: (request) => ({ item: aLibraryItem({ ...request }), body: `当前合成来源 ${request.event_id}`, notice: "当前本机原文" }), ...options });
   const user = userEvent.setup(); const view = render(<App />);
   await user.selectOptions(await screen.findByLabelText("输入方式"), "conversation");
-  await user.click(screen.getByRole("button", { name: "读取已导入的一对一会话" }));
+  // The list is read on entry; one click on the conversation previews its default target locally.
   await user.click(await screen.findByRole("button", { name: /选择会话：合成联系人/ }));
-  await user.click(await screen.findByLabelText(`目标消息：${CONVERSATION_TARGET_ID}`));
-  await user.click(screen.getByRole("button", { name: "在本机预览所选片段" }));
+  await waitFor(() => expect(screen.getByLabelText(`目标消息：${CONVERSATION_TARGET_ID}`)).toBeChecked());
   await user.click(await screen.findByRole("button", { name: "用片段准备模型请求" }));
   await user.click(await screen.findByRole("button", { name: "确认，开始生成" }));
   const operationId = draftOperationFlow.snapshot().operationId!;

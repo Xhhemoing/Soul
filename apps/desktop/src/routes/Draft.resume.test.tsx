@@ -16,10 +16,9 @@ async function prepared(options: FakeCoreOptions = {}) {
   await new Promise<void>((resolve) => window.setTimeout(resolve, 0));
   const core = installFakeCore(options); const user = userEvent.setup(); render(<App />);
   await user.selectOptions(await screen.findByLabelText("输入方式"), "conversation");
-  await user.click(screen.getByRole("button", { name: "读取已导入的一对一会话" }));
+  // The list is read on entry; one click on the conversation previews its default target locally.
   await user.click(await screen.findByRole("button", { name: /选择会话：合成联系人/ }));
-  await user.click(await screen.findByLabelText(`目标消息：${CONVERSATION_TARGET_ID}`));
-  await user.click(screen.getByRole("button", { name: "在本机预览所选片段" }));
+  await waitFor(() => expect(screen.getByLabelText(`目标消息：${CONVERSATION_TARGET_ID}`)).toBeChecked());
   await user.click(await screen.findByRole("button", { name: "用片段准备模型请求" }));
   await screen.findByRole("button", { name: "确认，开始生成" });
   return { core, user };
@@ -97,10 +96,8 @@ it("旧已完成任务不能保护下一轮未批准准备，离页仍实际丢�
   await user.click(screen.getByRole("link", { name: "概览" }));
   await user.click(await screen.findByRole("link", { name: "起草" }));
   await user.selectOptions(await screen.findByLabelText("输入方式"), "conversation");
-  await user.click(screen.getByRole("button", { name: "读取已导入的一对一会话" }));
   await user.click(await screen.findByRole("button", { name: /选择会话：合成联系人/ }));
-  await user.click(await screen.findByLabelText(`目标消息：${CONVERSATION_TARGET_ID}`));
-  await user.click(screen.getByRole("button", { name: "在本机预览所选片段" }));
+  await waitFor(() => expect(screen.getByLabelText(`目标消息：${CONVERSATION_TARGET_ID}`)).toBeChecked());
   await user.click(await screen.findByRole("button", { name: "用片段准备模型请求" }));
   await screen.findByRole("button", { name: "确认，开始生成" });
   const previousDiscards = core.callsTo("discard_draft").length;

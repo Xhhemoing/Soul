@@ -20,15 +20,24 @@ async function page(options: FakeCoreOptions = {}) {
   return { core, user, ...view };
 }
 
+/**
+ * Leaves the target picked with nothing previewed, so the explicit preview
+ * button is what gets exercised. The list is read on entry and clicking a
+ * conversation previews its default target, unless the range is invalid at
+ * that moment; the range is put back to its default afterwards.
+ */
 async function target(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(screen.getByRole("button", { name: "读取已导入的一对一会话" }));
+  const range = screen.getByLabelText("包含目标前面的连续消息条数");
+  await screen.findByRole("button", { name: /选择会话：合成联系人/ });
+  fireEvent.change(range, { target: { value: "10" } });
   await user.click(await screen.findByRole("button", { name: /选择会话：合成联系人/ }));
-  await user.click(await screen.findByLabelText(`目标消息：${CONVERSATION_TARGET_ID}`));
+  await waitFor(() => expect(screen.getByLabelText(`目标消息：${CONVERSATION_TARGET_ID}`)).toBeChecked());
+  fireEvent.change(range, { target: { value: "6" } });
 }
 
+/** One click on the conversation reads its metadata and previews the default target locally. */
 async function preview(user: ReturnType<typeof userEvent.setup>) {
-  await target(user);
-  await user.click(screen.getByRole("button", { name: "在本机预览所选片段" }));
+  await user.click(await screen.findByRole("button", { name: /选择会话：合成联系人/ }));
   return screen.findByRole("heading", { name: "仅在本机查看的会话原文" });
 }
 
@@ -51,15 +60,19 @@ describe("从已导入的一对一会话起草", () => {
 
   it("默认前6条，先只读metadata；明确预览后显示完整本地片段，准备只交selection_id", async () => {
     const network = forbidNetwork(); const { core, user } = await page();
+    expect(screen.getByLabelText("包含目标前面的连续消息条数")).toHaveValue(6);
     await target(user);
     expect(screen.getByLabelText("包含目标前面的连续消息条数")).toHaveValue(6);
     expect(screen.queryByText("合成我先确认时间")).toBeNull();
     expect(core.callsTo("select_conversation_segment")).toHaveLength(0);
     await user.click(screen.getByRole("button", { name: "在本机预览所选片段" }));
     expect(await screen.findByText("合成我先确认时间")).toBeVisible();
+    // Six are asked for; the metadata lists one message before the target, so one is requested.
     expect(core.callsTo("select_conversation_segment")[0]?.payload).toEqual({ request: {
-      conversation: CONVERSATION_KEY, target_event_id: CONVERSATION_TARGET_ID, preceding: 6,
+      conversation: CONVERSATION_KEY, target_event_id: CONVERSATION_TARGET_ID, preceding: 1,
     } });
+    expect(screen.getByLabelText("包含目标前面的连续消息条数")).toHaveValue(6);
+    expect(screen.queryByText(/这次要的是目标前/)).toBeNull();
     expect(screen.getByText(/实际包含 2 条/)).toBeVisible();
     await user.click(screen.getByRole("button", { name: "用片段准备模型请求" }));
     expect(await screen.findByTestId("e1-body-preview")).toHaveTextContent("[本次片段正文默认占位]");
@@ -135,15 +148,17 @@ describe("从已导入的一对一会话起草", () => {
 
   it("会话和时间线分页使用核心cursor并保留返回顺序，不自动读正文", async () => {
     const nextEvent = "0192f000-0000-7000-8000-00000000cc04";
+    // Only a conversation longer than 250 messages is still paged by hand; a
+    // shorter one is read to the end and previewed (Draft.conversationFlow).
+    // The first page of the list is read on entry, without a click.
     const { core, user } = await page({
       listingConversations: (request) => request.after === undefined
-        ? aConversationList({ next_cursor: "next-conversation" })
+        ? aConversationList({ conversations: [{ ...aConversationList().conversations[0]!, message_count: 300 }], next_cursor: "next-conversation" })
         : aConversationList({ conversations: [] }),
       readingConversationTimeline: (request) => request.after_event_id === undefined
         ? aConversationTimeline({ next_after_event_id: CONVERSATION_TARGET_ID })
         : aConversationTimeline({ messages: [{ event_id: nextEvent, occurred_at: "2026-10-24T10:01:00Z", direction: "incoming", body_chars: 8, availability: "available" }] }),
     });
-    await user.click(screen.getByRole("button", { name: "读取已导入的一对一会话" }));
     await user.click(await screen.findByRole("button", { name: "继续读取会话" }));
     await user.click(screen.getByRole("button", { name: /选择会话：合成联系人/ }));
     await user.click(await screen.findByRole("button", { name: "继续读取消息元数据" }));
