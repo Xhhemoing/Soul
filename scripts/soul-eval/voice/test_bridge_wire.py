@@ -30,6 +30,8 @@ class WireTests(unittest.TestCase):
         self.raw_response = None
         self.usage_extra = {}
         self.close_connection_early = False
+        # The status line and headers arrive, the announced body does not, and the connection closes.
+        self.cut_body_short = False
         self.redirect_to = None
         outer = self
 
@@ -56,10 +58,12 @@ class WireTests(unittest.TestCase):
                                               **outer.usage_extra}}).encode())
                 self.send_response(outer.status)
                 self.send_header('Content-Type', 'application/json')
-                self.send_header('Content-Length', str(len(body)))
+                self.send_header('Content-Length', str(len(body) + (64 if outer.cut_body_short else 0)))
                 if outer.redirect_to is not None:
                     self.send_header('Location', outer.redirect_to)
                 self.end_headers()
+                if outer.cut_body_short:
+                    self.close_connection = True
                 try:
                     self.wfile.write(body)
                 except (BrokenPipeError, ConnectionResetError):
@@ -194,6 +198,59 @@ class WireTests(unittest.TestCase):
         self.assertIn(value['error']['transport_detail'],
                       ('incomplete_message', 'channel_closed', 'unexpected_eof', 'unknown'))
         self.assertNotIn(self.endpoint, json.dumps(value))
+
+    def test_a_closed_response_is_held_and_the_same_request_is_sent_again_after_the_cooldown(self):
+        self.close_connection_early = True
+        waits = []
+
+        def cooled(seconds):
+            waits.append(seconds)
+            self.close_connection_early = False
+
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            budget = Budget(200000, folder / 'ledger.jsonl')
+            bridge = Bridge(BINARY, budget, folder, self.endpoint, sleep=cooled)
+            reply = bridge.call({'case_id': 'c1'}, 'blind', {'A': '合成甲', 'B': '合成乙'})
+            self.assertEqual({'human': 'A'}, json.loads(reply))
+            ledger = [json.loads(line) for line in (folder / 'ledger.jsonl').read_text(encoding='utf-8').splitlines()]
+            self.assertEqual([('dispatch_reserved', 'blind-00001'), ('transport_failed', 'blind-00001'),
+                              ('dispatch_reserved', 'blind-00002'), ('result', 'blind-00002')],
+                             [(event['event'], event['operation']) for event in ledger])
+            held = ledger[0]['tokens']
+            self.assertEqual((held, held, held, 14), tuple(event['tokens'] for event in ledger))
+            self.assertEqual((14, 0, held, False), (budget.used, budget.reserved, budget.held, budget.stopped))
+            first = json.loads((folder / '00001-response.json').read_text(encoding='utf-8'))
+            self.assertEqual((False, 'TRANSPORT_FAILED', None, None),
+                             (first['ok'], first['code'], first['usage'], first['http_status']))
+            # The connection closed before any response began: this is what the runner sends again.
+            self.assertIn(first['error']['transport_phase'], ('connect', 'unknown'))
+        self.assertEqual([30], waits)
+        # The same redacted body went to the same path twice; nothing else was sent.
+        self.assertEqual(2, len(self.requests))
+        self.assertEqual(self.requests[0], self.requests[1])
+
+    def test_a_refused_status_whose_body_is_cut_short_stops_the_runner_without_another_socket(self):
+        # soul-egress reads the body before it looks at the status, so the 401 is lost and the bridge reports
+        # a transport failure in the response phase. The runner does not take that for "no reply" (D134).
+        self.status, self.cut_body_short = 401, True
+        waits = []
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            budget = Budget(200000, folder / 'ledger.jsonl')
+            bridge = Bridge(BINARY, budget, folder, self.endpoint, sleep=waits.append)
+            with self.assertRaisesRegex(StopRun, '^TRANSPORT_FAILED$'):
+                bridge.call({'case_id': 'c1'}, 'blind', {'A': '合成甲', 'B': '合成乙'})
+            with self.assertRaisesRegex(StopRun, '^RUN_ALREADY_STOPPED$'):
+                bridge.call({'case_id': 'c1'}, 'blind', {'A': '合成甲', 'B': '合成乙'})
+            first = json.loads((folder / '00001-response.json').read_text(encoding='utf-8'))
+            self.assertEqual(('TRANSPORT_FAILED', None, None, 'response'),
+                             (first['code'], first['usage'], first['http_status'], first['error']['transport_phase']))
+            ledger = [json.loads(line) for line in (folder / 'ledger.jsonl').read_text(encoding='utf-8').splitlines()]
+            self.assertEqual(['dispatch_reserved', 'stop'], [event['event'] for event in ledger])
+            self.assertEqual((0, ledger[0]['tokens'], 0, True), (budget.used, budget.reserved, budget.held, budget.stopped))
+            self.assertFalse((folder / '00002-request.json').exists())
+        self.assertEqual((1, []), (len(self.requests), waits))
 
     def test_cross_origin_redirect_is_refused_without_following_it(self):
         self.status = 302

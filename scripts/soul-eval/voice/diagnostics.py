@@ -26,27 +26,34 @@ def _ledger(folder):
             encoding='utf-8').splitlines() if line.strip()]
     except (OSError, ValueError):
         raise ValueError('INVALID_DIAGNOSTIC_LEDGER') from None
-    dispatches, seen, settled = [], set(), set()
+    dispatches, seen, settled, unanswered = [], set(), set(), set()
     for event in events:
-        if event.get('event') not in ('dispatch_reserved', 'result'):
+        if event.get('event') not in ('dispatch_reserved', 'result', 'transport_failed'):
             continue
         match = re.fullmatch(r'blind-([0-9]{5,})', event.get('operation', ''))
         if not match or not isinstance(event.get('case_id'), str):
             raise ValueError('INVALID_CALIBRATION_DISPATCH')
         index = int(match.group(1))
         if event['event'] == 'dispatch_reserved':
-            if index in seen or (dispatches and index <= dispatches[-1]['index']):
+            # Against every number seen: one that got no reply is no longer the last of `dispatches`.
+            if seen and index <= max(seen):
                 raise ValueError('INVALID_CALIBRATION_ORDER')
             seen.add(index)
             dispatches.append({'index': index, 'case_id': event['case_id']})
         else:
-            if index not in seen or index in settled:
+            if index not in seen or index in settled or index in unanswered:
                 raise ValueError('INVALID_CALIBRATION_SETTLEMENT')
             item = next(row for row in dispatches if row['index'] == index)
             if item['case_id'] != event['case_id']:
                 raise ValueError('INVALID_CALIBRATION_SETTLEMENT')
-            settled.add(index)
-    return dispatches, settled
+            if event['event'] == 'transport_failed':
+                # D134: this dispatch got no reply. The same request sent again under the next number
+                # stands in its place, so pairs and the seed bit per pair stay as without it.
+                unanswered.add(index)
+                dispatches.remove(item)
+            else:
+                settled.add(index)
+    return dispatches, settled, unanswered
 
 
 def _response(folder, index):
@@ -81,7 +88,7 @@ def restore_run(folder):
     folder = Path(folder)
     report = _read(folder / 'calibration.json')
     recorded = report['rows']
-    dispatches, settled = _ledger(folder)
+    dispatches, settled, unanswered = _ledger(folder)
     rng, rows, incomplete = random.Random(20261030), [], []
     position = 0
     while position < len(dispatches):
@@ -128,7 +135,8 @@ def restore_run(folder):
     if len(rows) != len(recorded):
         raise ValueError('CALIBRATION_ROW_MISMATCH')
     choices = [row[key] for row in rows for key in ('first_choice', 'second_choice')]
-    counts = {'dispatches': len(dispatches), 'complete_pairs': len(rows),
+    # `dispatches` are the requests that stand for a judgment; one that got no reply (D134) is counted apart.
+    counts = {'dispatches': len(dispatches), 'unanswered_dispatches': len(unanswered), 'complete_pairs': len(rows),
               'incomplete_pairs': len(incomplete), 'choice_A': choices.count('A'),
               'choice_B': choices.count('B'), 'first_A': sum(r['first_choice'] == 'A' for r in rows),
               'second_A': sum(r['second_choice'] == 'A' for r in rows),
@@ -222,11 +230,12 @@ def summarize_usage(folder):
     usage has a separate count. Historic Rust EndpointUsage discarded reasoning,
     so missing reasoning cannot be recovered from completion or visible text.
     Request length distributions include pending dispatches; usage distributions
-    only include numeric fields actually saved. Common cases use IDs, never the
+    only include numeric fields actually saved. A dispatch that got no reply (D134)
+    is left out: the same request sent again is counted. Common cases use IDs, never the
     first N calls, and keep original call indices.
     """
     folder = Path(folder)
-    dispatches, _ = _ledger(folder)
+    dispatches, _, _ = _ledger(folder)
     own_cases = {row['case_id'] for row in _read(folder / 'calibration.json')['rows']}
     peer = folder if folder.name == 'calibration-02' else folder.parent / 'calibration-02'
     common_cases = own_cases & {row['case_id'] for row in _read(peer / 'calibration.json')['rows']}

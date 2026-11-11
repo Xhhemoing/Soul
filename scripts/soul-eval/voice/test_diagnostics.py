@@ -15,33 +15,38 @@ class DiagnosticTests(unittest.TestCase):
     def write(self, path, value):
         path.write_text(json.dumps(value, ensure_ascii=False), encoding='utf-8')
 
-    def run_folder(self, name, pairs, pending=False):
+    def run_folder(self, name, pairs, pending=False, unanswered=()):
+        """``unanswered`` holds (pair, 0 or 1): that request first got no reply and was sent again (D134)."""
         folder = self.root / name
         folder.mkdir()
-        ledger, rows = [], []
+        ledger, rows, number = [], [], 0
         for i, (case_id, alternate, first, second) in enumerate(pairs):
             rows.append({'case_id': case_id, 'contact_hash': f'hash-{case_id}',
                          'fool': int(first == alternate),
                          'swap_consistent': int(first != second)})
             for offset, selected in enumerate((first, second)):
-                number = i * 2 + offset + 1
-                operation = f'blind-{number:05d}'
-                ledger.extend([{'event': 'dispatch_reserved', 'case_id': case_id,
-                                'operation': operation, 'tokens': 9000},
-                               {'event': 'result', 'case_id': case_id,
-                                'operation': operation, 'tokens': 11}])
                 material = {'context': [{'speaker': 'peer_0', 'text': '上下'}],
                             'A': '甲' if not offset else '乙',
                             'B': '乙' if not offset else '甲'}
-                self.write(folder / f'{number:05d}-request.json',
-                           {'operation': 'blind', 'material': material,
-                            'completion_limit': 2048})
-                self.write(folder / f'{number:05d}-response.json',
-                           {'ok': True, 'text': json.dumps({'human': selected}),
-                            'usage': {'prompt_tokens': 10, 'completion_tokens': 1,
-                                      'cached_tokens': None}})
+                for answered in ((False, True) if (i, offset) in unanswered else (True,)):
+                    number += 1
+                    operation = f'blind-{number:05d}'
+                    ledger.extend([{'event': 'dispatch_reserved', 'case_id': case_id,
+                                    'operation': operation, 'tokens': 9000},
+                                   {'event': 'result', 'case_id': case_id,
+                                    'operation': operation, 'tokens': 11} if answered else
+                                   {'event': 'transport_failed', 'case_id': case_id,
+                                    'operation': operation, 'tokens': 9000}])
+                    self.write(folder / f'{number:05d}-request.json',
+                               {'operation': 'blind', 'material': material,
+                                'completion_limit': 2048})
+                    self.write(folder / f'{number:05d}-response.json',
+                               {'ok': True, 'text': json.dumps({'human': selected}),
+                                'usage': {'prompt_tokens': 10, 'completion_tokens': 1,
+                                          'cached_tokens': None}} if answered else
+                               {'ok': False, 'code': 'TRANSPORT_FAILED', 'scoreable': False, 'usage': None})
         if pending:
-            number = len(pairs) * 2 + 1
+            number += 1
             ledger.append({'event': 'dispatch_reserved', 'case_id': 'pending',
                            'operation': f'blind-{number:05d}', 'tokens': 9000})
             self.write(folder / f'{number:05d}-request.json',
@@ -102,6 +107,72 @@ class DiagnosticTests(unittest.TestCase):
         self.assertEqual(summary['dispatches'], 3)
         self.assertEqual(summary['usage_missing'], 1)
         self.assertEqual(summary['input']['n'], 2)
+
+    def test_a_dispatch_without_a_reply_is_left_out_and_the_request_sent_again_takes_its_place(self):
+        pairs = [('c1', 'A', 'A', 'B'), ('c2', 'B', 'A', 'B'), ('c3', 'A', 'A', 'A')]
+        clean = diagnostics.restore_run(self.run_folder('calibration-02', pairs))
+        folder = self.run_folder('calibration-03', pairs, unanswered={(0, 0), (1, 1), (2, 1)})
+        result = diagnostics.restore_run(folder)
+        self.assertEqual([(2, 3), (4, 6), (7, 9)], [(row['first_request_index'], row['second_request_index'])
+                                                    for row in result['rows']])
+
+        def judgments(rows):
+            return [{key: value for key, value in row.items() if not key.endswith('request_index')} for row in rows]
+
+        # One seed bit per pair, as without the unanswered dispatches: the same identities and choices.
+        self.assertEqual(judgments(clean['rows']), judgments(result['rows']))
+        # `dispatches` are the requests that stand for a judgment; the ones that got no reply are counted apart.
+        self.assertEqual((6, 3, 3, 0), tuple(result['counts'][key] for key in (
+            'dispatches', 'unanswered_dispatches', 'complete_pairs', 'incomplete_pairs')))
+        self.assertEqual(0, clean['counts']['unanswered_dispatches'])
+        self.assertEqual([], result['incomplete_pairs'])
+        summary = diagnostics.summarize_usage(folder)['all']
+        self.assertEqual((6, 0, 6), (summary['dispatches'], summary['usage_missing'], summary['input']['n']))
+
+    def test_a_no_reply_line_must_name_one_unsettled_dispatch_of_its_case(self):
+        def no_reply(number, case_id):
+            return {'event': 'transport_failed', 'case_id': case_id, 'operation': f'blind-{number:05d}', 'tokens': 9000}
+
+        answer = {'event': 'result', 'case_id': 'pending', 'operation': 'blind-00003', 'tokens': 11}
+        for name, lines, code in (
+                ('never dispatched', [no_reply(4, 'pending')], 'INVALID_CALIBRATION_SETTLEMENT'),
+                ('already answered', [no_reply(1, 'c1')], 'INVALID_CALIBRATION_SETTLEMENT'),
+                ('another case', [no_reply(3, 'c1')], 'INVALID_CALIBRATION_SETTLEMENT'),
+                ('named twice', [no_reply(3, 'pending')] * 2, 'INVALID_CALIBRATION_SETTLEMENT'),
+                ('answered afterwards', [no_reply(3, 'pending'), answer], 'INVALID_CALIBRATION_SETTLEMENT'),
+                ('not a judge request', [{**no_reply(3, 'pending'), 'operation': 'draft-00003'}],
+                 'INVALID_CALIBRATION_DISPATCH')):
+            with self.subTest(name):
+                folder = self.run_folder(f'calibration-{name}', [('c1', 'A', 'A', 'B')], pending=True)
+                with (folder / 'ledger.jsonl').open('a', encoding='utf-8') as stream:
+                    stream.write(''.join(json.dumps(row) + '\n' for row in lines))
+                with self.assertRaisesRegex(ValueError, f'^{code}$'):
+                    diagnostics.restore_run(folder)
+        # Named once, the pending dispatch is left out like any other that got no reply.
+        folder = self.run_folder('calibration-once', [('c1', 'A', 'A', 'B')], pending=True)
+        with (folder / 'ledger.jsonl').open('a', encoding='utf-8') as stream:
+            stream.write(json.dumps(no_reply(3, 'pending')) + '\n')
+        self.assertEqual((2, 1, 1, 0), tuple(diagnostics.restore_run(folder)['counts'][key] for key in (
+            'dispatches', 'unanswered_dispatches', 'complete_pairs', 'incomplete_pairs')))
+
+    def test_a_dispatch_numbered_below_one_that_got_no_reply_is_out_of_order(self):
+        def reserved(number):
+            return {'event': 'dispatch_reserved', 'case_id': 'c2', 'operation': f'blind-{number:05d}', 'tokens': 9000}
+
+        failed = {'event': 'transport_failed', 'case_id': 'c2', 'operation': 'blind-00005', 'tokens': 9000}
+        for name, lines, code in (('below it', [reserved(5), failed, reserved(4)], 'INVALID_CALIBRATION_ORDER'),
+                                  ('its own number again', [reserved(5), failed, reserved(5)], 'INVALID_CALIBRATION_ORDER'),
+                                  ('above it', [reserved(5), failed, reserved(6)], None)):
+            with self.subTest(name):
+                folder = self.run_folder(f'calibration-{name}', [('c1', 'A', 'A', 'B')])
+                with (folder / 'ledger.jsonl').open('a', encoding='utf-8') as stream:
+                    stream.write(''.join(json.dumps(row) + '\n' for row in lines))
+                if code is None:
+                    self.assertEqual((3, 1), tuple(diagnostics.restore_run(folder)['counts'][key] for key in (
+                        'dispatches', 'unanswered_dispatches')))
+                else:
+                    with self.assertRaisesRegex(ValueError, f'^{code}$'):
+                        diagnostics.restore_run(folder)
 
     def test_missing_completed_response_cannot_hide_behind_report_row(self):
         folder = self.run_folder('calibration-02', [('c1', 'A', 'A', 'B')])

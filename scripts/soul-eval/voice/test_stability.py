@@ -689,7 +689,8 @@ class StageCommandTests(unittest.TestCase):
         completion = self.completion('calibration-03-r2')
         self.assertEqual(('completed', 'D4', 0), (completion['status'], completion['stage'], completion['new_calls']))
         self.assertNotIn('credential_source', completion)
-        self.assertEqual({'tokens': 240 * 4900, 'reserved': 0, 'max_tokens': 1500000, 'calls': 240,
+        self.assertEqual({'tokens': 240 * 4900, 'reserved': 0, 'held': 0, 'max_tokens': 1500000, 'calls': 240,
+                          'dispatches': 240, 'transport_failures': 0, 'consecutive_transport_failures': 0,
                           'stopped': False, 'stop_code': None}, completion['session']['ledger'])
         self.assertEqual(dict.fromkeys(('D1', 'D2', 'D3', 'D4'), 'completed'), completion['session']['stages'])
         self.assertEqual(completion['session']['ledger'], report['session_ledger'])
@@ -807,7 +808,8 @@ class StageCommandTests(unittest.TestCase):
         self.usage = {'prompt_tokens': 70000, 'completion_tokens': 1}
         self.assertEqual((2, 'DIAGNOSTIC_STOPPED USAGE_EXCEEDED_RESERVATION\n'), self.stage('D3', 'calibration-03-r2'))
         session = self.completion('calibration-03-r2')['session']
-        self.assertEqual({'tokens': 40 * 4900 + 70001, 'reserved': 0, 'max_tokens': 1500000, 'calls': 41,
+        self.assertEqual({'tokens': 40 * 4900 + 70001, 'reserved': 0, 'held': 0, 'max_tokens': 1500000, 'calls': 41,
+                          'dispatches': 41, 'transport_failures': 0, 'consecutive_transport_failures': 0,
                           'stopped': True, 'stop_code': 'USAGE_EXCEEDED_RESERVATION'}, session['ledger'])
         self.assertEqual({'D2': 'completed', 'D3': 'running'}, session['stages'])
         self.usage = {'prompt_tokens': 4000, 'completion_tokens': 900}

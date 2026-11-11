@@ -5,10 +5,13 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import time
 
 from build_sets import BuildSetsError, _instant, _output_path, _unique_object
 
 AUTHOR_TOKEN_LIMIT = 3_000_000
+# D134: a dispatch that got no reply is sent again after this many seconds.
+TRANSPORT_COOLDOWN_SECONDS = 30
 BRIDGE_FAILURE_CODES = frozenset({
     'HTTP_401', 'HTTP_ERROR', 'APPROVAL_REFUSED', 'TRANSPORT_FAILED',
     'REPLY_INVALID', 'CREDENTIAL_UNAVAILABLE', 'CREDENTIAL_ECHO_REFUSED',
@@ -38,6 +41,31 @@ def write_json(path, value):
         os.fsync(stream.fileno())
 
 
+def transport_stop(dispatches, failures, streak):
+    """D134: the fixed code that ends the run, with the thresholds of the main stack's dispatch policy."""
+    if streak >= 3:
+        return 'CONSECUTIVE_TRANSPORT_FAILURES'
+    if dispatches >= 20 and 10 * failures > dispatches:
+        return 'TRANSPORT_FAILURE_RATE'
+    return None
+
+
+def unanswered(value):
+    """D134: the only failure that is sent again. The bridge reports a transport failure with no usage and no
+    status, and soul-egress places it while connecting ("connect") or before a whole response head was read
+    ("unknown"). A failure in the response phase is not one: the status line had arrived and is lost with the
+    body, and it may have been a 401. Nor are bytes that came back and were not a response head.
+
+    "unknown" cannot tell a connection that closed with nothing from one that closed part-way through the
+    head, so a status line that was cut off is sent again too, until three in a row stop the run (N-13)."""
+    error = value.get('error')
+    return (value.get('ok') is False and value.get('code') == 'TRANSPORT_FAILED'
+            and value.get('usage') is None and value.get('http_status') is None and isinstance(error, dict)
+            and error.get('http_status') is None and error.get('status') is None
+            and error.get('transport_phase') in ('connect', 'unknown')
+            and error.get('transport_detail') not in ('http_parse', 'http_parse_status'))
+
+
 class Budget:
     def __init__(self, maximum, ledger):
         if type(maximum) is not int or not 1 <= maximum <= AUTHOR_TOKEN_LIMIT:
@@ -45,6 +73,8 @@ class Budget:
         self.maximum, self.ledger = maximum, Path(ledger)
         self.used, self.reserved, self.stopped = 0, 0, False
         self.pending = {}
+        # D134: `held` is every reservation of a dispatch that got no reply; it is never released.
+        self.held = self.dispatches = self.transport_failures = self.consecutive_transport_failures = 0
 
     def record(self, value):
         with self.ledger.open('a', encoding='utf-8', newline='\n') as stream:
@@ -55,7 +85,7 @@ class Budget:
     def stop(self, code):
         self.stopped = True
         self.record({'event': 'stop', 'code': code, 'used': self.used,
-                     'reserved': self.reserved, 'max_tokens': self.maximum})
+                     'reserved': self.reserved, 'held': self.held, 'max_tokens': self.maximum})
         raise StopRun(code)
 
     def reserve(self, case_id, operation, amount):
@@ -63,13 +93,14 @@ class Budget:
             raise StopRun('RUN_ALREADY_STOPPED')
         if type(amount) is not int or amount <= 0 or (case_id, operation) in self.pending:
             self.stop('INVALID_RESERVATION')
-        if self.used + self.reserved + amount > self.maximum:
+        if self.used + self.held + self.reserved + amount > self.maximum:
             self.stop('TOKEN_LIMIT_BEFORE_DISPATCH')
         # Write/flush/sync succeeds before the caller is allowed to create the process.
         self.record({'event': 'dispatch_reserved', 'case_id': case_id,
                      'operation': operation, 'tokens': amount})
         self.pending[case_id, operation] = amount
         self.reserved += amount
+        self.dispatches += 1
 
     def settle(self, case_id, operation, amount):
         reserved = self.pending.get((case_id, operation))
@@ -79,8 +110,32 @@ class Budget:
                      'tokens': amount})
         self.used += amount
         self.reserved -= self.pending.pop((case_id, operation))
-        if amount > reserved or self.used + self.reserved > self.maximum:
+        # D134: a reply whose usage came back ends a run of dispatches that got none.
+        self.consecutive_transport_failures = 0
+        if amount > reserved or self.used + self.held + self.reserved > self.maximum:
             self.stop('USAGE_EXCEEDED_RESERVATION')
+        self.judge_transport()
+
+    def transport_failed(self, case_id, operation):
+        """D134: no reply came back. The whole reservation stays held; too many such dispatches stop the run."""
+        amount = self.pending.get((case_id, operation))
+        if amount is None:
+            self.stop('INVALID_USAGE')
+        # Write/flush/sync succeeds before the caller is allowed to wait and send the request again.
+        self.record({'event': 'transport_failed', 'case_id': case_id, 'operation': operation,
+                     'tokens': amount})
+        self.reserved -= self.pending.pop((case_id, operation))
+        self.held += amount
+        self.transport_failures += 1
+        self.consecutive_transport_failures += 1
+        self.judge_transport()
+
+    def judge_transport(self):
+        """Judged once the outcome of a dispatch is in the ledger, answered or not, as the main stack does:
+        an answered twentieth dispatch stops the run when more than a tenth before it got no reply."""
+        code = transport_stop(self.dispatches, self.transport_failures, self.consecutive_transport_failures)
+        if code:
+            self.stop(code)
 
 
 def settle_response(budget, case_id, operation, value):
@@ -96,6 +151,10 @@ def settle_response(budget, case_id, operation, value):
         budget.settle(case_id, operation, usage['prompt_tokens'] + usage['completion_tokens'])
     if value.get('ok') is not True:
         code = value.get('code')
+        if unanswered(value):
+            # D134: nothing came back. Nothing is returned; Bridge.call sends the request again.
+            budget.transport_failed(case_id, operation)
+            return None
         budget.stop(code if isinstance(code, str) and code in BRIDGE_FAILURE_CODES else 'BRIDGE_FAILED')
     if not known_usage:
         budget.stop('USAGE_UNKNOWN')
@@ -142,7 +201,7 @@ def load_identifiers(filename):
 
 
 class Bridge:
-    def __init__(self, binary, budget, folder, synthetic_endpoint=None, endpoint=None, identifiers=None):
+    def __init__(self, binary, budget, folder, synthetic_endpoint=None, endpoint=None, identifiers=None, sleep=None):
         if endpoint and not synthetic_endpoint and identifiers is None:
             raise ValueError('IDENTIFIERS_REQUIRED')
         self.identifiers = validate_identifiers(
@@ -152,6 +211,7 @@ class Bridge:
         self.endpoint = endpoint
         self.credential_source = credential_source()
         self.count = 0
+        self.sleep = sleep or time.sleep
 
     def invoke(self, request, dispatch):
         command = [self.binary, '--dispatch' if dispatch else '--prepare']
@@ -169,6 +229,13 @@ class Bridge:
             self.budget.stop('BRIDGE_PROCESS_FAILED')
 
     def call(self, case, operation, material):
+        # D134: a dispatch that got no reply is sent again unchanged after the cooldown, as a new numbered
+        # request with a new preparation and reservation. Every other failure has already stopped the run.
+        while (text := self.attempt(case, operation, material)) is None:
+            self.sleep(TRANSPORT_COOLDOWN_SECONDS)
+        return text
+
+    def attempt(self, case, operation, material):
         if self.budget.stopped:
             raise StopRun('RUN_ALREADY_STOPPED')
         self.count += 1
@@ -244,6 +311,8 @@ def main(argv=None):
                 raise StopRun('CALIBRATION_MODEL_MISMATCH')
             evaluate(cases, history, args.variants, bridge, folder, args.split)
         write_json(folder / 'completion.json', {'status': 'completed', 'tokens': budget.used,
+                                               'held': budget.held, 'dispatches': budget.dispatches,
+                                               'transport_failures': budget.transport_failures,
                                                'max_tokens': budget.maximum,
                                                'credential_source': credential_source()})
         return 0
@@ -253,6 +322,9 @@ def main(argv=None):
             write_json(folder / 'completion.json', {'status': 'stopped', 'code': code,
                 'tokens': budget.used if budget else None,
                 'reserved': budget.reserved if budget else None,
+                'held': budget.held if budget else None,
+                'dispatches': budget.dispatches if budget else None,
+                'transport_failures': budget.transport_failures if budget else None,
                 'credential_source': credential_source()})
         sys.stderr.write(f'EVALUATION_STOPPED {code}\n')
         return 2

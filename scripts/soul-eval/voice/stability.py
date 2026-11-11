@@ -13,7 +13,7 @@ from build_sets import _output_path, contact_ids
 from diagnostics import restore_run
 from evaluation import PRIMARY_JUDGE, blind_material, calibration_pairs, choice, context_material
 from run import (AUTHOR_TOKEN_LIMIT, BRIDGE_FAILURE_CODES, Bridge, Budget, StopRun, credential_source,
-                 load_identifiers, past_history, read_jsonl, write_json)
+                 load_identifiers, past_history, read_jsonl, transport_stop, write_json)
 
 SESSION_LIMIT = 1_500_000
 LAB = Path('E:/SoulVoiceLab/20261030')
@@ -65,30 +65,45 @@ def ledger_state(ledger, maximum=SESSION_LIMIT):
     if not events or events[0] != {'event':'session','max_tokens':maximum}:
         raise ValueError('SESSION_LIMIT_CHANGED')
     pending,seen,used,stops,exceeded={},set(),0,[],False
+    held=failures=streak=0
+    crossed=None
     for event in events[1:]:
         kind=event.get('event')
         if kind=='stop':
             code=event.get('code')
             stops.append(code if isinstance(code,str) and re.fullmatch('[A-Z0-9_]{1,64}',code) else 'INVALID_STOP_CODE')
             continue
-        if kind not in ('dispatch_reserved','result'):raise ValueError('INVALID_SESSION_LEDGER')
+        if kind not in ('dispatch_reserved','result','transport_failed'):raise ValueError('INVALID_SESSION_LEDGER')
         key=(event.get('case_id'),event.get('operation'))
         amount=event.get('tokens')
         if not all(isinstance(x,str) for x in key) or type(amount) is not int or amount<0:
             raise ValueError('INVALID_SESSION_LEDGER')
         if kind=='dispatch_reserved':
-            if key in seen or amount<=0 or used+sum(pending.values())+amount>maximum:
+            if key in seen or amount<=0 or used+held+sum(pending.values())+amount>maximum:
                 raise ValueError('INVALID_SESSION_LEDGER')
             pending[key]=amount
             seen.add(key)
+        elif kind=='transport_failed':
+            # D134: no reply came back; the whole reservation, and nothing else, moves from pending to held.
+            if pending.get(key)!=amount:
+                raise ValueError('INVALID_SESSION_LEDGER')
+            held+=pending.pop(key)
+            failures+=1
+            streak+=1
         else:
             if key not in pending:
                 raise ValueError('INVALID_SESSION_LEDGER')
             # Budget.settle records usage above the reservation before it stops the run.
             exceeded=amount>pending.pop(key) or exceeded
             used+=amount
+            streak=0
+        # The budget records the outcome of a dispatch, answered or not, before it judges D134's thresholds
+        # and stops the run; the first threshold passed stays.
+        if kind!='dispatch_reserved':crossed=crossed or transport_stop(len(seen),failures,streak)
     if exceeded or used>maximum:stops=stops or ['USAGE_EXCEEDED_RESERVATION']
-    return {'tokens':used,'reserved':sum(pending.values()),'max_tokens':maximum,'calls':len(seen),
+    if crossed:stops=stops or [crossed]
+    return {'tokens':used,'reserved':sum(pending.values()),'held':held,'max_tokens':maximum,'calls':len(seen),
+            'dispatches':len(seen),'transport_failures':failures,'consecutive_transport_failures':streak,
             'stopped':bool(stops),'stop_code':stops[0] if stops else None}
 
 
@@ -102,8 +117,17 @@ def session_budget(ledger, maximum=SESSION_LIMIT):
     state=ledger_state(ledger,maximum)
     if state['stopped']:raise ValueError('SESSION_ALREADY_STOPPED')
     if state['reserved']:raise ValueError('SESSION_HAS_UNSETTLED_REQUEST')
-    budget.used=state['tokens']
+    # D134: held reservations and the failure counts go on from where the ledger left them.
+    budget.used,budget.held,budget.dispatches=state['tokens'],state['held'],state['dispatches']
+    budget.transport_failures=state['transport_failures']
+    budget.consecutive_transport_failures=state['consecutive_transport_failures']
     return budget
+
+
+def transport_counts(budget, since=None):
+    """Dispatches, dispatches that got no reply and the tokens they hold, in all or after an earlier reading."""
+    now={'dispatches':budget.dispatches,'transport_failures':budget.transport_failures,'held_tokens':budget.held}
+    return {key:value-since[key] for key,value in now.items()} if since else now
 
 
 def unfinished_stages(folder):
@@ -182,7 +206,7 @@ def d1(sets, source, bridge, folder):
             'selection':'all 10 inconsistent and first 10 consistent from calibration-02; diagnostic strata, not population estimate',
             'credential_source':credential_source()}
     write_json(path,report)
-    start=bridge.budget.used
+    start,before=bridge.budget.used,transport_counts(bridge.budget)
     for old in selected:
         row={'case_id':old['case_id'],'contact_id':contacts[old['case_id']],'alternate_position':old['alternate_position']}
         row.update(original_consistent=old['swap_consistent'],
@@ -196,8 +220,10 @@ def d1(sets, source, bridge, folder):
     report['metrics']=repeat_metrics(report['rows'])
     report['strata']={name:repeat_metrics([r for r in report['rows'] if r['original_consistent']==value])
                       for name,value in (('previously_consistent',1),('previously_inconsistent',0))}
+    # new_calls is the planned judgments; dispatches adds the requests sent again after no reply (D134).
     report.update(status='completed',new_calls=80,tokens=bridge.budget.used-start,
-                  sampling_noise_flag=report['metrics']['same_order']['value']<.8)
+                  sampling_noise_flag=report['metrics']['same_order']['value']<.8,
+                  **transport_counts(bridge.budget,before))
     write_json(path,report)
     return report
 
@@ -240,7 +266,7 @@ def d2(source, bridge, folder):
               'bootstrap_unit': 'whole_case', 'bootstrap_samples': 2000, 'bootstrap_seed': 20261030,
               'credential_source': credential_source()}
     write_json(path, report)
-    start = bridge.budget.used
+    start, before = bridge.budget.used, transport_counts(bridge.budget)
     for old in selected:
         first, _ = materials[old['case_id']]
         original = first | {old['alternate_position']: ASSISTANT_SENTENCE}
@@ -250,7 +276,8 @@ def d2(source, bridge, folder):
             row[field] = choice(bridge.call(row, 'blind', material))
             write_json(path, report)
     report.update(d2_summary(report['rows']))
-    report.update(status='completed', new_calls=40, tokens=bridge.budget.used - start)
+    report.update(status='completed', new_calls=40, tokens=bridge.budget.used - start,
+                  **transport_counts(bridge.budget, before))
     write_json(path, report)
     return report
 
@@ -340,7 +367,7 @@ def d3(sets, source, bridge, folder, d2_report, d2_session):
               'bootstrap_unit': 'whole_case', 'bootstrap_samples': 2000, 'bootstrap_seed': 20261030,
               'credential_source': credential_source()}
     write_json(path, report)
-    start = bridge.budget.used
+    start, before = bridge.budget.used, transport_counts(bridge.budget)
     for case_id, material, alternate in pairs:
         row = {'case_id': case_id, 'alternate_position': alternate}
         report['rows'].append(row)
@@ -349,7 +376,8 @@ def d3(sets, source, bridge, folder, d2_report, d2_session):
             write_json(path, report)
         row['selected'] = _selected(row)
     report.update(d3_summary(report['rows']))
-    report.update(status='completed', new_calls=120, tokens=bridge.budget.used - start)
+    report.update(status='completed', new_calls=120, tokens=bridge.budget.used - start,
+                  **transport_counts(bridge.budget, before))
     write_json(path, report)
     return report
 
@@ -472,6 +500,8 @@ def v0_budget(cases, history, bridge, observations):
                             'fits: no refused call, and the total plus the largest single reservation within the limit, '
                             'because the runner reserves each request before dispatch',
                             'refused calls are excluded from the totals; a real V0 run stops at the first one',
+                            'no room is left for a dispatch that gets no reply: each one holds its whole '
+                            'reservation for the rest of the run and is sent again (D134)',
                             'estimate only, not billing proof']}
 
 
