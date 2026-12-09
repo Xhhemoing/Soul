@@ -49,6 +49,52 @@ async function describe_(pasted: string, options: FakeCoreOptions = {}) {
 }
 
 describe("起草页", () => {
+  it("从导航直达时原文输入框在窄窗仍显示的主编辑区，且已经获焦", async () => {
+    installFakeCore();
+    const { container } = render(<Draft />);
+    const input = await screen.findByLabelText("原文");
+    expect(container.querySelector(".workspace-main")).toContainElement(input);
+    expect(container.querySelector(".workspace-sources")).not.toContainElement(input);
+    expect(input).toHaveFocus();
+  });
+
+  it("快捷意图填入现有模型意图并进入单次预览", async () => {
+    const core = installFakeCore();
+    const user = userEvent.setup();
+    render(<Draft />);
+    await user.type(screen.getByLabelText("原文"), PASTED);
+    expect(screen.getByLabelText("本次模型回复意图")).not.toBeVisible();
+    await user.click(screen.getByText("更多模型回复选项"));
+    const intent = screen.getByLabelText("本次模型回复意图");
+    const shortcuts = [["确认推进", "accept"], ["简短直给", "answer_only"], ["温和婉拒", "decline"]] as const;
+    for (const [label, kind] of shortcuts) {
+      await user.click(screen.getByRole("button", { name: label }));
+      expect(intent).toHaveValue(kind);
+    }
+    expect(core.callsTo("prepare_draft")).toHaveLength(0);
+    await user.click(screen.getByRole("button", { name: "用你自己的模型端点写" }));
+    expect(await screen.findByRole("heading", { name: "确认这一次要生成什么" })).toBeVisible();
+    expect(core.callsTo("prepare_draft")[0]?.payload).toMatchObject({ intent: { kind: "decline" } });
+    expect(core.callsTo("generate_draft")).toHaveLength(0);
+  });
+
+  it("Ctrl+Enter 按照主按钮的可用状态触发本机草稿", async () => {
+    const core = installFakeCore();
+    const user = userEvent.setup();
+    render(<Draft />);
+    const source = screen.getByLabelText("原文");
+    await user.click(source);
+    await user.keyboard("{Control>}{Enter}{/Control}");
+    expect(core.callsTo("draft_reply")).toHaveLength(0);
+    await user.type(source, PASTED);
+    await user.keyboard("{Control>}{Enter}{/Control}");
+    expect(await screen.findByRole("heading", { name: "草稿" })).toBeVisible();
+    expect(core.callsTo("draft_reply")[0]?.payload).toEqual({ pasted: PASTED });
+    expect(core.callsTo("draft_reply")).toHaveLength(1);
+    expect(core.callsTo("prepare_draft")).toHaveLength(0);
+    expect(core.callsTo("generate_draft")).toHaveLength(0);
+  });
+
   it("把贴进来的内容原样交给核心，只交这一样东西", async () => {
     const core = await write(PASTED);
 

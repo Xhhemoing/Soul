@@ -23,7 +23,7 @@
  * this file. What is decided here is layout.
  */
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";
 
 import {
   discardDraft,
@@ -65,6 +65,7 @@ import { draftLibraryTarget } from "./draftLibraryTarget";
 import { WorkspaceLayout } from "../components/WorkspaceLayout";
 import { DraftResume, draftResumeTarget } from "./DraftResume";
 import { draftOperationFlow } from "./draftOperationFlow";
+import { clearDraftPaste, readDraftPaste, subscribeDraftPaste, takeDraftPaste } from "./draftPaste";
 
 /** What the core said, in the shape the screen renders it. */
 type Outcome =
@@ -72,7 +73,7 @@ type Outcome =
   | { readonly kind: "working" }
   | { readonly kind: "unknown" }
   | { readonly kind: "source_changed" }
-  | { readonly kind: "draft"; readonly draft: DraftValue }
+  | { readonly kind: "draft"; readonly draft: DraftValue; readonly sourceIndependent?: true }
   | { readonly kind: "refused"; readonly refusal: Refusal };
 
 const DEGRADED: Record<string, string> = {
@@ -81,6 +82,12 @@ const DEGRADED: Record<string, string> = {
   reply_clinical: "端点的回复里有这个产品不说的词，已经丢掉，这一条是本机模板写的。",
 };
 
+const QUICK_INTENTS = [
+  { label: "简短直给", kind: "answer_only" },
+  { label: "温和婉拒", kind: "decline" },
+  { label: "确认推进", kind: "accept" },
+] as const;
+
 export function Draft(): React.JSX.Element {
   const [inputMode, setInputMode] = useState<"paste" | "conversation">(() => draftLibraryTarget(window.location.hash) === null ? "paste" : "conversation");
   const address = useRouteAddress();
@@ -88,40 +95,54 @@ export function Draft(): React.JSX.Element {
   const material = useSyncExternalStore(draftMaterialSelection.subscribe, draftMaterialSelection.generation);
   const lane = useSyncExternalStore(draftLane.subscribe, draftLane.snapshot);
   const [scope, setScope] = useState<{ readonly address: typeof address; readonly material: number } | null>(null);
+  const scopeRequest = useRef<symbol | null>(null);
   const scoped = scope !== null && scope.address === address && scope.material === material;
   const hasMaterials = draftInsightSelection.snapshot() !== null || draftAssistanceSelection.snapshot() !== null || draftMemoryCandidates.snapshot().length > 0;
+  useEffect(() => {
+    const unsubscribe = subscribeDraftPaste(() => {
+      if (readDraftPaste() === null) return;
+      scopeRequest.current = null;
+      draftOperationFlow.abandon();
+      setInputMode("paste");
+      setScope(null);
+    });
+    return () => { scopeRequest.current = null; unsubscribe(); clearDraftPaste(); };
+  }, []);
   const enter = (): void => {
     if (hasMaterials || address !== getRouteAddress()) return;
     const slot = draftLane.begin("discard");
     if (slot === null) return;
+    const request = Symbol("scope");
+    scopeRequest.current = request;
     // Clear an ordinary preparation before mounting the isolated local scope.
     void discardDraft().then(() => {
       draftLane.finish(slot, false);
-      if (address === getRouteAddress() && material === draftMaterialSelection.generation()) setScope({ address, material });
+      if (scopeRequest.current === request && address === getRouteAddress() && material === draftMaterialSelection.generation()) setScope({ address, material });
     }, () => { draftLane.finish(slot, true); });
   };
   return resumeId !== null ? <DraftResume key={resumeId} operationId={resumeId} renderResult={(draft, attempt) => <Result key={attempt} draft={draft} />} /> : scoped ? <DraftScopedVoice onExit={() => setScope(null)} /> : <>
-    <section className="panel"><label className="field" htmlFor="draft-input-mode">输入方式</label>
+    <div className="switch-row draft-switcher"><label htmlFor="draft-input-mode">输入方式</label>
       <select id="draft-input-mode" value={inputMode} onChange={(event) => {
         if (address !== getRouteAddress()) return;
         draftOperationFlow.abandon();
         requestDraftDiscard();
         setInputMode(event.target.value === "conversation" ? "conversation" : "paste");
       }}><option value="paste">粘贴收到的消息</option><option value="conversation">选择已导入的一对一会话</option></select>
-    </section>
+      {inputMode !== "paste" ? null : <button type="button" disabled={hasMaterials || lane.busy || lane.uncertain} onClick={enter}>按联系人和场合本地起草</button>}
+    </div>
     {inputMode === "conversation" ? <DraftConversation Confirmation={Confirm}
       initialTarget={draftLibraryTarget(address.hash)}
       renderResult={(draft, attempt) => <Result key={attempt} draft={draft} />}
-    /> : <><section className="panel"><button type="button" disabled={hasMaterials || lane.busy || lane.uncertain} onClick={enter}>按联系人和场合本地起草</button>
-      <p className="muted">这是普通本地模板的可选范围。使用手选记忆、Insight 或 Assistance 时，先结束材料选择再进入。</p></section>
-    <OrdinaryDraft /></>}
+    /> : <OrdinaryDraft />}
   </>;
 }
 
 function OrdinaryDraft(): React.JSX.Element {
   const [intent, setIntent] = useState<ReplyIntent>({ kind: "answer_only", note: "" });
-  const [input, setInput] = useState({ text: "", revision: 0 });
   const [requests] = useState(() => new DraftRequests());
+  const [input, setInput] = useState({ text: "", revision: 0 });
+  const pasteInput = useRef<HTMLTextAreaElement>(null);
+  const heldQuote = useRef(false);
   const lane = useSyncExternalStore(draftLane.subscribe, draftLane.snapshot);
   const [outcome, setOutcome] = useState<Outcome>({ kind: "none" });
   const [notices, setNotices] = useState<DraftNotices | null>(null);
@@ -138,12 +159,13 @@ function OrdinaryDraft(): React.JSX.Element {
   const [assistance, setAssistance] = useState<AssistanceContextView | null>(null);
   const pasteGeneration = useRef(0);
   const [pasteRevision, setPasteRevision] = useState(0);
-  const materialGeneration = draftMaterialSelection.generation();
+  const materialGeneration = useSyncExternalStore(draftMaterialSelection.subscribe, draftMaterialSelection.generation);
   const address = useRouteAddress();
   const [displayOwner, setDisplayOwner] = useState(() => ({ address, source: getDraftSourceRevision(), material: materialGeneration, paste: 0 }));
-  const displayCurrent = displayOwner.address === address && address === getRouteAddress()
-    && displayOwner.source === getDraftSourceRevision() && displayOwner.material === materialGeneration
+  const inputCurrent = displayOwner.address === address && address === getRouteAddress()
+    && displayOwner.material === materialGeneration
     && displayOwner.paste === pasteRevision;
+  const displayCurrent = inputCurrent && displayOwner.source === getDraftSourceRevision();
   const rememberDisplay = (): void => {
     setDisplayOwner({ address, source: getDraftSourceRevision(), material: draftMaterialSelection.generation(), paste: pasteGeneration.current });
   };
@@ -152,13 +174,13 @@ function OrdinaryDraft(): React.JSX.Element {
     let live = true;
     requests.activate();
     let source = getDraftSourceRevision();
-    const unsubscribe = subscribeDraftSource((next) => {
+    const unsubscribe = subscribeDraftSource((next, _owner, reconciled) => {
       if (next === source) return;
       source = next;
       const revision = requests.invalidate();
       setInput((previous) => ({ ...previous, revision }));
       setQuote(null);
-      setOutcome({ kind: "none" });
+      setOutcome((previous) => reconciled && previous.kind === "draft" && previous.sourceIndependent ? previous : { kind: "none" });
       setMemory(null);
       setMemoryPlan(null);
       setInsight(null); setInsightPlan(null);
@@ -258,7 +280,7 @@ function OrdinaryDraft(): React.JSX.Element {
       const result = memory?.context.context_id === undefined || memory.context.context_id === null
         ? { draft: await draftReply(ticket.text), context: null } : await draftReplyWithMemory(ticket.text, memory.context.context_id);
       if (finish(ticket)) {
-        setOutcome({ kind: "draft", draft: result.draft });
+        setOutcome({ kind: "draft", draft: result.draft, ...(memory === null && selection === null && assistanceSelection === null ? { sourceIndependent: true } : {}) });
         if (result.context !== null) setMemory({ context: { context_id: null, preview: result.context }, owner_ids: [] });
       }
     });
@@ -277,6 +299,7 @@ function OrdinaryDraft(): React.JSX.Element {
     const capturedIntent = { ...intent, note: intent.note.trim() };
     const ticket = start(expected === undefined ? "prepare" : "original", expected);
     if (ticket === null) return;
+    heldQuote.current = true;
     run(ticket, async () => {
       if ((selection !== null || assistance?.kind === "insight") && insight?.context_id !== null && insight?.context_id !== undefined) {
         const material = await prepareDraftWithInsight(ticket.text, insight.context_id, insight.include_counts, expected !== undefined, insight.include_goal, capturedIntent);
@@ -313,6 +336,7 @@ function OrdinaryDraft(): React.JSX.Element {
         preparation_id: approved.plan.preparation_id,
         plan_hash: approved.plan.plan_hash,
       });
+      heldQuote.current = false;
       if (finish(ticket)) {
         setOutcome({ kind: "draft", draft });
         if (memory !== null) setMemory({ ...memory, context: { ...memory.context, context_id: null }, owner_ids: [] });
@@ -325,6 +349,7 @@ function OrdinaryDraft(): React.JSX.Element {
     const ticket = start("discard", abandoned);
     if (ticket === null) return;
     run(ticket, async () => {
+      heldQuote.current = false;
       await discardDraft();
       if (finish(ticket)) {
         setOutcome({ kind: "none" });
@@ -338,7 +363,10 @@ function OrdinaryDraft(): React.JSX.Element {
     if (address !== getRouteAddress()) return;
     pasteGeneration.current += 1;
     setPasteRevision(pasteGeneration.current);
-    if (quote !== null || memory !== null || insight !== null || draftLane.isPreparing()) requestDraftDiscard();
+    if (heldQuote.current || memory !== null || insight !== null || draftLane.isPreparing()) {
+      heldQuote.current = false;
+      requestDraftDiscard();
+    }
     setInput({ text, revision: requests.edit(text) });
     setQuote(null);
     setOutcome({ kind: "none" });
@@ -349,9 +377,12 @@ function OrdinaryDraft(): React.JSX.Element {
 
   const memoryEdit = (): void => {
     if (address !== getRouteAddress()) return;
-    const held = requests.hasQuote() || quote !== null || memory !== null || insight !== null || draftLane.isPreparing();
+    const held = heldQuote.current || memory !== null || insight !== null || draftLane.isPreparing();
     const revision = requests.invalidate();
-    if (held) requestDraftDiscard();
+    if (held) {
+      heldQuote.current = false;
+      requestDraftDiscard();
+    }
     setMemory(null); setMemoryPlan(null); setQuote(null); setOutcome({ kind: "none" });
     setInsight(null); setInsightPlan(null);
     setAssistance(null);
@@ -359,18 +390,37 @@ function OrdinaryDraft(): React.JSX.Element {
   };
   const editIntent = (next: ReplyIntent): void => {
     if (address !== getRouteAddress()) return;
-    pasteGeneration.current += 1;
-    setPasteRevision(pasteGeneration.current);
-    memoryEdit();
+    const pasteRevision = ++pasteGeneration.current;
+    setPasteRevision(pasteRevision);
+    const revision = requests.invalidate();
+    setInput((previous) => ({ ...previous, revision }));
+    setDisplayOwner((previous) => ({ ...previous, paste: pasteRevision }));
+    setQuote(null);
+    setMemoryPlan(null);
+    setInsightPlan(null);
+    // Native discard also drops the material context. Leave it available
+    // for a fresh preparation when the old approval used selected material.
+    if (heldQuote.current && memory === null && insight === null && assistance === null) {
+      heldQuote.current = false;
+      requestDraftDiscard();
+    }
     setIntent(next);
   };
+  const receivePaste = useEffectEvent((): void => {
+    const paste = takeDraftPaste();
+    if (paste === null) return;
+    edit(paste.text);
+    pasteInput.current?.focus();
+  });
+  useEffect(() => subscribeDraftPaste(() => receivePaste()), []);
   const unusableMemory = memory !== null && memory.context.context_id === null;
   const unusableInsight = selection !== null && (insight === null || insight.context_id === null);
   const unusableAssistance = assistanceSelection !== null && (assistance === null
     || (assistance.kind === "memory" ? memory?.context.context_id == null : insight?.context_id == null));
+  const writeDisabled = input.text.trim() === "" || lane.busy || unusableMemory || unusableInsight || unusableAssistance;
+  const prepareDisabled = writeDisabled || lane.uncertain || replyIntentProblem(intent) !== null;
 
-  return (
-    <WorkspaceLayout sources={<section className="panel" aria-labelledby="paste-heading">
+  const pastePanel = <section className="panel" aria-labelledby="paste-heading">
         <h2 id="paste-heading">你收到的消息</h2>
         <p className="muted">
           贴进来的内容一律当作别人的话。写一版草稿走本机的确定性语气模板，不构造任何请求；
@@ -382,25 +432,53 @@ function OrdinaryDraft(): React.JSX.Element {
         </label>
         <textarea
           id="pasted"
+          ref={pasteInput}
           className="paste-box"
           rows={6}
+          autoFocus
           value={input.text}
           onChange={(event) => edit(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.nativeEvent.isComposing) return;
+            if (event.key === "Escape" && quote !== null) {
+              event.preventDefault();
+              if (!event.repeat) abandon(quote);
+              return;
+            }
+            if (event.key !== "Enter" || !(event.ctrlKey || event.metaKey) || event.altKey) return;
+            event.preventDefault();
+            if (event.repeat) return;
+            if (event.shiftKey) {
+              if (!prepareDisabled) describe();
+            } else if (!writeDisabled) write();
+          }}
           placeholder="把对方发给你的消息贴在这里"
         />
+        <div className="switch-row draft-intents" role="group" aria-label="快捷模型回复意图">
+          <span className="muted">模型回复意图</span>
+          {QUICK_INTENTS.map(({ label, kind }) => (
+            <button type="button" key={kind} aria-pressed={intent.kind === kind}
+              onClick={() => { if (intent.kind !== kind) editIntent({ ...intent, kind }); }}>
+              {label}
+            </button>
+          ))}
+        </div>
         <div className="switch-row">
           <button
             type="button"
             className="primary"
             onClick={write}
-            disabled={input.text.trim() === "" || lane.busy || unusableMemory || unusableInsight || unusableAssistance}
+            disabled={writeDisabled}
+            aria-keyshortcuts="Control+Enter Meta+Enter"
+            title="写一版草稿（Ctrl/⌘+Enter）"
           >
             写一版草稿
           </button>
           <button
             type="button"
             onClick={() => describe()}
-            disabled={input.text.trim() === "" || lane.busy || lane.uncertain || unusableMemory || unusableInsight || unusableAssistance || replyIntentProblem(intent) !== null}
+            disabled={prepareDisabled}
+            aria-keyshortcuts="Control+Shift+Enter Meta+Shift+Enter"
           >
             用你自己的模型端点写
           </button>
@@ -419,8 +497,10 @@ function OrdinaryDraft(): React.JSX.Element {
             不会自动重试。请保留原文，完全退出并重新打开应用后再准备；本机模板仍可使用。
           </p>
         ) : null}
-        <a href="#/library">从资料库选择消息</a>
-      </section>} context={<>
+      </section>;
+
+  return (
+    <WorkspaceLayout sources={<section className="panel"><a href="#/library">从资料库选择消息</a></section>} context={<>
       {assistanceSelection !== null ? <DraftAssistance selection={assistanceSelection} context={displayCurrent ? assistance : null} memory={displayCurrent ? memory : null} insight={displayCurrent ? insight : null}
         busy={lane.busy || lane.uncertain} hasQuote={quote !== null} getHasQuote={() => requests.hasQuote()} getPasteGeneration={() => pasteGeneration.current}
         onPrepared={(value) => {
@@ -453,15 +533,19 @@ function OrdinaryDraft(): React.JSX.Element {
         <details><summary>查看实际脱敏材料</summary><pre className="pre-wrap">{memoryPlan.prepared.body_preview}</pre></details>
       </section>}
       </>}>
-      <ol className="task-steps" aria-label="回复流程"><li>1 选消息与材料</li><li>2 表达意图</li><li>3 预览与批准</li><li>4 编辑与复制</li></ol>
-      {displayCurrent && outcome.kind === "draft" ? <Result key={attempt} draft={outcome.draft} /> : null}
-      <ReplyIntentFields value={intent} onChange={editIntent} />
+      {pastePanel}
+      {inputCurrent && outcome.kind === "draft" && (outcome.sourceIndependent || displayCurrent) ? <Result key={attempt} draft={outcome.draft} /> : null}
+      <details className="panel">
+        <summary>更多模型回复选项</summary>
+        <ReplyIntentFields value={intent} onChange={editIntent} compact />
+      </details>
       {!displayCurrent || quote === null ? null : (
         <Confirm
+          key={quote.plan.preparation_id}
           plan={quote.plan}
           onApprove={() => approve(quote)}
           onCarryOriginal={() => describe(quote)}
-          onAbandon={() => abandon(quote)}
+          onAbandon={() => { abandon(quote); pasteInput.current?.focus(); }}
         />
       )}
 
@@ -521,7 +605,16 @@ function Confirm({
   segment = false,
 }: ConfirmProps): React.JSX.Element {
   return (
-    <section className="panel" aria-labelledby="confirm-heading">
+    <section className="panel" aria-labelledby="confirm-heading" onKeyDown={(event) => {
+      if (event.nativeEvent.isComposing || event.defaultPrevented) return;
+      if (event.key === "Escape") {
+        event.preventDefault();
+        if (!event.repeat) onAbandon();
+      } else if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey) {
+        event.preventDefault();
+        if (!event.repeat) onApprove(plan);
+      }
+    }}>
       <h2 id="confirm-heading">确认这一次要生成什么</h2>
       <p data-testid="e1-notice">{plan.notice}</p>
       <ul className="facts">
@@ -544,7 +637,7 @@ function Confirm({
       <p>未登记的姓名、昵称、机构、街道地址可能残留。请完整核对；发现不想提供的信息，请先取消。</p>
       <pre className="reading" style={{ overflowWrap: "anywhere" }} data-testid="e1-body-preview">{plan.body_preview}</pre>
       <div className="switch-row">
-        <button type="button" className="primary" onClick={() => onApprove(plan)}>
+        <button type="button" className="primary" autoFocus aria-keyshortcuts="Control+Enter Meta+Enter" onClick={() => onApprove(plan)}>
           确认，开始生成
         </button>
         {plan.carries_exempted_original ? null : (
@@ -552,7 +645,7 @@ function Confirm({
             {segment ? "本次片段按原文带上" : "这一条按原文带上"}
           </button>
         )}
-        <button type="button" onClick={onAbandon}>
+        <button type="button" aria-keyshortcuts="Escape" onClick={onAbandon}>
           不了，丢掉这次准备
         </button>
       </div>

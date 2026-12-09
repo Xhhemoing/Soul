@@ -93,6 +93,19 @@ it("a stale initial roots read cannot overwrite a completed authorization", asyn
   expect(screen.getByText("/synthetic/new-root")).toBeVisible();
 });
 
+it("a refused authorization keeps the initial authorized roots available", async () => {
+  const initial = deferred<core.FilesView>();
+  vi.mocked(core.filesView).mockReturnValue(initial.promise);
+  vi.mocked(core.authorizeDirectory).mockRejectedValue({ reason_code: "ROUTINE", explanation: "synthetic authorization refused" });
+  render(<Files />);
+  fireEvent.change(screen.getByLabelText("目录完整路径"), { target: { value: "/synthetic/refused-root" } });
+  fireEvent.click(screen.getByRole("button", { name: "授权这个目录" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("synthetic authorization refused");
+  await act(async () => { initial.resolve(aFilesView({ roots: [{ path: "/synthetic/existing-root" }] })); });
+  expect(screen.getByText("/synthetic/existing-root")).toBeVisible();
+  expect(screen.getByRole("alert")).toHaveTextContent("synthetic authorization refused");
+});
+
 it("a synchronous scan transport failure releases the physical UI slot", async () => {
   vi.mocked(core.previewPlan).mockImplementation(() => { throw new Error("synthetic transport failure"); });
   render(<Files />);

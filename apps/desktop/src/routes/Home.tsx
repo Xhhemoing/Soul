@@ -1,9 +1,7 @@
 /**
  * The overview: the three things to do first, and one short list of what is on.
  *
- * Both halves of the list are read again on mount rather than taken on trust
- * from the shell, because the shell asks the core once at launch and every
- * value here can change after that.
+ * Collection status is refreshed alongside the shell's configuration.
  *
  * The collection line comes from `collect_status`, which knows three states
  * where the snapshot knows two: consented and collecting, consented with
@@ -25,15 +23,18 @@ import { Icon } from "../components/Icon";
 import {
   collectStatus,
   configSnapshot,
+  hasPendingSourceChanges,
+  subscribeDraftSource,
   type CollectStatus,
   type ConfigSnapshot,
   type SessionStatus,
 } from "../core";
 import { ROUTES } from "../router";
+import { openDraftFromPaste } from "./draftPaste";
 import { DraftTaskStatus } from "./DraftTaskStatus";
 
 export interface HomeProps {
-  /** What the shell read at launch, shown until this page's own read lands. */
+  /** The current configuration read by the shell. */
   readonly snapshot: ConfigSnapshot;
   readonly status: SessionStatus;
 }
@@ -83,43 +84,38 @@ function endpointReading(snapshot: ConfigSnapshot): Reading {
 
 export function Home({ snapshot, status }: HomeProps): React.JSX.Element {
   const unfinished = ROUTES.filter((route) => route.ownedBy !== null);
+  const [paste, setPaste] = useState("");
   const [collect, setCollect] = useState<CollectStatus | null>(null);
-  /**
-   * The shell fetched a snapshot when it started and hands it down as a prop,
-   * but only 设置 gives it a newer one: authorizing a directory on /files and
-   * consenting on /collect both change what belongs on this page and neither
-   * tells the shell. This route unmounts when you leave it, so reading again
-   * on mount is enough to stop the counts and the badge being launch-time
-   * facts.
-   */
+  const [collectFailed, setCollectFailed] = useState(false);
+  const [initialSnapshot] = useState(snapshot);
   const [fetched, setFetched] = useState<ConfigSnapshot | null>(null);
-  const shown = fetched ?? snapshot;
+  const shown = snapshot === initialSnapshot ? fetched ?? snapshot : snapshot;
 
   useEffect(() => {
     let live = true;
-    collectStatus().then(
-      (value) => {
-        if (live) setCollect(value);
-      },
-      () => {
-        // A machine whose store did not open still has an overview to show.
-        // The line stays at 读取中… rather than claiming collection is off,
-        // which is a claim only the ledger can make.
-      },
-    );
-    configSnapshot().then(
-      (value) => {
-        if (live) setFetched(value);
-      },
-      () => {
-        // The prop stays on screen. It came from the same command one launch
-        // earlier, which is stale rather than invented.
-      },
-    );
-    return () => {
-      live = false;
-    };
+    void configSnapshot().then((config) => {
+      if (live) setFetched(config);
+    }, () => undefined);
+    return () => { live = false; };
   }, []);
+
+  const [collectRetry, setCollectRetry] = useState(0);
+  useEffect(() => {
+    let generation = 0;
+    const refresh = (): void => {
+      const ticket = ++generation;
+      if (hasPendingSourceChanges()) return;
+      void collectStatus().then((value) => {
+        if (ticket !== generation) return;
+        setCollect(value);
+        setCollectFailed(false);
+      }, () => {
+        if (ticket === generation) setCollectFailed(true);
+      });
+    };
+    const unsubscribe = subscribeDraftSource(refresh);
+    return () => { generation += 1; unsubscribe(); };
+  }, [collectRetry]);
 
   const collection = collectReading(collect);
   const endpoint = endpointReading(shown);
@@ -130,10 +126,40 @@ export function Home({ snapshot, status }: HomeProps): React.JSX.Element {
 
   return (
     <>
+      <form className="panel" onSubmit={(event) => {
+        event.preventDefault();
+        if (paste.trim() !== "") {
+          openDraftFromPaste(paste);
+          setPaste("");
+        }
+      }}>
+        <h2><label htmlFor="quick-draft-paste">贴一句话，立刻起草</label></h2>
+        <textarea
+          id="quick-draft-paste"
+          className="paste-box"
+          rows={2}
+          autoFocus
+          value={paste}
+          onChange={(event) => setPaste(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.nativeEvent.isComposing) return;
+            if (event.key === "Escape") {
+              event.currentTarget.blur();
+              return;
+            }
+            if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return;
+            event.preventDefault();
+            if (!event.repeat) event.currentTarget.form?.requestSubmit();
+          }}
+          placeholder="把对方发给你的消息贴在这里"
+        />
+        <button type="submit" className="primary" aria-keyshortcuts="Control+Enter Meta+Enter" disabled={paste.trim() === ""}>去起草</button>
+      </form>
+
       <DraftTaskStatus />
 
       <div className="home-actions">
-        <a className="button-link primary" href="#/draft">
+        <a className="button-link" href="#/draft">
           <Icon name="draft" />
           起草回复
         </a>
@@ -163,7 +189,9 @@ export function Home({ snapshot, status }: HomeProps): React.JSX.Element {
             <dt>
               <a href="#/collect">采集</a>
             </dt>
-            <dd data-tone={collection.tone}>{collection.text}</dd>
+            <dd data-tone={collectFailed ? "warn" : collection.tone}>{collectFailed
+              ? <>暂时无法读取。 <button type="button" onClick={() => setCollectRetry((previous) => previous + 1)}>重试读取采集状态</button></>
+              : collection.text}</dd>
           </div>
           <div>
             <dt>

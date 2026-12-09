@@ -8,12 +8,16 @@ import { anE1Plan, aTemplateDraft, installFakeCore } from "../test/fakeCore";
 
 const TEXT = "合成明天几点见面";
 function deferred<T>() { let resolve!: (value: T) => void; const promise = new Promise<T>((done) => { resolve = done; }); return { promise, resolve }; }
-function paste() { fireEvent.change(screen.getByLabelText("原文"), { target: { value: TEXT } }); }
+function paste() {
+  fireEvent.change(screen.getByLabelText("原文"), { target: { value: TEXT } });
+  fireEvent.click(screen.getByText("更多模型回复选项"));
+}
 
 describe("本次模型回复意图", () => {
   it("默认只回答问题；自定义意图缺说明时阻止模型准备，T1仍可使用", async () => {
     const core = installFakeCore(); const user = userEvent.setup(); render(<Draft />);
     fireEvent.change(await screen.findByLabelText("原文"), { target: { value: "合成明天几点见面" } });
+    await user.click(screen.getByText("更多模型回复选项"));
     expect(screen.getByLabelText("本次模型回复意图")).toHaveValue("answer_only");
     await user.selectOptions(screen.getByLabelText("本次模型回复意图"), "custom");
     fireEvent.change(screen.getByLabelText("补充说明（用于模型回复）"), { target: { value: "  \n  " } });
@@ -83,13 +87,15 @@ describe("本次模型回复意图", () => {
     expect(screen.queryByLabelText("你可以直接改")).toBeNull();
   });
 
-  it("意图变化立即移除已显示草稿，原文保留供重新准备", async () => {
+  it("意图变化保留已显示的草稿和原文供重新准备", async () => {
     const core = installFakeCore(); const user = userEvent.setup(); render(<Draft />); paste();
     await user.click(screen.getByRole("button", { name: "用你自己的模型端点写" }));
     await user.click(await screen.findByRole("button", { name: "确认，开始生成" }));
-    expect(await screen.findByLabelText("你可以直接改")).toBeVisible();
+    const result = await screen.findByLabelText("你可以直接改");
+    fireEvent.change(result, { target: { value: "保留用户编辑的合成草稿" } });
     fireEvent.change(screen.getByLabelText("本次模型回复意图"), { target: { value: "defer" } });
-    expect(screen.queryByLabelText("你可以直接改")).toBeNull();
+    expect(result).toBeVisible();
+    expect(result).toHaveValue("保留用户编辑的合成草稿");
     expect(screen.getByLabelText("原文")).toHaveValue(TEXT);
     expect(core.callsTo("generate_draft")).toHaveLength(1);
   });

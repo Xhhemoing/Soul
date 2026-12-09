@@ -113,9 +113,7 @@ describe("起草结果在单 WebView 内的来源归属", () => {
         return pending.promise as Promise<never>;
       });
       const request = mutation.call();
-      const args = ["update_memory", "forget_memory"].includes(mutation.command)
-        ? { ...mutation.args, correlationId: expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i) }
-        : mutation.args;
+      const args = { ...mutation.args, correlationId: expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i) };
       expect(invoke).toHaveBeenCalledExactlyOnceWith(mutation.command, args);
       const started = core.getDraftSourceRevision();
       expect(seen).toHaveLength(2);
@@ -185,7 +183,7 @@ describe("起草结果在单 WebView 内的来源归属", () => {
     // while an earlier source mutation is waiting for native acknowledgement.
     prepared.resolve(anE1Plan());
     await rejected;
-    expect(invoke).toHaveBeenCalledExactlyOnceWith("correct_axis", { axisId: "axis", position: "position" });
+    expect(invoke).toHaveBeenCalledExactlyOnceWith("correct_axis", { axisId: "axis", position: "position", correlationId: expect.any(String) });
     if (outcome === "success") changed.resolve(undefined);
     else changed.reject(new Error("unknown IPC outcome"));
     await settled;

@@ -5,12 +5,15 @@
 import { StrictMode } from "react";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { listen } from "@tauri-apps/api/event";
 import { mockIPC } from "@tauri-apps/api/mocks";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-import { clearUserEndpoint, setUserEndpoint, setVoice, type PeopleGraph, type PersonSummary } from "../core";
+import { clearUserEndpoint, setUserEndpoint, setVoice, startRuntimeEvents, type PeopleGraph, type PersonSummary } from "../core";
 import { aPeopleGraph, aPersonSummary } from "../test/fakeCore";
 import { Graph } from "./Graph";
+
+vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -43,6 +46,46 @@ async function peopleButtons() {
 }
 
 describe("graph lifecycle across IPC responses", () => {
+  it("loads the graph after an already-running external change and a local write both settle", async () => {
+    const localWrite = deferred<undefined>();
+    const commands: string[] = [];
+    const epoch = "10000000-0000-4000-8000-000000000001";
+    mockIPC((command) => {
+      commands.push(command);
+      if (command === "runtime_event_snapshot") return { epoch, sequence: 0, active_operations: [] };
+      if (command === "set_voice") return localWrite.promise;
+      if (command === "people_graph") return aPeopleGraph();
+      throw new Error(`unexpected command: ${command}`);
+    });
+    let deliver!: (event: { payload: unknown }) => void;
+    vi.mocked(listen).mockImplementation(async (_name, callback) => {
+      deliver = callback as typeof deliver;
+      return () => {};
+    });
+    const stop = startRuntimeEvents();
+    try {
+      await waitFor(() => expect(commands).toContain("runtime_event_snapshot"));
+      const event = (sequence: number, phase: "started" | "settled") => ({ payload: {
+        epoch, sequence,
+        operation_id: "20000000-0000-4000-8000-000000000001",
+        caller: { transport: "http", webview_label: null }, correlation_id: null,
+        kind: "memory_edit", phase, outcome: phase === "settled" ? "refused" : null,
+      } });
+      deliver(event(1, "started"));
+      const mutation = setVoice("length", "short");
+      await act(async () => { render(<Graph />); });
+      await act(async () => { deliver(event(2, "settled")); });
+      expect(commands).not.toContain("people_graph");
+      await act(async () => { localWrite.resolve(undefined); await mutation; });
+      expect((await peopleButtons())[0]).toBeEnabled();
+      expect(commands.filter((command) => command === "people_graph")).toHaveLength(1);
+      expect(commands).not.toContain("person_summary");
+    } finally {
+      localWrite.resolve(undefined);
+      stop();
+    }
+  });
+
   it("does not display a response for a different contact", async () => {
     const { graph, secondId } = fixture();
     mockIPC((command) => {

@@ -138,15 +138,20 @@ export function Settings({ snapshot, onSnapshot }: SettingsProps): React.JSX.Ele
         <label className="field" htmlFor="endpoint-url">
           端点地址
         </label>
-        <input
-          id="endpoint-url"
-          className="text-input"
-          type="text"
-          value={url}
-          onChange={(event) => setUrl(event.target.value)}
-          placeholder="例如 http://127.0.0.1:11434/v1"
-          disabled={busy}
-        />
+        <div className="switch-row">
+          <input
+            id="endpoint-url"
+            className="text-input"
+            type="text"
+            value={url}
+            onChange={(event) => setUrl(event.target.value)}
+            placeholder="例如 http://127.0.0.1:11434/v1"
+            disabled={busy}
+          />
+          <button type="button" disabled={busy} onClick={() => setUrl("http://127.0.0.1:17321/v1")}>
+            填入本机 Gemini 端点
+          </button>
+        </div>
         <label className="field" htmlFor="endpoint-model">模型名称</label>
         <input
           id="endpoint-model" className="text-input" type="text" value={model}

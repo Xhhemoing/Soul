@@ -14,7 +14,8 @@
  * core's, in the core's words, handed in with the core's tokens.
  */
 
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { mockIPC } from "@tauri-apps/api/mocks";
 import userEvent from "@testing-library/user-event";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -168,6 +169,7 @@ describe("灵魂档案页", () => {
     await user.click(held);
 
     expect(core.callsTo("correct_axis")[0]?.payload).toEqual({
+      correlationId: expect.any(String),
       axisId: AXIS_ID,
       position: "leans_high",
     });
@@ -194,6 +196,7 @@ describe("灵魂档案页", () => {
     await user.click(within(row).getByRole("button", { name: "偏向熟悉稳妥的做法" }));
 
     expect(core.callsTo("correct_axis")[0]?.payload).toEqual({
+      correlationId: expect.any(String),
       axisId: AXIS_ID,
       position: "leans_low",
     });
@@ -230,7 +233,7 @@ describe("灵魂档案页", () => {
     const row = screen.getByTestId("voice-register");
     await user.click(within(row).getByRole("button", { name: "正式" }));
 
-    expect(core.callsTo("set_voice")[0]?.payload).toEqual({ field: "register", option: "formal" });
+    expect(core.callsTo("set_voice")[0]?.payload).toEqual({ correlationId: expect.any(String), field: "register", option: "formal" });
     expect(await screen.findByTestId("voice-locked-register")).toBeVisible();
   });
 
@@ -387,6 +390,29 @@ describe("在档案页上再答几题", () => {
     expect(core.callsTo("profile_screen")).toHaveLength(2);
     expect(screen.getByTestId("profile-known")).toHaveTextContent("五条轴里有 2 条有方向");
     expect(screen.getByTestId("profile-receipt")).toHaveTextContent("记下了 1 条");
+  });
+
+  it("补答及档案重读完成前不允许并发纠正档案", async () => {
+    let finishIntake!: (value: ReturnType<typeof anIntakeReceipt>) => void;
+    const intake = new Promise<ReturnType<typeof anIntakeReceipt>>((resolve) => { finishIntake = resolve; });
+    let finishRead!: (value: ReturnType<typeof aProfileScreen>) => void;
+    const reread = new Promise<ReturnType<typeof aProfileScreen>>((resolve) => { finishRead = resolve; });
+    let reads = 0;
+    mockIPC((command) => {
+      if (command === "profile_screen") return ++reads === 1 ? aProfileScreen() : reread;
+      if (command === "questionnaire") return QUESTIONS;
+      if (command === "answer_questionnaire") return intake;
+      throw new Error(`unexpected command: ${command}`);
+    });
+    const user = userEvent.setup(); render(<Profile />); await askAgain(user);
+    await user.click(within(choicesFor("q.axis.orderliness")).getByRole("button", { name: "偏那一端" }));
+    await user.click(screen.getByRole("button", { name: "写进档案" }));
+    const correction = within(screen.getByTestId(`axis-${ORDERLINESS_AXIS_ID}`)).getAllByRole("button")[0]!;
+    expect(correction).toBeDisabled();
+    await act(async () => { finishIntake(anIntakeReceipt()); await intake; });
+    expect(correction).toBeDisabled();
+    await act(async () => { finishRead(aProfileScreen()); await reread; });
+    expect(correction).toBeEnabled();
   });
 
   it("锁定轴被跳过时，回执列出编号和原因", async () => {

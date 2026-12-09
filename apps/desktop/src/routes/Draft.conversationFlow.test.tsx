@@ -55,6 +55,22 @@ async function apply(change: Change, user: ReturnType<typeof userEvent.setup>, u
 }
 
 describe("一对一会话起草：进入即读列表", () => {
+  it("复合 emoji 的无效计数可恢复，正确的 Unicode scalar 计数可预览", async () => {
+    const emoji = "👩‍💻";
+    let totalChars = 5;
+    const { user } = await page({ selectingConversation: (request) => {
+      const segment = segmentFor(request.target_event_id);
+      return { ...segment, total_chars: totalChars, messages: [{ ...segment.messages[0]!, body: emoji }] };
+    } });
+    await user.click(await conversationButton());
+    expect(await screen.findByText(/片段返回的范围或字数与本次选择不一致/)).toBeVisible();
+    totalChars = 3;
+    const retry = screen.getByRole("button", { name: "在本机预览所选片段" });
+    expect(retry).toBeEnabled();
+    await user.click(retry);
+    expect(await screen.findByText(emoji)).toBeVisible();
+  });
+
   it("进入会话模式后自动读一次会话列表；选会话前不读时间线、不选片段", async () => {
     const network = forbidNetwork(); const { core } = await page();
     expect(await conversationButton()).toBeVisible();
@@ -98,16 +114,17 @@ describe("一对一会话起草：进入即读列表", () => {
     expect(screen.queryByTestId("conversation-refusal")).toBeNull();
   });
 
-  it("来源变化清空列表后不自动重读，按钮仍可重读", async () => {
-    const { core, user } = await page();
+  it("来源变化自动刷新列表，按钮仍可手动重读", async () => {
+    let notice = "旧会话列表";
+    const { core, user } = await page({ listingConversations: () => aConversationList({ notice }) });
     expect(await conversationButton()).toBeVisible();
+    notice = "新会话列表";
     await act(async () => { await setUserEndpoint("http://127.0.0.1:9"); });
-    await settle();
-    expect(screen.queryByRole("button", { name: /选择会话：/ })).toBeNull();
-    expect(core.callsTo("list_conversations")).toHaveLength(1);
+    expect(await screen.findByText(notice)).toBeVisible();
+    expect(core.callsTo("list_conversations")).toHaveLength(2);
     await user.click(screen.getByRole("button", { name: "读取已导入的一对一会话" }));
     expect(await conversationButton()).toBeVisible();
-    expect(core.callsTo("list_conversations")).toHaveLength(2);
+    expect(core.callsTo("list_conversations")).toHaveLength(3);
     expect(core.callsTo("conversation_timeline")).toHaveLength(0);
   });
 });
@@ -302,16 +319,20 @@ describe("一对一会话起草：多页与长会话", () => {
 });
 
 describe("一对一会话起草：自动步骤在途时的失效", () => {
-  it.each(["source", "route", "mode", "unmount"] as const)("自动读取会话列表在途遇%s变化，迟到列表不显示也不重读", async (change) => {
+  it.each(["source", "route", "mode", "unmount"] as const)("自动读取会话列表在途遇%s变化，迟到列表不显示", async (change) => {
     const pending = deferred<ConversationList>();
-    const { core, user, unmount } = await page({ listingConversations: () => pending.promise });
+    let obsolete = true;
+    const { core, user, unmount } = await page({ listingConversations: () => obsolete ? pending.promise : aConversationList({ notice: "合成最新列表" }) });
     await waitFor(() => expect(core.callsTo("list_conversations")).toHaveLength(1));
+    obsolete = false;
     await apply(change, user, unmount);
-    await act(async () => { pending.resolve(aConversationList()); await pending.promise; });
+    await act(async () => { pending.resolve(aConversationList({ notice: "合成迟到列表" })); await pending.promise; });
     await settle();
-    expect(screen.queryByRole("button", { name: /选择会话：/ })).toBeNull();
+    expect(screen.queryByText("合成迟到列表")).toBeNull();
+    if (change === "source") expect(await screen.findByText("合成最新列表")).toBeVisible();
+    else expect(screen.queryByRole("button", { name: /选择会话：/ })).toBeNull();
     expect(screen.queryByTestId("conversation-refusal")).toBeNull();
-    expect(core.callsTo("list_conversations")).toHaveLength(1);
+    expect(core.callsTo("list_conversations")).toHaveLength(change === "source" ? 2 : 1);
     expect(core.callsTo("conversation_timeline")).toHaveLength(0);
   });
 
@@ -332,14 +353,19 @@ describe("一对一会话起草：自动步骤在途时的失效", () => {
 
   it.each(["source", "range", "route", "mode", "unmount"] as const)("点会话后读取时间线在途遇%s变化，迟到时间线不显示、不选目标、不预览", async (change) => {
     const pending = deferred<ConversationTimeline>();
-    const { core, user, unmount } = await page({ readingConversationTimeline: () => pending.promise });
+    let obsolete = true;
+    const { core, user, unmount } = await page({ readingConversationTimeline: () => obsolete ? pending.promise : aConversationTimeline({ notice: "合成最新时间线" }) });
     await user.click(await conversationButton());
     await waitFor(() => expect(core.callsTo("conversation_timeline")).toHaveLength(1));
+    obsolete = false;
     await apply(change, user, unmount);
-    await act(async () => { pending.resolve(aConversationTimeline()); await pending.promise; });
+    await act(async () => { pending.resolve(aConversationTimeline({ notice: "合成迟到时间线" })); await pending.promise; });
     await settle();
-    expect(screen.queryAllByRole("radio")).toHaveLength(0);
-    expect(core.callsTo("conversation_timeline")).toHaveLength(1);
+    expect(screen.queryByText("合成迟到时间线")).toBeNull();
+    if (change === "source") expect(await screen.findByText("合成最新时间线")).toBeVisible();
+    else expect(screen.queryAllByRole("radio")).toHaveLength(0);
+    expect(core.callsTo("conversation_timeline")).toHaveLength(change === "source" ? 2 : 1);
+    expect(screen.queryAllByRole("radio", { checked: true })).toHaveLength(0);
     expect(core.callsTo("select_conversation_segment")).toHaveLength(0);
     expect(screen.queryByRole("heading", { name: "仅在本机查看的会话原文" })).toBeNull();
   });
@@ -358,10 +384,10 @@ describe("一对一会话起草：自动步骤在途时的失效", () => {
     await apply(change, user, unmount);
     await act(async () => { pending.resolve(aConversationTimeline({ messages: rows(21, 70), next_after_event_id: eventId(70) })); await pending.promise; });
     await settle();
-    expect(core.callsTo("conversation_timeline")).toHaveLength(2);
+    expect(core.callsTo("conversation_timeline")).toHaveLength(change === "source" ? 3 : 2);
     expect(core.callsTo("select_conversation_segment")).toHaveLength(0);
-    // The user's own edit of the range keeps the page already read; every other change clears the timeline.
-    expect(screen.queryAllByRole("radio")).toHaveLength(change === "range" ? 20 : 0);
+    // An input edit keeps the first page, and a source change refreshes it without adopting the late second page.
+    expect(screen.queryAllByRole("radio")).toHaveLength(change === "range" || change === "source" ? 20 : 0);
     expect(screen.queryAllByRole("radio").filter((input) => (input as HTMLInputElement).checked)).toHaveLength(0);
     expect(screen.queryByRole("heading", { name: "仅在本机查看的会话原文" })).toBeNull();
   });

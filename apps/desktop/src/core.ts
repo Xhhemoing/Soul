@@ -972,8 +972,8 @@ export function listConversations(request: ConversationListRequest = {}): Promis
 export function conversationTimeline(request: ConversationTimelineRequest): Promise<ConversationTimeline> {
   return currentDraftResult(COMMANDS.conversationTimeline, { request: { ...request, conversation: { ...request.conversation } } });
 }
-export function selectConversationSegment(request: ConversationSegmentRequest): Promise<ConversationSegment> {
-  invalidateDraftSource();
+export function selectConversationSegment(request: ConversationSegmentRequest, owner?: symbol): Promise<ConversationSegment> {
+  invalidateDraftSource(owner);
   return currentDraftResult(COMMANDS.selectConversationSegment, { request: { ...request, conversation: { ...request.conversation } } });
 }
 export function prepareConversationDraft(selectionId: string, includeOriginal = false, intent?: ReplyIntent): Promise<E1DraftPlan> {
@@ -1280,6 +1280,7 @@ let draftSourceRevision: DraftSourceRevision = Symbol("draft source");
 let pendingDraftSourceMutations = 0;
 const externalOperations = new Map<string, RuntimeOperation>();
 let runtimeReconciliationPending = false;
+let activeRuntimeSession: symbol | null = null;
 let runtimeSyncFailure: string | null = null;
 const externalSourceListeners = new Set<() => void>();
 let externalSourceRevision = Symbol("external runtime source");
@@ -1290,7 +1291,7 @@ const runtimeCommands = new Set<string>([
   "draft_scoped_reply", "propose_scoped_register", "confirm_scoped_register",
   "discard_scoped_register_proposal", "update_memory", "preview_forget", "forget_memory",
 ]);
-const draftSourceListeners = new Set<(revision: DraftSourceRevision) => void>();
+const draftSourceListeners = new Set<(revision: DraftSourceRevision, owner?: symbol, reconciled?: boolean) => void>();
 
 export function hasPendingSourceChanges(): boolean {
   return pendingDraftSourceMutations !== 0 || externalOperations.size !== 0 || runtimeReconciliationPending;
@@ -1307,14 +1308,14 @@ export function subscribeExternalSource(listener: () => void): () => void {
 
 export function getExternalSourceRevision(): symbol { return externalSourceRevision; }
 
-function invalidateExternalSource(): void {
+function invalidateExternalSource(reconciled = false): void {
   externalSourceRevision = Symbol("external runtime source");
-  invalidateDraftSource();
+  invalidateDraftSource(undefined, reconciled);
   for (const listener of [...externalSourceListeners]) listener();
 }
 
-async function invokeRuntime<T>(command: string, args?: Record<string, unknown>): Promise<T> {
-  if (!runtimeCommands.has(command)) return invoke<T>(command, args);
+async function invokeRuntime<T>(command: string, args?: Record<string, unknown>, correlated = runtimeCommands.has(command)): Promise<T> {
+  if (!correlated) return invoke<T>(command, args);
   const correlationId = crypto.randomUUID();
   activeLocalCorrelations.add(correlationId);
   try { return await invoke<T>(command, { ...args, correlationId }); }
@@ -1327,7 +1328,10 @@ async function invokeRuntime<T>(command: string, args?: Record<string, unknown>)
 }
 
 /** Mount once in App. Subscribe first; snapshots repair dropped final events. */
-export function startRuntimeEvents(): () => void {
+export function startRuntimeEvents(): (() => void) & { retry: () => void } {
+  const session = Symbol("runtime events");
+  activeRuntimeSession = session;
+  const isCurrent = (): boolean => activeRuntimeSession === session;
   let live = true;
   let unlisten: (() => void) | undefined;
   let epoch: string | null = null;
@@ -1352,12 +1356,12 @@ export function startRuntimeEvents(): () => void {
   runtimeSyncFailure = null;
   invalidateExternalSource();
   const reconcile = async (): Promise<void> => {
-    if (!live || !subscribed) return;
+    if (!isCurrent() || !subscribed) return;
     if (reconciling) { reconcileAgain = true; return; }
     reconciling = true;
     try {
       const snapshot = await invoke<RuntimeEventSnapshot>(COMMANDS.runtimeEventSnapshot);
-      if (!live || !subscribed || snapshot === undefined || !Array.isArray(snapshot.active_operations)) return;
+      if (!isCurrent() || snapshot === undefined || !Array.isArray(snapshot.active_operations)) return;
       if (retiredEpochs.has(snapshot.epoch)) return;
       // An event delivered while this read was in flight is newer evidence.
       if (snapshot.epoch === epoch && snapshot.sequence < sequence) return;
@@ -1370,21 +1374,21 @@ export function startRuntimeEvents(): () => void {
       runtimeSyncFailure = null;
       externalOperations.clear();
       for (const operation of active) externalOperations.set(operation.operation_id, operation);
-      if (changed) invalidateExternalSource();
+      if (changed) invalidateExternalSource(true);
     } catch {
       // A failed event transport never changes the invoke's result or claims rollback.
-      if (live) {
+      if (isCurrent()) {
         runtimeReconciliationPending = true;
-        runtimeSyncFailure = "本机状态同步未连接，正在重试；旧内容暂不展示。";
+        runtimeSyncFailure = "本机状态同步未连接，正在重试。";
         invalidateExternalSource();
       }
     } finally {
       reconciling = false;
-      if (live && reconcileAgain) { reconcileAgain = false; void reconcile(); }
+      if (isCurrent() && reconcileAgain) { reconcileAgain = false; void reconcile(); }
     }
   };
   const receive = ({ payload: event }: { payload: RuntimeEvent }): void => {
-    if (!live) return;
+    if (!isCurrent()) return;
     if (retiredEpochs.has(event.epoch)) return;
     if (event.epoch === epoch && event.sequence <= sequence) return;
     const gap = epoch !== null && (event.epoch !== epoch || event.sequence !== sequence + 1);
@@ -1399,20 +1403,20 @@ export function startRuntimeEvents(): () => void {
     if (gap) void reconcile();
   };
   const connect = (): void => {
-    if (!live || subscribed || connecting) return;
+    if (!isCurrent() || subscribed || connecting) return;
     connecting = true;
     void listen<RuntimeEvent>("soul-runtime-change", receive).then((release) => {
       connecting = false;
-      if (!live) { release(); return; }
+      if (!isCurrent()) { release(); return; }
       unlisten = release;
       subscribed = true;
       retryDelay = 1_000;
       void reconcile();
     }).catch(() => {
       connecting = false;
-      if (!live) return;
+      if (!isCurrent()) return;
       runtimeReconciliationPending = true;
-      runtimeSyncFailure = "本机状态同步未连接，正在重试；旧内容暂不展示。";
+      runtimeSyncFailure = "本机状态同步未连接，正在重试。";
       invalidateExternalSource();
       retryTimer = window.setTimeout(() => { retryTimer = undefined; connect(); }, retryDelay);
       retryDelay = Math.min(retryDelay * 2, 10_000);
@@ -1427,27 +1431,33 @@ export function startRuntimeEvents(): () => void {
   document.addEventListener("visibilitychange", visible);
   const timer = window.setInterval(recover, 10_000);
   connect();
-  return () => {
+  const stop = (): void => {
     if (!live) return;
     live = false; unlisten?.();
     if (retryTimer !== undefined) window.clearTimeout(retryTimer);
     window.clearInterval(timer);
     window.removeEventListener("focus", recover);
     document.removeEventListener("visibilitychange", visible);
+    if (!isCurrent()) return;
+    activeRuntimeSession = null;
     runtimeSyncFailure = null;
     if (externalOperations.size !== 0 || runtimeReconciliationPending) {
       externalOperations.clear(); runtimeReconciliationPending = false; invalidateExternalSource();
     }
   };
+  return Object.assign(stop, { retry: () => {
+    if (retryTimer !== undefined) { window.clearTimeout(retryTimer); retryTimer = undefined; }
+    recover();
+  } });
 }
 
 export function getDraftSourceRevision(): DraftSourceRevision {
   return draftSourceRevision;
 }
 
-/** Subscribe synchronously, including the current value so mounting has no gap. */
+/** Subscribe synchronously. The optional owner identifies a local draft-slot change in this WebView. */
 export function subscribeDraftSource(
-  listener: (revision: DraftSourceRevision) => void,
+  listener: (revision: DraftSourceRevision, owner?: symbol, reconciled?: boolean) => void,
 ): () => void {
   draftSourceListeners.add(listener);
   listener(draftSourceRevision);
@@ -1476,9 +1486,9 @@ export class FilePlanSourceChangedError extends Error {
   }
 }
 
-function invalidateDraftSource(): void {
+function invalidateDraftSource(owner?: symbol, reconciled = false): void {
   draftSourceRevision = Symbol("draft source");
-  for (const listener of [...draftSourceListeners]) listener(draftSourceRevision);
+  for (const listener of [...draftSourceListeners]) listener(draftSourceRevision, owner, reconciled);
 }
 
 /**
@@ -1488,14 +1498,14 @@ function invalidateDraftSource(): void {
  * This covers calls through this module in one WebView, not other windows or
  * direct native callers. It does not cancel a request or retract sent bytes.
  */
-async function mutateDraftSource<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+async function mutateDraftSource<T>(command: string, args?: Record<string, unknown>, owner?: symbol): Promise<T> {
   pendingDraftSourceMutations += 1;
   try {
-    invalidateDraftSource();
-    return await invokeRuntime<T>(command, args);
+    invalidateDraftSource(owner);
+    return await invokeRuntime<T>(command, args, true);
   } finally {
     pendingDraftSourceMutations -= 1;
-    invalidateDraftSource();
+    invalidateDraftSource(owner);
   }
 }
 
@@ -1723,8 +1733,8 @@ export function generateDraft(approval: Approval): Promise<Draft> {
 }
 
 /** The user read the plan and said no. Returns whether there was one. */
-export function discardDraft(): Promise<boolean> {
-  return mutateDraftSource<boolean>(COMMANDS.discardDraft);
+export function discardDraft(owner?: symbol): Promise<boolean> {
+  return mutateDraftSource<boolean>(COMMANDS.discardDraft, undefined, owner);
 }
 
 /**

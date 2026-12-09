@@ -148,14 +148,18 @@ export function Import({ lane = durableImport }: { readonly lane?: DurableImport
         lane.recovered(recovery, generation);
       }
       for (const row of result) if (row.operation.state === "committed") { lane.observed(row, generation); break; }
-      if (queryOwner.current === query && owner.current === mount && generation === lane.generation()) {
-        namespaceRevision.current += 1;
-        setNamespaceRefresh(namespaceRevision.current);
-      }
     } catch (error: unknown) {
       if (queryOwner.current === query && owner.current === mount && generation === lane.generation()) setRefusal(asRefusal(error));
     }
-    finally { if (queryOwner.current === query) { queryOwner.current = null; setChecking(false); } }
+    finally {
+      if (queryOwner.current === query) {
+        queryOwner.current = null;
+        setChecking(false);
+        if (owner.current === mount && generation === lane.generation()) {
+          setNamespaceRefresh(++namespaceRevision.current);
+        }
+      }
+    }
   };
   const blocked = state.busy || state.unknown || prepared !== null || checking;
 

@@ -38,7 +38,7 @@ describe("洞察到指定关系证据元数据的真实跳转", () => {
     expect(native.callsTo("generate_draft")).toHaveLength(0);
     await user.click(within(selected).getByRole("button", { name: "弱" }));
     await waitFor(() => expect(native.callsTo("correct_tie")).toHaveLength(1));
-    expect(native.callsTo("correct_tie")[0]?.payload).toEqual({ relationshipId: edgeA.relationship_id, band: "weak" });
+    expect(native.callsTo("correct_tie")[0]?.payload).toEqual({ relationshipId: edgeA.relationship_id, band: "weak", correlationId: expect.any(String) });
     expect(await screen.findByRole("heading", { name: "这次证据定位已失效" })).toBeVisible();
     expect(await screen.findByText("本次手动修改已收到核心回复。请明确清除旧定位，查看更新后的关系。")).toBeVisible();
     await user.click(screen.getByRole("link", { name: "清除定位，查看整个人脉图" }));
@@ -140,6 +140,21 @@ describe("洞察到指定关系证据元数据的真实跳转", () => {
     await act(async () => { pending.resolve(base); await pending.promise; });
     await waitFor(() => expect(within(second).getByRole("button", { name: "弱" })).toBeEnabled());
     expect(screen.queryByTestId(`tie-${edgeA.relationship_id}`)).toBeNull(); expect(screen.getByTestId(`tie-${edgeB.relationship_id}`)).toBeVisible();
+  });
+
+  it("返回同一个图谱网址后保留新读取，不用上一趟的写入回执替换", async () => {
+    installFakeCore({ graph }); const pending = deferred<PeopleGraph>();
+    vi.spyOn(core, "correctTie").mockReturnValueOnce(pending.promise);
+    window.location.hash = "#/graph"; const user = userEvent.setup(); render(<Graph />);
+    const first = await screen.findByTestId(`tie-${edgeA.relationship_id}`);
+    await user.click(within(first).getByRole("button", { name: "弱" }));
+    act(() => navigate(targetA));
+    await screen.findByRole("heading", { name: "当前联系人的证据条目定位" });
+    act(() => navigate("#/graph"));
+    const current = await screen.findByTestId(`tie-${edgeB.relationship_id}`);
+    await act(async () => { pending.resolve(base); await pending.promise; });
+    expect(current).toBeVisible();
+    expect(within(current).getByRole("button", { name: "弱" })).toBeEnabled();
   });
 
   it("超过引用上限整summary没有精确链接，明确只提供普通全图入口", async () => {

@@ -22,11 +22,11 @@ it("目标CAS传opaque revision及显式时区，完成和取消保持不同动�
   await core.actAssistanceItem({ ...pointer, action: "complete_self_reported" });
   await core.actAssistanceItem({ ...pointer, action: "cancel" });
   expect(vi.mocked(invoke).mock.calls).toEqual([
-    ["create_assistance_goal", { request: { ...fields, source_observation: pointer } }],
-    ["edit_assistance_goal", { request: { ...pointer, ...fields } }],
-    ["bind_assistance_goal_source", { request: { ...pointer, source_observation: null } }],
-    ["act_assistance_item", { request: { ...pointer, action: "complete_self_reported" } }],
-    ["act_assistance_item", { request: { ...pointer, action: "cancel" } }],
+    ["create_assistance_goal", { correlationId: expect.any(String), request: { ...fields, source_observation: pointer } }],
+    ["edit_assistance_goal", { correlationId: expect.any(String), request: { ...pointer, ...fields } }],
+    ["bind_assistance_goal_source", { correlationId: expect.any(String), request: { ...pointer, source_observation: null } }],
+    ["act_assistance_item", { correlationId: expect.any(String), request: { ...pointer, action: "complete_self_reported" } }],
+    ["act_assistance_item", { correlationId: expect.any(String), request: { ...pointer, action: "cancel" } }],
   ]);
 });
 it("观察创建和刷新只交准确来源ID", async () => {
@@ -36,8 +36,8 @@ it("观察创建和刷新只交准确来源ID", async () => {
   await core.linkAssistanceObservation({ bundle_id: reference.bundle_id, contact_id: reference.contact_id });
   await core.refreshAssistanceObservation({ ...pointer, bundle_id: reference.bundle_id });
   expect(vi.mocked(invoke).mock.calls).toEqual([
-    ["link_assistance_observation", { request: { bundle_id: reference.bundle_id, contact_id: reference.contact_id } }],
-    ["refresh_assistance_observation", { request: { ...pointer, bundle_id: reference.bundle_id } }],
+    ["link_assistance_observation", { correlationId: expect.any(String), request: { bundle_id: reference.bundle_id, contact_id: reference.contact_id } }],
+    ["refresh_assistance_observation", { correlationId: expect.any(String), request: { ...pointer, bundle_id: reference.bundle_id } }],
   ]);
 });
 it("同来源已有稳定观察返回旧bundle，换用新bundle须另行刷新", async () => {

@@ -49,13 +49,14 @@
  * looking: live buttons whose only outcome is a refusal invite the press.
  */
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import {
   subscribeExternalSource,
   hasPendingSourceChanges,
   getExternalSourceRevision,
   correctTie,
+  DraftSourceChangedError,
   getDraftSourceRevision,
   peopleGraph,
   personSummary,
@@ -147,6 +148,7 @@ export function Graph(): React.JSX.Element {
   const [summaryChanged, setSummaryChanged] = useState(false);
   const [targetHash, setTargetHash] = useState(() => window.location.hash);
   const targetHashRef = useRef(targetHash);
+  const targetGeneration = useRef(0);
   const readGeneration = useRef(0);
   const pendingRead = useRef<number | null>(null);
   const [readAttempt, setReadAttempt] = useState(0);
@@ -154,19 +156,18 @@ export function Graph(): React.JSX.Element {
   const [targetStale, setTargetStale] = useState(false);
   const [targetWriteConfirmed, setTargetWriteConfirmed] = useState(false);
   const targetHeading = useRef<HTMLHeadingElement>(null);
-  const [renderedSource, setRenderedSource] = useState(getDraftSourceRevision);
+  const renderedSource = useSyncExternalStore(subscribeDraftSource, getDraftSourceRevision);
   const externalRefresh = useRef(false);
   const target = parseGraphTarget(targetHash);
   const resolution = graph === null ? null : resolveGraphTarget(graph, target);
   const targetRelationship = resolution?.kind === "ready" ? resolution.tie.relationship_id : null;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const lifecycle = requests.current;
     lifecycle.activate();
     let live = true;
     let source = getDraftSourceRevision();
     const unsubscribe = subscribeDraftSource((next) => {
-      setRenderedSource(next);
       if (next === source) return;
       source = next;
       evidenceGeneration.current += 1; evidenceSelectionRef.current = null; setEvidenceSelection(null);
@@ -181,22 +182,17 @@ export function Graph(): React.JSX.Element {
         pendingRead.current = null;
         setReadStale(true);
       }
-      if (externalRefresh.current && !hasPendingSourceChanges()) {
-        externalRefresh.current = false; setTargetStale(false); setReadStale(false);
-        setReadAttempt((value) => value + 1);
-      }
+      if (externalRefresh.current && !hasPendingSourceChanges()) setReadAttempt((value) => value + 1);
     });
     const unsubscribeExternal = subscribeExternalSource(() => {
       externalRefresh.current = true;
       graphValue.current = null; setGraph(null);
-      if (!hasPendingSourceChanges()) {
-        externalRefresh.current = false; setTargetStale(false); setReadStale(false);
-        setReadAttempt((value) => value + 1);
-      }
+      if (!hasPendingSourceChanges()) setReadAttempt((value) => value + 1);
     });
     const navigate = (): void => {
       if (!live || targetHashRef.current === window.location.hash) return;
       targetHashRef.current = window.location.hash;
+      targetGeneration.current += 1;
       evidenceGeneration.current += 1; evidenceSelectionRef.current = null; setEvidenceSelection(null);
       readGeneration.current += 1;
       pendingRead.current = null;
@@ -222,21 +218,30 @@ export function Graph(): React.JSX.Element {
     const ticket = ++readGeneration.current;
     const source = getDraftSourceRevision();
     if (parseGraphTarget(targetHash).kind === "invalid") return;
+    const current = (): boolean => ticket === readGeneration.current && targetHashRef.current === targetHash
+      && window.location.hash === targetHash && source === getDraftSourceRevision();
     pendingRead.current = ticket;
     void Promise.resolve().then(() => {
-      if (ticket !== readGeneration.current || targetHashRef.current !== targetHash) return null;
+      if (!current()) return null;
+      if (externalRefresh.current) {
+        if (hasPendingSourceChanges()) return null;
+        externalRefresh.current = false;
+        setTargetStale(false);
+        setReadStale(false);
+        setRefusal(null);
+      }
       return peopleGraph();
     }).then((value) => {
-      if (value !== null && ticket === readGeneration.current && targetHashRef.current === targetHash && source === getDraftSourceRevision()) {
+      if (value !== null && current()) {
         pendingRead.current = null;
         graphValue.current = value;
         setGraph(value);
       }
     }, (error: unknown) => {
-      if (ticket === readGeneration.current && targetHashRef.current === targetHash && source === getDraftSourceRevision()) {
-        pendingRead.current = null;
-        setRefusal(asRefusal(error));
-      }
+      if (!current()) return;
+      pendingRead.current = null;
+      if (error instanceof DraftSourceChangedError && hasPendingSourceChanges()) externalRefresh.current = true;
+      else setRefusal(asRefusal(error));
     });
     return () => {
       if (ticket === readGeneration.current) readGeneration.current += 1;
@@ -272,8 +277,10 @@ export function Graph(): React.JSX.Element {
     if (targetHash !== targetHashRef.current || targetHash !== window.location.hash || renderedSource !== getDraftSourceRevision()) return;
     const request = requests.current.beginWrite();
     if (request === null) return;
-    const submittedHash = targetHashRef.current;
+    const generation = targetGeneration.current;
     const submittedExternalSource = getExternalSourceRevision();
+    const current = (): boolean => generation === targetGeneration.current && targetHash === window.location.hash
+      && submittedExternalSource === getExternalSourceRevision();
     setTargetWriteConfirmed(false);
     setBusy(true);
     setTieRefusal(null);
@@ -287,17 +294,15 @@ export function Graph(): React.JSX.Element {
         const value = await change();
         if (!requests.current.finishWrite(request)) return;
         setBusy(false);
-        if (submittedHash !== targetHashRef.current) return;
-        // The write succeeded, but its graph is no longer the current read.
-        if (submittedExternalSource !== getExternalSourceRevision()) return;
+        if (!current()) return;
         evidenceGeneration.current += 1; evidenceSelectionRef.current = null; setEvidenceSelection(null);
         graphValue.current = value;
         setGraph(value);
-        if (parseGraphTarget(submittedHash).kind === "selection") setTargetWriteConfirmed(true);
+        if (parseGraphTarget(targetHash).kind === "selection") setTargetWriteConfirmed(true);
       } catch (error: unknown) {
         if (!requests.current.finishWrite(request)) return;
         setBusy(false);
-        if (submittedHash === targetHashRef.current) setTieRefusal(asRefusal(error));
+        if (current()) setTieRefusal(asRefusal(error));
       }
     })();
   };

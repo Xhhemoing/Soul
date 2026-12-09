@@ -1,0 +1,32 @@
+{
+  "ok": true,
+  "topic": "2026 桌面端本地优先 AI 起草与隐私脱敏交互标杆（Tauri v2 / Raycast / Granola / Cursor）：零打断后台同步与 1 步回复心流设计",
+  "depth": "fast",
+  "mode": "standard",
+  "roundsExecuted": 3,
+  "hadDisputes": true,
+  "slots": {
+    "field": "1",
+    "architect": "1"
+  },
+  "indexHitsCount": 4,
+  "sufficiency": {
+    "verdict": "PASS",
+    "evidenceHits": 21,
+    "urlHits": 15,
+    "numHits": 30,
+    "hasNonConsensus": true,
+    "hasRejections": true,
+    "hasBoundaries": true,
+    "unresolvedDisputes": 1,
+    "gaps": []
+  },
+  "visualCheck": {
+    "verdict": "PASS",
+    "hardFailures": []
+  },
+  "outDir": "E:\\Project\\Soul\\docs\\research\\2026-12-07-tauri-copilot-ux",
+  "reportHtmlPath": "E:\\Project\\Soul\\docs\\research\\2026-12-07-tauri-copilot-ux\\report.html",
+  "finalBriefPath": "E:\\Project\\Soul\\docs\\research\\2026-12-07-tauri-copilot-ux\\final-brief.md",
+  "finalBriefPreview": "<!--\n- Model: 4 Carbon\n-->\n\n---\n\n## 1. 一锤定音\n\n1. **架构定盘**：2026 桌面端隐私 AI 起草的最优解是**“纯 Rust 无窗后台守护（`<15MB`）+ 系统原生非激活三行 HUD（`<40ms`）+ 本地语义假名账本”**，只取 Granola 静默底稿、Raycast 键盘瞬时流与 Cursor 单键采纳的底层基因。\n2. **心流闭环**：后台仅对显式授权源做零出网预脱敏（规避 [Granola 窃听集体诉讼](https://btlaw.com/en/insights/alerts/2026/what-the-granola-class-action-means-for-companies-building-and-deploying-conversation-capture-tools)）；前台靠**琥珀色锁标原位预览 + `↵` 单次批准 + 流式逆映射写剪贴板 + 手按 `Cmd+V` 落字待发**，`<3s` 走完且零触发 [macOS 27.3 高危权限蓝标](https://www.macrumors.com/2026/11/16/macos-27-3-full-desk-access/)。\n3. **分歧总裁决**：经 Round 3 联网核实，一刀砍掉“销毁 WebView 按需冷建”（冷启实测 377ms）、废除“默认模拟粘贴”（常驻蓝标劝退）、禁塞“主进程 ONNX 小模型”（常驻 800MB），确立零概率模型热路径。\n\n## 2. 硬核对比\n\n| 方案维度 | 后台资源与唤起延迟 | 脱敏精度与出网边界 | 落字心流与权限摩擦 | 致命短板 / 破局收益 |\n| :--- | :--- | :--- | :--- | :--- |\n| **手工查替 / 离线台**（[`pii-gui`](https://github.com/sophia486/pii-gui)） | 独立大窗；INT8 耗时 **573.9ms/1k tok** | 离线零出网；手工替换漏 1 处即泄密 | 切窗→查替→复制→回粘（6+ 步） | 批处理思维，彻底打断 `<3s` 回复心流 |\n| **Raycast V2 / Cursor** | Raycast 重度占 [1.55GB](https://www.reddit.com/r/raycastapp/comments/15lvc27/performance_issues/)；Cursor 逐键上云 | [Raycast BYOK 进付费墙](https://manual.raycast.com/ai/bring-your-own-key)；[Cursor BYOK 仍过其后端](https://originshq.com/feeds/cursor-alternatives-on-premise-ai-coding/) | 跨应用读取依赖辅助与自动化权限 | 击穿“未批零出网”与直连无中转红线 |\n| **Granola / 标准 Tauri** | Tauri 空窗 macOS **59.5MiB**、Win11 **142MB**，冷启 **377ms** | Granola 静默抓系统音频且默认训模 | 标准窗 macOS [`focusable:false` 抢焦](https://github.com/tauri-apps/tauri/issues/14102) | 招致 ECPA/CIPA 集体诉讼（`3:26-cv-07926`） |\n| **推荐破局方案** | 纯 Rust 后台 `<15MB`；原生 HUD `<40ms` | 批准前 **0 字节出网**；假名账本 `<0.5ms` 回填 | `唤起 → ↵ "
+}

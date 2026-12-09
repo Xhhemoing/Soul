@@ -1,7 +1,8 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { useLayoutEffect } from "react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { useEffect, useLayoutEffect } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import * as sourceStore from "../core";
 import { setUserEndpoint, type AssistanceItemDetail } from "../core";
 import { anAssistanceDetail, anAssistanceRow, aLocalInsight, ASSISTANCE_ITEM_ID, ASSISTANCE_REVISION, forbidNetwork, installFakeCore, type FakeCoreOptions } from "../test/fakeCore";
 import { Assistance } from "./Assistance";
@@ -31,6 +32,40 @@ beforeEach(() => { installFakeCore(); assistanceWrites.checked(); });
 afterEach(async () => { cleanup(); draftAssistanceSelection.clear(); await waitFor(() => expect(draftLane.snapshot().busy).toBe(false)); assistanceWrites.checked(); });
 
 describe("稳定辅助事项与明确目标", () => {
+  it("挂载提交期间错过来源变更通知后仍能编辑目标并核对列表", async () => {
+    await move("#/assistance");
+    const core = installFakeCore();
+    const subscribe = sourceStore.subscribeDraftSource;
+    // Exercise a notification missed before registration, independently of the core's initial replay.
+    const futureChanges = vi.spyOn(sourceStore, "subscribeDraftSource").mockImplementation((listener) => {
+      const atSubscription = sourceStore.getDraftSourceRevision();
+      return subscribe((revision, owner) => { if (revision !== atSubscription) listener(revision, owner); });
+    });
+    function ChangeSourceOnMount(): null {
+      useEffect(() => {
+        void sourceStore.prepareAssistanceContext({ item_id: ASSISTANCE_ITEM_ID, expected_revision: ASSISTANCE_REVISION });
+      }, []);
+      return null;
+    }
+    try {
+      const user = userEvent.setup();
+      render(<><ChangeSourceOnMount /><Assistance /></>);
+      await screen.findByText("还没有辅助事项。");
+      const title = screen.getByLabelText("目标标题");
+      await user.type(title, "合成目标");
+      expect(title).toHaveValue("合成目标");
+      await user.click(screen.getByRole("button", { name: "核对事项列表" }));
+      await waitFor(() => expect(core.callsTo("assistance_items")).toHaveLength(2));
+      await user.type(title, "合成目标");
+      await user.type(screen.getByLabelText("明确目标与完成条件"), "合成完成条件");
+      await user.click(screen.getByRole("button", { name: "确认新建我的目标" }));
+      expect(await screen.findByText(/操作已提交/)).toBeVisible();
+      expect(core.callsTo("create_assistance_goal")).toHaveLength(1);
+    } finally {
+      futureChanges.mockRestore();
+    }
+  });
+
   it("默认只读元数据列表，不预读目标、记忆或原消息正文", async () => {
     const network = forbidNetwork(); const { core } = await page({ assistanceRows: [anAssistanceRow()] });
     expect(await screen.findByRole("link", { name: `打开事项 ${ASSISTANCE_ITEM_ID}` })).toBeVisible();
@@ -56,7 +91,7 @@ describe("稳定辅助事项与明确目标", () => {
     fireEvent.change(screen.getByLabelText(/明确截止时间/), { target: { value: "2026-10-23T16:00:00+08:00" } });
     await user.click(screen.getByRole("button", { name: "确认新建我的目标" }));
     await waitFor(() => expect(core.callsTo("create_assistance_goal")).toHaveLength(1));
-    expect(core.callsTo("create_assistance_goal")[0]?.payload).toEqual({ request: { title: "合成周五改稿", summary: "我确认提交修改稿后完成。", deadline_at: "2026-10-23T16:00:00+08:00", source_observation: null } });
+    expect(core.callsTo("create_assistance_goal")[0]?.payload).toEqual({ correlationId: expect.any(String), request: { title: "合成周五改稿", summary: "我确认提交修改稿后完成。", deadline_at: "2026-10-23T16:00:00+08:00", source_observation: null } });
     expect(await screen.findByText(/操作已提交/)).toBeVisible();
     expect(core.callsTo("generate_draft")).toHaveLength(0);
   });
@@ -64,7 +99,7 @@ describe("稳定辅助事项与明确目标", () => {
     const { core, user } = await page({ assistanceRows: [anAssistanceRow()] }, true);
     await user.click(await screen.findByRole("button", { name }));
     await screen.findByText(/操作已提交/);
-    expect(core.callsTo("act_assistance_item")[0]?.payload).toEqual({ request: { item_id: ASSISTANCE_ITEM_ID, expected_revision: ASSISTANCE_REVISION, action: name.startsWith("我") ? "complete_self_reported" : "cancel" } });
+    expect(core.callsTo("act_assistance_item")[0]?.payload).toEqual({ correlationId: expect.any(String), request: { item_id: ASSISTANCE_ITEM_ID, expected_revision: ASSISTANCE_REVISION, action: name.startsWith("我") ? "complete_self_reported" : "cancel" } });
     expect(screen.queryByRole("heading", { name: "合成明确目标" })).toBeNull();
   });
   it("未知写入只允许重新读取，不自动重发，核对后清掉旧表单", async () => {
@@ -87,7 +122,7 @@ describe("稳定辅助事项与明确目标", () => {
     await user.selectOptions(screen.getByLabelText("观察来源候选与联系人"), `${insight.bundle_id}/${summary.contact_id}`);
     await user.click(screen.getByRole("button", { name: "把这个来源关联为观察事项" }));
     await screen.findByText(/操作已提交/);
-    expect(core.callsTo("link_assistance_observation")[0]?.payload).toEqual({ request: { bundle_id: insight.bundle_id, contact_id: summary.contact_id } });
+    expect(core.callsTo("link_assistance_observation")[0]?.payload).toEqual({ correlationId: expect.any(String), request: { bundle_id: insight.bundle_id, contact_id: summary.contact_id } });
     expect(core.callsTo("read_evidence_event")).toHaveLength(0); expect(core.callsTo("prepare_insight_context")).toHaveLength(0);
   });
   it("用于起草只保留item与revision意图，未直接读取材料或授予端点", async () => {

@@ -25,6 +25,9 @@ type Call = (...args: never[]) => Promise<unknown>;
 type Answer<F extends Call> = Awaited<ReturnType<F>>;
 /** Answers for one function: its arguments with defaults filled in, and its answer. */
 type Mirror<F extends Call> = (...args: Required<Parameters<F>>) => Answer<F>;
+/** The source owner is WebView metadata and never reaches the fake IPC. */
+type MirrorWithoutSourceOwner<F extends Call> = Required<Parameters<F>> extends [...infer Args, symbol]
+  ? (...args: Args) => Answer<F> : never;
 /** As `Mirror`, then handed the state the double holds. */
 type Transition<F extends Call> = (...args: [...Required<Parameters<F>>, current: Answer<F>]) => Answer<F>;
 /** Shared by commands that differ only in format, which comes first; each command must fit. */
@@ -54,11 +57,11 @@ type Hooks = {
   preparing: Mirror<typeof core.prepareDraft>;
   listingConversations: Mirror<typeof core.listConversations>;
   readingConversationTimeline: Mirror<typeof core.conversationTimeline>;
-  selectingConversation: Mirror<typeof core.selectConversationSegment>;
+  selectingConversation: MirrorWithoutSourceOwner<typeof core.selectConversationSegment>;
   preparingConversation: Mirror<typeof core.prepareConversationDraft>;
   draftingConversation: Mirror<typeof core.draftConversationReply>;
   generating: Mirror<typeof core.generateDraft>;
-  discardingDraft: Mirror<typeof core.discardDraft>;
+  discardingDraft: MirrorWithoutSourceOwner<typeof core.discardDraft>;
   readingScopedRegisterStatus: Mirror<typeof core.scopedRegisterStatus>;
   scopedDrafting: Mirror<typeof core.draftScopedReply>;
   proposingScopedRegister: Mirror<typeof core.proposeScopedRegister>;

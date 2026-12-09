@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ComponentType, type ReactNode } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type ComponentType, type ReactNode } from "react";
 import {
   conversationTimeline, discardDraft, draftConversationReply, DraftSourceChangedError, draftOperationResult, libraryItem,
   getDraftSourceRevision, hasPendingSourceChanges, listConversations, prepareConversationDraft, selectConversationSegment,
@@ -26,8 +26,7 @@ interface Picked {
  * The one automatic step still owed to the user's last click. It is carried out
  * through the same guarded calls as the buttons, and is dead as soon as
  * `generation` moves on: any input, route or material change drops it, and so
- * does any source change other than the two made by this page's own confirmed
- * discard (see discardHeld), which is how a preview owed after it survives.
+ * does any source change from outside this page's current selection or discard.
  */
 type Next =
   | { readonly step: "timeline"; readonly generation: number; readonly pages: number; readonly whole: boolean }
@@ -51,8 +50,6 @@ const WHOLE_LIMIT = 250;
 /** Follow-up pages use the largest page the core allows, so five of them cover WHOLE_LIMIT. */
 const WHOLE_PAGE = 50;
 const WHOLE_PAGES = 5;
-/** discard_draft invalidates the draft source exactly twice: when it is called and when it settles (core.draftSource.test.ts). */
-const OWN_DISCARD_CHANGES = 2;
 const sameConversation = (left: ConversationTimeline["conversation"], right: ConversationTimeline["conversation"]): boolean =>
   left.namespace_id === right.namespace_id && left.conversation_ref === right.conversation_ref;
 const replyable = (row: Message): boolean => row.direction === "incoming" && row.availability === "available";
@@ -100,9 +97,8 @@ export function DraftConversation({ Confirmation, renderResult, initialTarget }:
   const [list, setList] = useState<ConversationList | null>(null);
   // "owed": the first page of the list is read once the lane is free;
   // "reading": that read is in flight. It is owed once after mounting without a
-  // library target and once per press of the list button. A source, route or
-  // material change never owes it again; only the user's own edit of an input
-  // while it is in flight, which drops that read, makes it owed once more.
+  // library target and once per press of the list button. A source or input
+  // change replaces any in-flight read with one for the current source.
   const [listWanted, setListWanted] = useState<"owed" | "reading" | null>(initialTarget == null ? "owed" : null);
   const [chosen, setChosen] = useState<Conversation | null>(null);
   const [timeline, setTimeline] = useState<ConversationTimeline | null>(null);
@@ -118,6 +114,8 @@ export function DraftConversation({ Confirmation, renderResult, initialTarget }:
   const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState<Refusal | null>(null);
   const [reading, setReading] = useState(false);
+  const [metadataRefresh, setMetadataRefresh] = useState<"owed" | "reading" | null>(null);
+  const [stalePlan, setStalePlan] = useState(false);
   const live = useRef(false);
   const generation = useRef(0);
   const segmentRef = useRef<ConversationSegment | null>(null);
@@ -127,8 +125,9 @@ export function DraftConversation({ Confirmation, renderResult, initialTarget }:
   const [renderedSource, setRenderedSource] = useState(getDraftSourceRevision);
   const retrieved = useRef<string | null>(null);
   const executionOwner = useRef<{ readonly id: string; readonly generation: number } | null>(null);
-  const submitted = useRef<{ readonly id: string; readonly source: symbol } | null>(null);
-  const ownDiscard = useRef<{ changes: number } | null>(null);
+  const submitted = useRef<string | null>(null);
+  const sourceOwner = useRef(Symbol("conversation draft"));
+  const selecting = useRef(false);
   const count = Number(preceding);
   const validRange = preceding.trim() !== "" && Number.isInteger(count) && count >= 0 && count <= 9;
 
@@ -141,37 +140,40 @@ export function DraftConversation({ Confirmation, renderResult, initialTarget }:
   }, []);
   const invalidate = useCallback((): void => {
     clearDraft(); setList(null); setChosen(null); setTimeline(null); setPicked(null);
+    setMetadataRefresh(null); setStalePlan(false);
     setListWanted((wanted) => wanted === "reading" ? null : wanted);
   }, [clearDraft]);
   useEffect(() => {
     live.current = true;
     let source = getDraftSourceRevision();
-    const unsubscribe = subscribeDraftSource((revision) => {
+    const releaseDraft = (includePendingSelection: boolean): void => {
+      const task = submitted.current;
+      submitted.current = null;
+      const held = segmentRef.current !== null || planRef.current !== null || task !== null
+        || (includePendingSelection && selecting.current);
+      if (held && (task === null || !draftOperationFlow.retains(task))) requestDraftDiscard();
+    };
+    const unsubscribe = subscribeDraftSource((revision, owner) => {
       if (revision === source) return;
-      source = revision; submitted.current = null; setRenderedSource(revision);
-      // While this page's own discard is in flight its two source changes are
-      // only counted; discardHeld decides at settlement whether the page is
-      // cleared. One change more than that cannot be its own and clears at once.
-      // A single change from elsewhere in that window looks like the discard's
-      // own second one, so the page is cleared for it only when the count
-      // passes two: when the discard settles, or at that other operation's next
-      // change. Until then the lane is held by the discard, so nothing can be
-      // read, previewed, prepared or approved, and no body text is on screen.
-      const mine = ownDiscard.current;
-      if (mine === null) { invalidate(); return; }
-      mine.changes += 1; setReading(false);
-      if (mine.changes > OWN_DISCARD_CHANGES) invalidate();
+      source = revision; setRenderedSource(revision);
+      if (owner === sourceOwner.current) return;
+      if (planRef.current !== null) setStalePlan(true);
+      submitted.current = null;
+      selecting.current = false;
+      clearDraft();
+      setListWanted((wanted) => wanted === "reading" ? "owed" : wanted);
+      setMetadataRefresh("owed");
     });
-    const unsubscribeRoute = subscribeRouteAddress(invalidate);
+    // The hash change clears display state before the shell unmounts this route.
+    const unsubscribeRoute = subscribeRouteAddress(() => { releaseDraft(false); invalidate(); });
     const unsubscribeMaterial = draftMaterialSelection.subscribe(() => { submitted.current = null; draftOperationFlow.abandon(); invalidate(); });
     return () => {
       live.current = false; generation.current += 1;
-      segmentRef.current = null; planRef.current = null;
       unsubscribe(); unsubscribeRoute(); unsubscribeMaterial();
-      const task = submitted.current;
-      if (task === null || task.source !== getDraftSourceRevision() || !draftOperationFlow.retains(task.id)) requestDraftDiscard();
+      releaseDraft(true);
+      segmentRef.current = null; planRef.current = null;
     };
-  }, [invalidate]);
+  }, [clearDraft, invalidate]);
 
   useEffect(() => {
     const id = execution.operationId;
@@ -204,20 +206,13 @@ export function DraftConversation({ Confirmation, renderResult, initialTarget }:
   const ownership = () => ({ generation: generation.current, source: getDraftSourceRevision(), address: getRouteAddress(), material: draftMaterialSelection.generation() });
   const owns = (ticket: ReturnType<typeof ownership>): boolean => live.current && ticket.generation === generation.current
     && ticket.source === getDraftSourceRevision() && ticket.address === getRouteAddress() && ticket.material === draftMaterialSelection.generation();
-  /**
-   * Natively discards what this page holds. The conversation, its metadata and
-   * the picked target stay on screen only if this exact discard is confirmed
-   * and its own two source invalidations were the only ones meanwhile. A busy
-   * or paused lane, an unknown receipt or any other source change clears the
-   * page exactly as the shared discard always has.
-   */
+  /** Keep the selection after a confirmed discard. An unknown receipt pauses the lane. */
   const discardHeld = (): void => {
     const slot = draftLane.begin("discard");
     if (slot === null) { requestDraftDiscard(); return; }
-    const mine = { changes: 0 }; ownDiscard.current = mine;
-    void Promise.resolve().then(() => discardDraft()).then(() => true, () => false).then((confirmed) => {
-      if (ownDiscard.current === mine) ownDiscard.current = null;
-      if (live.current && (!confirmed || mine.changes !== OWN_DISCARD_CHANGES)) invalidate();
+    const owner = sourceOwner.current;
+    void Promise.resolve().then(() => discardDraft(owner)).then(() => true, () => false).then((confirmed) => {
+      if (live.current && !confirmed) invalidate();
       draftLane.finish(slot, !confirmed);
     });
   };
@@ -225,7 +220,9 @@ export function DraftConversation({ Confirmation, renderResult, initialTarget }:
     const held = segmentRef.current !== null || planRef.current !== null || draftLane.isPreparing() || draftOperationFlow.retains();
     submitted.current = null; draftOperationFlow.abandon();
     clearDraft();
+    setStalePlan(false);
     setListWanted((wanted) => wanted === "reading" ? "owed" : wanted);
+    setMetadataRefresh((refresh) => refresh === "reading" ? "owed" : refresh);
     if (held) discardHeld();
   };
   const fail = (problem: unknown): void => {
@@ -237,7 +234,7 @@ export function DraftConversation({ Confirmation, renderResult, initialTarget }:
   };
 
   const read = <T,>(work: () => Promise<T>, deliver: (value: T) => void): void => {
-    if (!scopeCurrent() || reading || lane.busy) return;
+    if (!scopeCurrent() || reading || lane.busy || hasPendingSourceChanges()) return;
     const ticket = ownership(); setReading(true); setError(null);
     void Promise.resolve().then(async () => {
       if (!owns(ticket)) return;
@@ -257,23 +254,29 @@ export function DraftConversation({ Confirmation, renderResult, initialTarget }:
         const pending = work();
         // Only the synchronous invalidation caused by this exact select is
         // adopted. Any later source/input change still invalidates delivery.
-        if (replacesSource) delivery = ownership();
+        if (replacesSource) { selecting.current = true; delivery = ownership(); }
         const value = await pending;
         const current = owns(delivery);
         draftLane.finish(slot, false);
         if (current && owns(delivery)) deliver(value);
       } catch (problem: unknown) {
         const current = owns(delivery);
-        draftLane.finish(slot, !isDraftRefusal(problem) && !(problem instanceof DraftSourceChangedError));
+        draftLane.finish(slot, !replacesSource && !isDraftRefusal(problem) && !(problem instanceof DraftSourceChangedError));
         if (current && owns(delivery)) { setUsable(false); segmentRef.current = null; fail(problem); }
+      } finally {
+        if (replacesSource) selecting.current = false;
       }
     });
   };
 
-  const load = (after?: string): void => read(() => listConversations(after === undefined ? {} : { after }), (value) => {
+  const readList = async (after?: string): Promise<ConversationList> => {
+    const value = await listConversations(after === undefined ? {} : { after });
     const rows = after === undefined ? value.conversations : [...(list?.conversations ?? []), ...value.conversations];
     if (new Set(rows.map((row) => JSON.stringify(row.conversation))).size !== rows.length) throw new Error("会话列表重复，未采用。请重新读取。");
-    setList({ ...value, conversations: rows });
+    return { ...value, conversations: rows };
+  };
+  const load = (after?: string): void => read(() => readList(after), (value) => {
+    setList(value);
     if (after === undefined) setListWanted(null);
   });
   const reload = (): void => {
@@ -310,47 +313,76 @@ export function DraftConversation({ Confirmation, renderResult, initialTarget }:
     changedInput(); setChosen(value); setTimeline(null); setPicked(null);
     setNext({ step: "timeline", generation: generation.current, pages: 0, whole: value.message_count <= WHOLE_LIMIT });
   };
-  const openTimeline = (value: Conversation): void => read(() => conversationTimeline({ conversation: value.conversation }), (page) => {
+  const readTimeline = async (value: Conversation, previous: ConversationTimeline | null = null, limit?: number): Promise<ConversationTimeline> => {
+    const after = previous?.next_after_event_id;
+    const page = await conversationTimeline({ conversation: value.conversation,
+      ...(after == null ? {} : { after_event_id: after }), ...(limit === undefined ? {} : { limit }) });
     if (!sameConversation(page.conversation, value.conversation)) throw new Error("时间线与所选会话不一致，未显示。");
-    setTimeline(page);
-  });
+    if (previous === null) return page;
+    const messages = [...previous.messages, ...page.messages];
+    if (new Set(messages.map((row) => row.event_id)).size !== messages.length) throw new Error("时间线事件重复，未采用。请重新读取。");
+    return { ...page, messages };
+  };
   const moreMessages = (limit?: number): void => {
     if (!controlsCurrent() || chosen === null || timeline?.next_after_event_id == null) return;
-    const expected = chosen;
-    read(() => conversationTimeline({ conversation: expected.conversation, after_event_id: timeline.next_after_event_id!, ...(limit === undefined ? {} : { limit }) }), (page) => {
-      if (!sameConversation(page.conversation, expected.conversation)) throw new Error("时间线与所选会话不一致，未显示。");
-      const messages = [...timeline.messages, ...page.messages];
-      if (new Set(messages.map((row) => row.event_id)).size !== messages.length) throw new Error("时间线事件重复，未采用。请重新读取。");
-      setTimeline({ ...page, messages });
+    read(() => readTimeline(chosen, timeline, limit), setTimeline);
+  };
+  const refreshMetadata = (refreshList: boolean): void => {
+    const ticket = ownership();
+    const refreshTimeline = async (value: Conversation): Promise<ConversationTimeline> => {
+      let page = await readTimeline(value);
+      while (owns(ticket) && page.next_after_event_id !== null && page.messages.length < (timeline?.messages.length ?? 0)) {
+        const more = await readTimeline(value, page, WHOLE_PAGE);
+        if (more.messages.length === page.messages.length) return more;
+        page = more;
+      }
+      return page;
+    };
+    read(() => Promise.allSettled([
+      refreshList ? readList() : null,
+      chosen === null ? null : refreshTimeline(chosen),
+    ]), ([conversations, messages]) => {
+      setMetadataRefresh(null);
+      if (refreshList) setListWanted(null);
+      if (conversations.status === "fulfilled" && conversations.value !== null) {
+        setList(conversations.value);
+        if (chosen !== null) {
+          const updated = conversations.value.conversations.find((row) => sameConversation(row.conversation, chosen.conversation));
+          if (updated !== undefined) setChosen(updated);
+        }
+      }
+      if (messages.status === "fulfilled") setTimeline(messages.value);
+      else { setTimeline(null); fail(messages.reason); }
+      if (conversations.status === "rejected") fail(conversations.reason);
     });
   };
   /** A target is either a replyable message in the metadata already read, or the library message checked by this page. */
-  const previewable = (choice: Picked): boolean => choice.origin === "library"
+  const previewable = (choice: Picked): boolean => timeline !== null && (choice.origin === "library"
     ? initialTarget != null && choice.id === initialTarget.event_id
-    : timeline?.messages.some((row) => row.event_id === choice.id && replyable(row)) === true;
+    : timeline.messages.some((row) => row.event_id === choice.id && replyable(row)));
   const preview = (choice: Picked | null = picked): void => {
-    if (!controlsCurrent() || chosen === null || choice === null || !validRange || !previewable(choice)) return;
-    const expected = chosen; const expectedTarget = choice.id; const expectedTimeline = timeline; const expectedList = list;
+    if (!controlsCurrent() || metadataRefresh !== null || hasPendingSourceChanges()
+      || chosen === null || choice === null || !validRange || !previewable(choice)) return;
+    const expected = chosen; const expectedTarget = choice.id;
     // The one place the range is decided, for every origin and for automatic and
     // manual previews alike. `fit` is null when the target is not in the metadata
     // read (a library target beyond the pages read): then the number is sent as filled in.
     const wanted = count;
-    const fit = expectedTimeline === null ? null : carriable(expectedTimeline.messages, expectedTarget, wanted);
+    const fit = timeline === null ? null : carriable(timeline.messages, expectedTarget, wanted);
     const asked = fit === null ? wanted : fit.preceding;
     changedInput(); setPicked(choice);
     // A fragment that was still held is being discarded first; the preview is owed once that has settled.
     if (draftLane.snapshot().busy) { setNext({ step: "preview", generation: generation.current }); return; }
-    perform("prepare", () => selectConversationSegment({ conversation: expected.conversation, target_event_id: expectedTarget, preceding: asked }).then((value) => {
+    perform("prepare", () => selectConversationSegment({ conversation: expected.conversation, target_event_id: expectedTarget, preceding: asked }, sourceOwner.current).then((value) => {
       if (value.namespace_id !== expected.conversation.namespace_id || value.source !== expected.source || value.contact_id !== expected.peer_contact_id
         || value.target_event_id !== expectedTarget || value.messages.at(-1)?.event_id !== expectedTarget || value.messages.at(-1)?.direction !== "incoming"
         || value.message_count !== value.messages.length || value.message_count < 1 || value.message_count > asked + 1
         || new Set(value.messages.map((row) => row.event_id)).size !== value.messages.length
         || value.total_chars !== value.messages.reduce((sum, row) => sum + Array.from(row.body).length, 0) || value.total_chars > 4000) {
-        throw new Error("片段返回的范围或字数与本次选择不一致，未显示。");
+        throw { reason_code: "invalid_segment", explanation: "片段返回的范围或字数与本次选择不一致，未显示。" } satisfies Refusal;
       }
       return value;
     }), (value) => {
-      setChosen(expected); setPicked(choice); setTimeline(expectedTimeline); setList(expectedList);
       segmentRef.current = value; setSegment(value); setUsable(true);
       setShortened(fit === null || fit.stop === null ? null : { wanted, asked, stop: fit.stop });
     }, true);
@@ -371,7 +403,7 @@ export function DraftConversation({ Confirmation, renderResult, initialTarget }:
       event_ids: selected.messages.map((message) => message.event_id), message_count: selected.message_count };
     if (draftOperationFlow.start({ preparation_id: expected.preparation_id, plan_hash: expected.plan_hash }, references)) {
       executionOwner.current = { id: draftOperationFlow.snapshot().operationId!, generation: generation.current };
-      submitted.current = { id: draftOperationFlow.snapshot().operationId!, source: getDraftSourceRevision() };
+      submitted.current = executionOwner.current.id;
       planRef.current = null; setPlan(null); setResult(null); setError(null); setUsable(false);
     }
   };
@@ -388,12 +420,19 @@ export function DraftConversation({ Confirmation, renderResult, initialTarget }:
    * Local reads and the local preview only. This never prepares a model request
    * and never approves one: those stay behind their own buttons.
    */
-  const proceed = (): void => {
-    if (reading || lane.busy || draftLane.snapshot().busy) return;
+  const proceed = useEffectEvent((): void => {
+    if (reading || lane.busy || draftLane.snapshot().busy || !scopeCurrent() || hasPendingSourceChanges()) return;
+    if (metadataRefresh === "owed") {
+      const refreshList = list !== null || listWanted === "owed";
+      if (refreshList || chosen !== null) {
+        setMetadataRefresh("reading");
+        if (refreshList) setListWanted("reading");
+        refreshMetadata(refreshList);
+      } else setMetadataRefresh(null);
+      return;
+    }
     if (listWanted === "owed") {
-      // A source write that is still pending would only refuse this read; its
-      // settlement changes the source, which renders again and comes back here.
-      if (scopeCurrent() && !hasPendingSourceChanges()) { setListWanted("reading"); load(); }
+      setListWanted("reading"); load();
       return;
     }
     if (next === null) return;
@@ -405,7 +444,7 @@ export function DraftConversation({ Confirmation, renderResult, initialTarget }:
       return;
     }
     if (chosen === null) { setNext(null); return; }
-    if (timeline === null) { openTimeline(chosen); return; }
+    if (timeline === null) { read(() => readTimeline(chosen), setTimeline); return; }
     if (!next.whole) { setNext(null); return; }
     if (timeline.next_after_event_id !== null) {
       if (next.pages >= WHOLE_PAGES) { setNext(null); return; }
@@ -418,19 +457,20 @@ export function DraftConversation({ Confirmation, renderResult, initialTarget }:
     const choice: Picked = { id: latest.event_id, origin: "default" };
     setPicked(choice);
     if (validRange && !lane.uncertain) preview(choice);
-  };
+  });
+  const sourcePending = hasPendingSourceChanges();
   useEffect(() => {
-    if (reading || lane.busy || (listWanted !== "owed" && next === null)) return;
+    if (reading || lane.busy || sourcePending || (listWanted !== "owed" && next === null && metadataRefresh !== "owed")) return;
     let cancelled = false;
     void Promise.resolve().then(() => { if (!cancelled) proceed(); });
     return () => { cancelled = true; };
-  });
+  }, [reading, lane.busy, listWanted, next, metadataRefresh, sourcePending, renderedSource, timeline]);
   const target = picked?.id ?? "";
   const working = reading || next !== null || listWanted === "owed";
   const fetching = reading || listWanted === "owed" || (next !== null && next.step !== "preview");
   // A read that is owed but cannot start yet: the lane is held, or a source write elsewhere has not settled.
   const waiting = !reading && (lane.busy || (listWanted === "owed" && hasPendingSourceChanges()));
-  const listed = chosen !== null && list?.conversations.includes(chosen) === true;
+  const listed = chosen !== null && list?.conversations.some((row) => sameConversation(row.conversation, chosen.conversation)) === true;
   const basis = segment !== null && picked?.id === segment.target_event_id ? picked.origin : null;
   const carried = segment === null ? 0 : segment.message_count - 1;
   // Counts and metadata only, never body text. Shown as long as the fragment it describes is on screen, used up or not.
@@ -477,11 +517,14 @@ export function DraftConversation({ Confirmation, renderResult, initialTarget }:
           onChange={() => { if (!controlsCurrent()) return; changedInput(); setPicked({ id: row.event_id, origin: "chosen" }); }} />
           {row.direction === "incoming" ? "对方" : "本人"}；{row.occurred_at}；{row.body_chars ?? "未知"} 字；{AVAILABILITY[row.availability]}</label>
       </li>)}</ul>{timeline.next_after_event_id === null ? null : <button type="button" disabled={reading || lane.busy} onClick={() => moreMessages()}>继续读取消息元数据</button>}{timelineNote}</>}
-      <label className="field" htmlFor="conversation-preceding">包含目标前面的连续消息条数</label>
-      <input id="conversation-preceding" type="number" min={0} max={9} step={1} value={preceding}
-        onChange={(event) => { if (!scopeCurrent()) return; changedInput(); setPreceding(event.target.value); }} />
-      <p>默认前 6 条；含目标最多 10 条、4000 个 Unicode 字符。不足时会显示实际范围；中间不可用消息不会被静默跳过：遇到它，或再带一条合计会超过 4000 字时，只带到那之前，并在“本次用了什么”里写明原因。</p>
-      <button type="button" disabled={picked === null || !validRange || reading || lane.busy || lane.uncertain} onClick={() => preview()}>在本机预览所选片段</button>
+      <details><summary>调整前文范围</summary>
+        <label className="field" htmlFor="conversation-preceding">包含目标前面的连续消息条数</label>
+        <input id="conversation-preceding" type="number" min={0} max={9} step={1} value={preceding}
+          onChange={(event) => { if (!scopeCurrent()) return; changedInput(); setPreceding(event.target.value); }} />
+        <p>默认取前 6 条，含目标最多 10 条、4000 个 Unicode 字符。遇到不可用的消息或达到字数上限时，实际范围与原因会显示在“本次用了什么”。</p>
+      </details>
+      <button type="button" disabled={picked === null || !previewable(picked) || !validRange || reading || lane.busy || lane.uncertain
+        || metadataRefresh !== null || hasPendingSourceChanges()} onClick={() => preview()}>在本机预览所选片段</button>
     </section>} context={<section className="panel"><h2>本次用了什么</h2>
       {segment === null ? <p>还没有在本机预览任何片段，所以还没有选入材料。</p>
         : <p>{basis === "default" ? "默认选入了" : basis === "library" ? "按资料库所选消息选入了" : basis === "chosen" ? "已明确选择" : "已选入"} {segment.message_count} 条连续消息，共 {segment.total_chars} 个字符。{usable ? "本次选材可用。" : "选材已消费或失效。"}</p>}
@@ -501,6 +544,7 @@ export function DraftConversation({ Confirmation, renderResult, initialTarget }:
       if (!scopeCurrent()) return;
       changedInput(); setIntent(next);
     }} />
+    {stalePlan ? <p role="status">资料有更新</p> : null}
     {segment === null ? null : <section className="panel"><h2>仅在本机查看的会话原文</h2>
       <p>{segment.notice}</p><p>实际包含 {segment.message_count} 条，目标前 {segment.message_count - 1} 条，共 {segment.total_chars} 个 Unicode 字符。</p>
       <p>本地查看不等于提供给模型。默认包括本人历史在内的片段正文都占位；只有本次片段原文二次确认后才提供整段脱敏正文。</p>
@@ -520,7 +564,7 @@ export function DraftConversation({ Confirmation, renderResult, initialTarget }:
     </section>}
     {lane.uncertain ? <p role="alert">上一次端点操作的结果未能确认，端点起草已暂停。请完全退出并重新打开应用；不会自动重试。</p> : null}
     {error === null ? null : <Refused title="会话起草这一步未完成" refusal={error} testId="conversation-refusal" />}
-    {plan === null ? null : <Confirmation plan={plan} onApprove={() => approve(plan)}
+    {plan === null ? null : <Confirmation key={plan.preparation_id} plan={plan} onApprove={() => approve(plan)}
       onCarryOriginal={() => prepare(true, plan)} onAbandon={() => discardPlan(plan)} segment />}
   </WorkspaceLayout>;
 }

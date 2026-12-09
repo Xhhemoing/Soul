@@ -8,13 +8,14 @@ export function replyIntentProblem(intent: ReplyIntent): string | null {
   return null;
 }
 
-export function ReplyIntentFields({ value, onChange }: {
+export function ReplyIntentFields({ value, onChange, compact = false }: {
   readonly value: ReplyIntent;
   readonly onChange: (value: ReplyIntent) => void;
+  readonly compact?: boolean;
 }): React.JSX.Element {
   const id = useId(); const problem = replyIntentProblem(value);
-  return <section className="panel" aria-labelledby={`${id}-heading`}>
-    <h2 id={`${id}-heading`}>这次想怎样回复</h2>
+  return <section className={compact ? undefined : "panel"} aria-labelledby={compact ? undefined : `${id}-heading`}>
+    {compact ? null : <h2 id={`${id}-heading`}>这次想怎样回复</h2>}
     <label className="field" htmlFor={`${id}-kind`}>本次模型回复意图</label>
     <select id={`${id}-kind`} value={value.kind} onChange={(event) => onChange({ ...value, kind: event.target.value as ReplyIntentKind })}>
       <option value="answer_only">只回答问题，不做新承诺</option>

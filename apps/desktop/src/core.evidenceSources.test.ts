@@ -67,7 +67,7 @@ it.each([
   vi.mocked(invoke).mockImplementation((name) => (name === "correct_axis" ? mutation.promise : Promise.reject(refusal)) as Promise<never>);
   const write = core.correctAxis("axis", "position");
   await expect(call()).rejects.toBeInstanceOf(core.DraftSourceChangedError);
-  expect(invoke).toHaveBeenCalledExactlyOnceWith("correct_axis", { axisId: "axis", position: "position" });
+  expect(invoke).toHaveBeenCalledExactlyOnceWith("correct_axis", { axisId: "axis", position: "position", correlationId: expect.any(String) });
   mutation.resolve(undefined);
   await write;
   await expect(call()).rejects.toBe(refusal);

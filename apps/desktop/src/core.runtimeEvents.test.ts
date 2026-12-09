@@ -34,6 +34,32 @@ async function start() {
   await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
 }
 describe("runtime changes in the real core wrapper", () => {
+  it("an older stop cannot reopen reads while the replacement bridge reconciles", async () => {
+    await start();
+    const stopPrevious = stop!;
+    let snapshot!: (value: unknown) => void;
+    vi.mocked(invoke).mockImplementationOnce(() => new Promise((yes) => { snapshot = yes; }));
+    stop = core.startRuntimeEvents();
+    await Promise.resolve();
+    stopPrevious();
+    await expect(core.prepareDraft("synthetic")).rejects.toBeInstanceOf(core.DraftSourceChangedError);
+    snapshot({ epoch, sequence: 0, active_operations: [] });
+    await Promise.resolve(); await Promise.resolve();
+    await expect(core.prepareDraft("synthetic")).resolves.toEqual(anE1Plan());
+  });
+
+  it("recognizes a configuration write's same-WebView events before and after its receipt", async () => {
+    await start();
+    const write = core.clearUserEndpoint();
+    const { correlationId } = vi.mocked(invoke).mock.calls.at(-1)![1] as { correlationId: string };
+    const caller = { transport: "desktop", webview_label: "main" };
+    deliver({ payload: { ...event(1, "started"), caller, correlation_id: correlationId } });
+    await write;
+    expect(core.hasPendingSourceChanges()).toBe(false);
+    deliver({ payload: { ...event(2, "settled"), caller, correlation_id: correlationId } });
+    await expect(core.prepareDraft("synthetic")).resolves.toEqual(anE1Plan());
+  });
+
   it("does not admit new plaintext reads while the native subscription is unknown", async () => {
     vi.mocked(listen).mockRejectedValueOnce(new Error("synthetic listen failure"));
     await start();

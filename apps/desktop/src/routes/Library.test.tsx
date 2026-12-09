@@ -15,6 +15,25 @@ async function page(options: FakeCoreOptions = {}) {
 }
 
 describe("资料库", () => {
+  it.each(["全部来源", "查找本地资料"])("初次加载失败后用%s同时恢复消息和来源面板", async (name) => {
+    let attempts = 0;
+    const { core, user } = await page({
+      librarySources: () => {
+        if (++attempts === 1) throw new Error("首次读取来源失败");
+        return { sources: [{ namespace_id: CONVERSATION_KEY.namespace_id, source: "soul-import-v1", state: "active",
+          coverage: "full_from_creation", message_count: 1, available_body_count: 1, no_body_count: 0,
+          unavailable_count: 0, external_missing_count: null }], notice: "合成来源已恢复" };
+      },
+      searchLibrary: () => ({ hits: [{ item: aLibraryItem(), relevance: 1.2, matched_terms: 2 }], notice: "合成关键词命中" }),
+    });
+    expect(await screen.findByRole("alert")).toHaveTextContent("首次读取来源失败");
+    if (name === "查找本地资料") await user.type(screen.getByRole("textbox", { name: "关键词查找" }), "合成关键词");
+    await user.click(screen.getByRole("button", { name }));
+    expect(await screen.findByRole("button", { name: /查看消息/ })).toBeVisible();
+    expect(await screen.findByRole("button", { name: "查看来源 1" })).toBeVisible();
+    expect(core.callsTo("library_sources")).toHaveLength(2);
+  });
+
   it("列元数据不预取正文，明确查看后再明确选择用途", async () => {
     const { core, user } = await page();
     expect(core.callsTo("library_item")).toHaveLength(0);

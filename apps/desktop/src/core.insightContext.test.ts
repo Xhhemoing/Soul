@@ -89,7 +89,7 @@ it.each([
   const mutation = call();
   expect(core.getDraftSourceRevision()).not.toBe(initial);
   await expect(core.prepareInsightContext(request)).rejects.toBeInstanceOf(core.DraftSourceChangedError);
-  expect(invoke).toHaveBeenCalledExactlyOnceWith(command, { bundleId: "bundle" });
+  expect(invoke).toHaveBeenCalledExactlyOnceWith(command, { bundleId: "bundle", correlationId: expect.any(String) });
   const beforeComplete = core.getDraftSourceRevision();
   pending.resolve(undefined);
   await mutation;

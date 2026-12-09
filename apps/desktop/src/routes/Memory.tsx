@@ -120,6 +120,7 @@ export function Memory(): React.JSX.Element {
       if (source === next) return;
       source = next;
       requests.invalidatePreview(); setPreview(null);
+      if (externalRefresh.current && !hasPendingSourceChanges()) setNavigationRetry((value) => value + 1);
     });
     const unsubscribeExternal = subscribeExternalSource(() => {
       externalRefresh.current = true;

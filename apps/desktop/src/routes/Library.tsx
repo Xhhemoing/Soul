@@ -57,8 +57,19 @@ export function Library(): React.JSX.Element {
   const read = <T,>(work: () => Promise<T>, deliver: (value: T) => void): void => {
     if (busy || source !== getDraftSourceRevision() || address !== getRouteAddress()) return;
     const ticket = ++generation.current; detailRef.current = null; setBusy(true); setFailure(null); setDetail(null);
-    void Promise.resolve().then(() => { if (!owns(ticket)) return null; return work(); }).then((value) => {
-      if (value !== null && owns(ticket)) { deliver(value); setDisplay({ source, address }); }
+    void Promise.resolve().then(() => {
+      if (!owns(ticket)) return null;
+      const missingSources = sources === null ? librarySources().catch((error: unknown) => {
+        if (owns(ticket)) setFailure(asRefusal(error).explanation);
+        return null;
+      }) : null;
+      return Promise.all([work(), missingSources]);
+    }).then((value) => {
+      if (value === null || !owns(ticket)) return;
+      const [result, nextSources] = value;
+      deliver(result);
+      if (nextSources !== null) setSources(nextSources);
+      setDisplay({ source, address });
     }).catch((error: unknown) => { if (owns(ticket)) setFailure(asRefusal(error).explanation); }).finally(() => { if (owns(ticket)) setBusy(false); });
   };
   const browse = (chosen: string, after?: string): void => {

@@ -62,6 +62,26 @@ async function type(user: ReturnType<typeof userEvent.setup>, address: string): 
 }
 
 describe("设置页的端点表单", () => {
+  it("本机 Gemini 快捷按钮只填地址，显式保存时才提交", async () => {
+    const { core, user, seen } = open();
+    await user.type(screen.getByLabelText("模型名称"), "synthetic-model");
+    await user.click(screen.getByRole("button", { name: "填入本机 Gemini 端点" }));
+    expect(screen.getByLabelText("端点地址")).toHaveValue("http://127.0.0.1:17321/v1");
+    expect(screen.getByLabelText("模型名称")).toHaveValue("synthetic-model");
+    expect(core.callsTo("configure_user_endpoint")).toHaveLength(0);
+    expect(seen).not.toHaveBeenCalled();
+    expect(screen.getByTestId("endpoint-state")).toHaveTextContent("未填写");
+
+    await user.click(screen.getByRole("button", { name: "保存端点" }));
+    expect(screen.getByTestId("endpoint-state")).toHaveTextContent("已填写");
+    expect(core.callsTo("configure_user_endpoint")[0]?.payload).toEqual({
+      correlationId: expect.any(String),
+      configuration: {
+        url: "http://127.0.0.1:17321/v1", model: "synthetic-model", timeout_secs: 30, key_update: { action: "keep" },
+      },
+    });
+  });
+
   it("默认未填写，两个按钮都在，保存要先有地址", () => {
     open();
 
@@ -81,7 +101,7 @@ describe("设置页的端点表单", () => {
 
     expect(await screen.findByTestId("endpoint-state")).toHaveTextContent("已填写");
     expect(core.callsTo("configure_user_endpoint")).toEqual([
-      { cmd: "configure_user_endpoint", payload: { configuration: {
+      { cmd: "configure_user_endpoint", payload: { correlationId: expect.any(String), configuration: {
         url: AN_ADDRESS, model: "synthetic-model", timeout_secs: 30, key_update: { action: "keep" },
       } } },
     ]);
@@ -198,7 +218,7 @@ describe("可保留的端点配置", () => {
     expect(screen.getByLabelText("API key")).toHaveValue("");
     expect(screen.getByTestId("endpoint-key-state")).toHaveTextContent("已保存");
     await user.click(screen.getByRole("button", { name: "保存端点" }));
-    expect(core.callsTo("configure_user_endpoint")[0]?.payload).toEqual({ configuration: {
+    expect(core.callsTo("configure_user_endpoint")[0]?.payload).toEqual({ correlationId: expect.any(String), configuration: {
       url: "http://127.0.0.1:11434", model: "saved-model", timeout_secs: 45, key_update: { action: "keep" },
     } });
     expect(screen.getByTestId("endpoint-key-state")).toHaveTextContent("已保存");
@@ -210,7 +230,7 @@ describe("可保留的端点配置", () => {
     await user.type(screen.getByLabelText("API key"), "synthetic-secret-981");
     await user.click(screen.getByRole("button", { name: "保存端点" }));
     await waitFor(() => expect(screen.getByLabelText("API key")).toHaveValue(""));
-    expect(core.callsTo("configure_user_endpoint")[0]?.payload).toEqual({ configuration: {
+    expect(core.callsTo("configure_user_endpoint")[0]?.payload).toEqual({ correlationId: expect.any(String), configuration: {
       url: AN_ADDRESS, model: "synthetic-model", timeout_secs: 30,
       key_update: { action: "replace", value: "synthetic-secret-981" },
     } });
@@ -222,7 +242,7 @@ describe("可保留的端点配置", () => {
     const { core, user } = open({ snapshot: saved });
     await user.click(screen.getByLabelText("移除已保存的 API key"));
     await user.click(screen.getByRole("button", { name: "保存端点" }));
-    expect(core.callsTo("configure_user_endpoint")[0]?.payload).toEqual({ configuration: {
+    expect(core.callsTo("configure_user_endpoint")[0]?.payload).toEqual({ correlationId: expect.any(String), configuration: {
       url: "http://127.0.0.1:11434", model: "saved-model", timeout_secs: 45, key_update: { action: "clear" },
     } });
     expect(screen.getByTestId("endpoint-key-state")).toHaveTextContent("未保存");

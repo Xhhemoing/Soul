@@ -73,6 +73,7 @@ describe("首次向导", () => {
 
     expect(core.callsTo("complete_wizard")).toHaveLength(1);
     expect(core.callsTo("complete_wizard")[0]?.payload).toEqual({
+      correlationId: expect.any(String),
       answers: { acknowledged_defaults_are_off: true },
     });
   });

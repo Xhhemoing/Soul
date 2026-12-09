@@ -8,11 +8,12 @@
  * confirmation naming a preview the core is not holding destroys nothing.
  */
 
-import { render, screen, within } from "@testing-library/react";
+import { listen, type EventCallback } from "@tauri-apps/api/event";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-import { forgetMemory } from "../core";
+import { forgetMemory, hasPendingSourceChanges, startRuntimeEvents, updateMemory, type MemoryDetail } from "../core";
 import { Memory } from "./Memory";
 import {
   aForgetPreview,
@@ -25,6 +26,7 @@ import {
 } from "../test/fakeCore";
 
 const MEMORY_ID = "0192f000-0000-7000-8000-0000000000a1";
+vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 
 async function open(options: FakeCoreOptions = {}) {
   const core = installFakeCore(options);
@@ -34,6 +36,41 @@ async function open(options: FakeCoreOptions = {}) {
 }
 
 describe("自传记忆页", () => {
+  it("外部变更遇到未完成的本地写入时，写入结束后恢复记忆列表", async () => {
+    let receive!: EventCallback<unknown>;
+    vi.mocked(listen).mockImplementation(async (_name, handler) => {
+      receive = handler as EventCallback<unknown>;
+      return () => undefined;
+    });
+    let finishWrite!: (value: MemoryDetail) => void;
+    const pending = new Promise<MemoryDetail>((resolve) => { finishWrite = resolve; });
+    const core = installFakeCore({ editing: () => pending });
+    const stop = startRuntimeEvents();
+    try {
+      await waitFor(() => expect(hasPendingSourceChanges()).toBe(false));
+      render(<Memory />);
+      await screen.findByTestId("no-memories");
+      let write!: Promise<MemoryDetail>;
+      await act(async () => {
+        write = updateMemory(MEMORY_ID, { memory_type: "episodic", title: "合成标题", summary: "合成正文" });
+        receive({ event: "soul-runtime-change", id: 1, payload: {
+          epoch: "10000000-0000-4000-8000-000000000001", sequence: 1,
+          operation_id: "20000000-0000-4000-8000-000000000001",
+          caller: { transport: "http", webview_label: null }, correlation_id: null,
+          kind: "memory_edit", phase: "settled", outcome: "refused",
+        } });
+      });
+      expect(screen.getByText("正在读本机的记忆…")).toBeVisible();
+      expect(core.callsTo("memory_list")).toHaveLength(1);
+      await act(async () => { finishWrite(aMemoryDetail()); await write; });
+      expect(await screen.findByTestId("no-memories")).toBeVisible();
+      expect(core.callsTo("memory_list")).toHaveLength(2);
+    } finally {
+      finishWrite(aMemoryDetail());
+      stop();
+    }
+  });
+
   it("库里没有记忆的时候，说清楚为什么是空的", async () => {
     await open();
 
@@ -75,6 +112,7 @@ describe("自传记忆页", () => {
     await user.click(screen.getByRole("button", { name: "存下来" }));
 
     expect(core.callsTo("create_memory")[0]?.payload).toEqual({
+      correlationId: expect.any(String),
       memory: {
         memory_type: "episodic",
         title: "搬家那天",

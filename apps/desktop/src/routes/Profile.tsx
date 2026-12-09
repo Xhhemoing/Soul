@@ -37,7 +37,7 @@
  * which the core does, and a blank stays a skip.
  */
 
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import {
   answerQuestionnaire,
@@ -56,6 +56,7 @@ import {
 } from "../core";
 import { Ask } from "../questions";
 import { asRefusal, Refused } from "../refusal";
+import { getRouteAddress } from "../routeAddress";
 
 /** How much was observed, not how much anything is worth. */
 const BAND: Record<string, string> = {
@@ -115,10 +116,19 @@ function whyIgnored(ignored: readonly IgnoredAnswer[]): string {
   return said.join("");
 }
 
+type ProfileUpdate = (current: () => boolean) => Promise<ProfileScreen | null>;
+
 export function Profile(): React.JSX.Element {
   const [screen, setScreen] = useState<ProfileScreen | null>(null);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [busy, setBusy] = useState(false);
+  const life = useRef<symbol | null>(null);
+  const inFlight = useRef(false);
+
+  useLayoutEffect(() => {
+    life.current = Symbol();
+    return () => { life.current = null; };
+  }, []);
 
   useEffect(() => {
     let live = true;
@@ -135,20 +145,25 @@ export function Profile(): React.JSX.Element {
     };
   }, []);
 
-  /** Both writes answer with the whole screen, so both are the same call. */
-  const write = (change: Promise<ProfileScreen>): void => {
+  const write = async (change: ProfileUpdate): Promise<void> => {
+    const owner = life.current;
+    if (owner === null || inFlight.current) return;
+    const address = getRouteAddress();
+    const current = (): boolean => life.current === owner && address === getRouteAddress();
+    inFlight.current = true;
     setBusy(true);
     setRefusal(null);
-    change.then(
-      (value) => {
-        setScreen(value);
+    try {
+      const value = await change(current);
+      if (value !== null && current()) setScreen(value);
+    } catch (error: unknown) {
+      if (current()) setRefusal(asRefusal(error));
+    } finally {
+      if (life.current === owner) {
+        inFlight.current = false;
         setBusy(false);
-      },
-      (error: unknown) => {
-        setRefusal(asRefusal(error));
-        setBusy(false);
-      },
-    );
+      }
+    }
   };
 
   if (screen === null) {
@@ -196,7 +211,7 @@ export function Profile(): React.JSX.Element {
               key={axis.axis_id}
               axis={axis}
               busy={busy}
-              onCorrect={(position) => write(correctAxis(axis.axis_id, position))}
+              onCorrect={(position) => { void write(() => correctAxis(axis.axis_id, position)); }}
             />
           ))}
         </ul>
@@ -213,7 +228,7 @@ export function Profile(): React.JSX.Element {
               key={field.field}
               field={field}
               busy={busy}
-              onChoose={(option) => write(setVoice(field.field, option))}
+              onChoose={(option) => { void write(() => setVoice(field.field, option)); }}
             />
           ))}
         </ul>
@@ -238,15 +253,14 @@ export function Profile(): React.JSX.Element {
         </p>
       </section>
 
-      <AskAgain busy={busy} onRecorded={() => write(profileScreen())} />
+      <AskAgain busy={busy} onRecord={write} />
     </>
   );
 }
 
 interface AskAgainProps {
   readonly busy: boolean;
-  /** The questionnaire wrote something, so the screen above it is stale. */
-  readonly onRecorded: () => void;
+  readonly onRecord: (change: ProfileUpdate) => Promise<void>;
 }
 
 /**
@@ -277,14 +291,13 @@ interface AskAgainProps {
  * nothing was refused the line is absent rather than reassuring: an empty
  * `ignored` is a run where the question never came up.
  */
-function AskAgain({ busy, onRecorded }: AskAgainProps): React.JSX.Element {
+function AskAgain({ busy, onRecord }: AskAgainProps): React.JSX.Element {
   const [questions, setQuestions] = useState<readonly Question[]>([]);
   /** False until the user asks for them; the profile is what this page is. */
   const [asking, setAsking] = useState(false);
   const [given, setGiven] = useState<Record<string, string>>({});
   const [receipt, setReceipt] = useState<IntakeReceipt | null>(null);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
-  const [writing, setWriting] = useState(false);
 
   useEffect(() => {
     let live = true;
@@ -307,7 +320,6 @@ function AskAgain({ busy, onRecorded }: AskAgainProps): React.JSX.Element {
   /** Counted rather than written down: which questions are text boxes is the
    *  core's list to change, and 边界 has no other way in. */
   const prose = questions.filter((question) => question.prose).length;
-  const stopped = busy || writing;
 
   /**
    * Hand in what was typed, then ask for the profile again.
@@ -317,25 +329,24 @@ function AskAgain({ busy, onRecorded }: AskAgainProps): React.JSX.Element {
    * erase what an earlier run recorded.
    */
   const record = (): void => {
-    setWriting(true);
-    setRefusal(null);
-    setReceipt(null);
     const answers = questions.map((question) => ({
       question_id: question.question_id,
       given: given[question.question_id] ?? "",
     }));
-    answerQuestionnaire(answers).then(
-      (written) => {
+    void onRecord(async (current) => {
+      setRefusal(null);
+      setReceipt(null);
+      try {
+        const written = await answerQuestionnaire(answers);
+        if (!current()) return null;
         setReceipt(written);
         setGiven({});
-        setWriting(false);
-        onRecorded();
-      },
-      (error: unknown) => {
-        setRefusal(asRefusal(error));
-        setWriting(false);
-      },
-    );
+      } catch (error: unknown) {
+        if (current()) setRefusal(asRefusal(error));
+        return null;
+      }
+      return profileScreen();
+    });
   };
 
   return (
@@ -352,7 +363,7 @@ function AskAgain({ busy, onRecorded }: AskAgainProps): React.JSX.Element {
       {asking ? null : (
         <button
           type="button"
-          disabled={stopped || questions.length === 0}
+          disabled={busy || questions.length === 0}
           onClick={() => setAsking(true)}
         >
           打开题目
@@ -367,7 +378,7 @@ function AskAgain({ busy, onRecorded }: AskAgainProps): React.JSX.Element {
                 key={question.question_id}
                 question={question}
                 given={given[question.question_id] ?? ""}
-                busy={stopped}
+                busy={busy}
                 idPrefix="profile-question"
                 onGive={(value) =>
                   setGiven((previous) => ({ ...previous, [question.question_id]: value }))
@@ -382,14 +393,14 @@ function AskAgain({ busy, onRecorded }: AskAgainProps): React.JSX.Element {
             <button
               type="button"
               className="primary"
-              disabled={stopped || answered === 0}
+              disabled={busy || answered === 0}
               onClick={record}
             >
               写进档案
             </button>
             <button
               type="button"
-              disabled={stopped}
+              disabled={busy}
               onClick={() => {
                 setAsking(false);
                 setGiven({});

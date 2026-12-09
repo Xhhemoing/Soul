@@ -53,7 +53,7 @@ export function Files(): React.JSX.Element {
         if (live.current && initialRead.current === read) setView(value);
       },
       (error: unknown) => {
-        if (live.current && initialRead.current === read) setRefusal(asRefusal(error));
+        if (live.current && initialRead.current === read) setRefusal((previous) => previous ?? asRefusal(error));
       },
     );
     return () => {
@@ -68,7 +68,6 @@ export function Files(): React.JSX.Element {
     if (active.current !== null) return;
     const ticket = Symbol("authorize");
     active.current = ticket;
-    initialRead.current = null;
     const revision = inputRevision.current;
     setBusy(true);
     setRefusal(null);
@@ -76,6 +75,8 @@ export function Files(): React.JSX.Element {
     authorizeDirectory(path).then(
       (value) => {
         if (!settle(ticket)) return;
+        initialRead.current = null;
+        setRefusal(null);
         setView(value);
         if (revision === inputRevision.current) setPath("");
       },

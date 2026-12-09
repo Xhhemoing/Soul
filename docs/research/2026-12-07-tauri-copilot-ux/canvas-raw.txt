@@ -1,0 +1,1100 @@
+<!--
+- Model: 4 Neon
+-->
+
+---
+
+```html
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>2026 桌面端隐私 AI 起草 · 定盘调研简报</title>
+  <style>
+    :root {
+      --bg: #FAF8F5;
+      --surface: #FDFCFA;
+      --surface-subtle: #F4F0E8;
+      --ink: #1C1917;
+      --ink-secondary: #44403C;
+      --ink-muted: #78716C;
+      --accent: #0F766E;
+      --accent-soft: rgba(15, 118, 110, 0.06);
+      --accent-line: rgba(15, 118, 110, 0.28);
+      --border: #E7E2D8;
+      --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+      --font-serif: "Songti SC", "STSong", "Noto Serif SC", Georgia, "Times New Roman", serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      -webkit-text-size-adjust: 100%;
+      background-color: var(--bg);
+      color: var(--ink);
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      background-color: var(--bg);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      font-size: 15px;
+      line-height: 1.72;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+
+    a {
+      color: var(--accent);
+      text-decoration: underline;
+      text-decoration-color: var(--accent-line);
+      text-underline-offset: 3px;
+      transition: text-decoration-color 0.15s ease;
+    }
+
+    a:hover, a:focus-visible {
+      text-decoration-color: var(--accent);
+    }
+
+    code {
+      font-family: var(--font-mono);
+      font-size: 0.86em;
+      background: var(--surface-subtle);
+      color: var(--ink);
+      padding: 1px 5px;
+      border-radius: 3px;
+      border: 1px solid var(--border);
+      word-break: break-word;
+    }
+
+    strong {
+      font-weight: 600;
+      color: var(--ink);
+    }
+
+    .page {
+      max-width: 860px;
+      margin: 0 auto;
+      padding: clamp(28px, 5vw, 64px) clamp(18px, 4vw, 40px) clamp(48px, 7vw, 88px);
+    }
+
+    /* Editorial Masthead */
+    .masthead {
+      padding-bottom: 28px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: clamp(32px, 5vw, 48px);
+    }
+
+    .kicker {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--accent);
+      font-weight: 600;
+      margin-bottom: 12px;
+    }
+
+    .kicker::before {
+      content: "";
+      display: inline-block;
+      width: 18px;
+      height: 1.5px;
+      background-color: var(--accent);
+    }
+
+    .masthead h1 {
+      margin: 0 0 10px;
+      font-family: var(--font-serif);
+      font-size: clamp(24px, 4vw, 34px);
+      font-weight: 600;
+      line-height: 1.3;
+      letter-spacing: -0.01em;
+      color: var(--ink);
+    }
+
+    .masthead-meta {
+      margin: 0;
+      font-size: 13.5px;
+      color: var(--ink-muted);
+    }
+
+    /* Section Rhythm */
+    .section {
+      margin-bottom: clamp(44px, 6.5vw, 68px);
+    }
+
+    .section:last-of-type {
+      margin-bottom: 0;
+    }
+
+    .section-head {
+      display: flex;
+      align-items: baseline;
+      gap: 12px;
+      margin-bottom: 20px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .section-num {
+      font-family: var(--font-serif);
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--accent);
+      letter-spacing: 0.08em;
+      flex-shrink: 0;
+    }
+
+    .section-title {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+      color: var(--ink);
+    }
+
+    /* Section 1: 3-Sentence Verdict */
+    .verdict-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: grid;
+      gap: 16px;
+    }
+
+    .verdict-item {
+      display: grid;
+      grid-template-columns: 32px 1fr;
+      gap: 14px;
+      padding: 18px 20px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-left: 2.5px solid var(--accent);
+      border-radius: 4px;
+    }
+
+    .verdict-index {
+      font-family: var(--font-serif);
+      font-size: 20px;
+      font-weight: 600;
+      line-height: 1.3;
+      color: var(--accent);
+    }
+
+    .verdict-body {
+      margin: 0;
+      color: var(--ink-secondary);
+      overflow-wrap: anywhere;
+    }
+
+    .verdict-label {
+      color: var(--ink);
+      font-weight: 600;
+    }
+
+    /* Section 2: Comparison Table */
+    .table-wrap {
+      width: 100%;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      overflow: hidden;
+    }
+
+    .compare-table {
+      width: 100%;
+      border-collapse: collapse;
+      table-layout: fixed;
+      font-size: 13.5px;
+      line-height: 1.62;
+    }
+
+    .compare-table thead th {
+      text-align: left;
+      padding: 13px 14px;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.03em;
+      color: var(--ink-muted);
+      background: var(--surface-subtle);
+      border-bottom: 1px solid var(--border);
+      vertical-align: bottom;
+    }
+
+    .compare-table tbody td {
+      padding: 14px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+      color: var(--ink-secondary);
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+
+    .compare-table tbody tr:last-child td {
+      border-bottom: none;
+    }
+
+    .compare-table col.col-scheme { width: 19%; }
+    .compare-table col.col-res { width: 20%; }
+    .compare-table col.col-pii { width: 21%; }
+    .compare-table col.col-flow { width: 20%; }
+    .compare-table col.col-edge { width: 20%; }
+
+    .scheme-name {
+      display: block;
+      font-weight: 600;
+      color: var(--ink);
+      margin-bottom: 2px;
+    }
+
+    .scheme-sub {
+      font-size: 12.5px;
+      color: var(--ink-muted);
+    }
+
+    .row-recommended {
+      background: var(--accent-soft);
+    }
+
+    .row-recommended td:first-child {
+      box-shadow: inset 3px 0 0 var(--accent);
+    }
+
+    .row-recommended .scheme-name {
+      color: var(--accent);
+    }
+
+    .badge-rec {
+      display: inline-block;
+      margin-top: 5px;
+      padding: 1px 6px;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--accent);
+      border: 1px solid var(--accent-line);
+      border-radius: 3px;
+      background: var(--bg);
+    }
+
+    /* Section 3: Two-Column Light Cards + Collapsible Details */
+    .duo-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 20px;
+      margin-bottom: 20px;
+    }
+
+    .light-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 22px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .card-eyebrow {
+      font-size: 11.5px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin: 0 0 4px;
+    }
+
+    .card-title {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 600;
+      color: var(--ink);
+    }
+
+    .card-list {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      display: grid;
+      gap: 14px;
+    }
+
+    .card-list li {
+      position: relative;
+      padding-left: 16px;
+      font-size: 14px;
+      line-height: 1.68;
+      color: var(--ink-secondary);
+      overflow-wrap: anywhere;
+    }
+
+    .card-list li::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 10px;
+      width: 6px;
+      height: 1.5px;
+      background: var(--accent);
+    }
+
+    .card-list.rejected li::before {
+      background: var(--ink-muted);
+    }
+
+    .card-divider {
+      border: 0;
+      border-top: 1px solid var(--border);
+      margin: 4px 0;
+    }
+
+    .boundary-note {
+      margin: 0;
+      font-size: 13.5px;
+      line-height: 1.66;
+      color: var(--ink-secondary);
+      overflow-wrap: anywhere;
+    }
+
+    /* Collapsible Evidence Details */
+    .evidence-details {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+    }
+
+    .evidence-details summary {
+      list-style: none;
+      cursor: pointer;
+      padding: 15px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--ink);
+      user-select: none;
+    }
+
+    .evidence-details summary::-webkit-details-marker {
+      display: none;
+    }
+
+    .evidence-details summary:hover {
+      background: var(--surface-subtle);
+    }
+
+    .summary-hint {
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--accent);
+      flex-shrink: 0;
+    }
+
+    .evidence-details[open] .summary-hint::before {
+      content: "收起 ";
+    }
+
+    .evidence-details:not([open]) .summary-hint::before {
+      content: "展开 ";
+    }
+
+    .evidence-body {
+      padding: 4px 20px 20px;
+      border-top: 1px solid var(--border);
+    }
+
+    .dispute-list {
+      margin: 14px 0 0;
+      padding: 0;
+      list-style: none;
+      display: grid;
+      gap: 16px;
+    }
+
+    .dispute-item {
+      padding-bottom: 16px;
+      border-bottom: 1px dashed var(--border);
+      font-size: 13.8px;
+      line-height: 1.7;
+      color: var(--ink-secondary);
+      overflow-wrap: anywhere;
+    }
+
+    .dispute-item:last-child {
+      padding-bottom: 0;
+      border-bottom: none;
+    }
+
+    .dispute-tag {
+      display: inline-block;
+      margin-right: 6px;
+      padding: 1px 6px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--accent);
+      background: var(--accent-soft);
+      border: 1px solid var(--accent-line);
+      border-radius: 3px;
+      vertical-align: 1px;
+    }
+
+    /* Section 4: Interactive Decision Options */
+    .option-tabs {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .option-tab {
+      appearance: none;
+      text-align: left;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 15px 16px;
+      cursor: pointer;
+      color: var(--ink);
+      font-family: inherit;
+      transition: border-color 0.15s ease, background-color 0.15s ease;
+    }
+
+    .option-tab:hover {
+      border-color: var(--accent-line);
+    }
+
+    .option-tab:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    .option-tab[aria-selected="true"] {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+    }
+
+    .tab-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+
+    .tab-code {
+      font-family: var(--font-serif);
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--accent);
+    }
+
+    .tab-tag {
+      font-size: 11px;
+      padding: 1px 6px;
+      border-radius: 3px;
+      border: 1px solid var(--border);
+      color: var(--ink-muted);
+      background: var(--bg);
+      white-space: nowrap;
+    }
+
+    .option-tab[aria-selected="true"] .tab-tag {
+      border-color: var(--accent-line);
+      color: var(--accent);
+    }
+
+    .tab-name {
+      display: block;
+      font-size: 14.5px;
+      font-weight: 600;
+      line-height: 1.4;
+      color: var(--ink);
+    }
+
+    .tab-sub {
+      display: block;
+      margin-top: 4px;
+      font-size: 12.5px;
+      color: var(--ink-muted);
+    }
+
+    .option-panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-top: 2.5px solid var(--accent);
+      border-radius: 4px;
+      padding: 24px 26px;
+    }
+
+    .option-panel[hidden] {
+      display: none;
+    }
+
+    .panel-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 10px;
+      padding-bottom: 14px;
+      margin-bottom: 18px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .panel-title {
+      margin: 0;
+      font-size: 17px;
+      font-weight: 600;
+      color: var(--ink);
+    }
+
+    .panel-cycle {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--accent);
+    }
+
+    .panel-specs {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+
+    .spec-box {
+      padding: 11px 13px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 3px;
+    }
+
+    .spec-label {
+      display: block;
+      font-size: 11.5px;
+      color: var(--ink-muted);
+      margin-bottom: 3px;
+    }
+
+    .spec-value {
+      display: block;
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--ink);
+      overflow-wrap: anywhere;
+    }
+
+    .panel-rows {
+      display: grid;
+      gap: 14px;
+    }
+
+    .panel-row {
+      display: grid;
+      grid-template-columns: 96px 1fr;
+      gap: 14px;
+      align-items: baseline;
+    }
+
+    .row-key {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--ink-muted);
+      letter-spacing: 0.02em;
+    }
+
+    .row-val {
+      margin: 0;
+      font-size: 14.5px;
+      line-height: 1.72;
+      color: var(--ink-secondary);
+      overflow-wrap: anywhere;
+    }
+
+    /* Footer */
+    .report-footer {
+      margin-top: clamp(36px, 6vw, 56px);
+      padding-top: 18px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12.5px;
+      color: var(--ink-muted);
+    }
+
+    /* Responsive: Tablet & Inline 728px tuning */
+    @media (max-width: 760px) {
+      .compare-table {
+        font-size: 13px;
+      }
+      .compare-table thead th,
+      .compare-table tbody td {
+        padding: 11px 10px;
+      }
+      .light-card {
+        padding: 18px 18px;
+      }
+      .option-panel {
+        padding: 20px 20px;
+      }
+    }
+
+    /* Responsive: Mobile 390px (Zero horizontal overflow, zero clipping) */
+    @media (max-width: 620px) {
+      .verdict-item {
+        grid-template-columns: 24px 1fr;
+        gap: 10px;
+        padding: 15px 16px;
+      }
+
+      .verdict-index {
+        font-size: 17px;
+      }
+
+      .compare-table,
+      .compare-table thead,
+      .compare-table tbody,
+      .compare-table th,
+      .compare-table td,
+      .compare-table tr {
+        display: block;
+        width: 100%;
+      }
+
+      .compare-table colgroup,
+      .compare-table thead {
+        display: none;
+      }
+
+      .compare-table tbody tr {
+        padding: 14px 16px;
+        border-bottom: 1px solid var(--border);
+      }
+
+      .compare-table tbody tr:last-child {
+        border-bottom: none;
+      }
+
+      .compare-table tbody td {
+        padding: 6px 0;
+        border-bottom: none;
+      }
+
+      .compare-table tbody td:first-child {
+        padding-top: 0;
+        padding-bottom: 10px;
+        margin-bottom: 6px;
+        border-bottom: 1px dashed var(--border);
+        box-shadow: none;
+      }
+
+      .compare-table tbody td[data-label]::before {
+        content: attr(data-label);
+        display: block;
+        font-size: 11.5px;
+        font-weight: 600;
+        color: var(--ink-muted);
+        margin-bottom: 2px;
+      }
+
+      .row-recommended {
+        border-left: 3px solid var(--accent);
+      }
+
+      .duo-grid {
+        grid-template-columns: 1fr;
+        gap: 16px;
+      }
+
+      .option-tabs {
+        grid-template-columns: 1fr;
+        gap: 10px;
+      }
+
+      .panel-specs {
+        grid-template-columns: 1fr;
+        gap: 8px;
+      }
+
+      .panel-row {
+        grid-template-columns: 1fr;
+        gap: 4px;
+      }
+
+      .evidence-details summary {
+        padding: 14px 16px;
+      }
+
+      .evidence-body {
+        padding: 4px 16px 16px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <header class="masthead">
+      <div class="kicker">定盘调研简报 · 2026</div>
+      <h1>桌面端隐私 AI 起草架构定盘</h1>
+      <p class="masthead-meta">纯 Rust 无窗守护 · 原生非激活 HUD · 零出网预脱敏 · Round 3 联网核实裁决版</p>
+    </header>
+
+    <!-- 板块 1：一锤定音 -->
+    <section class="section" aria-labelledby="sec-1">
+      <div class="section-head">
+        <span class="section-num">01</span>
+        <h2 class="section-title" id="sec-1">一锤定音</h2>
+      </div>
+      <ol class="verdict-list">
+        <li class="verdict-item">
+          <span class="verdict-index">1</span>
+          <p class="verdict-body">
+            <span class="verdict-label">架构定盘：</span>2026 桌面端隐私 AI 起草的最优解是<strong>“纯 Rust 无窗后台守护（<code>&lt;15MB</code>）+ 系统原生非激活三行 HUD（<code>&lt;40ms</code>）+ 本地语义假名账本”</strong>，只取 Granola 静默底稿、Raycast 键盘瞬时流与 Cursor 单键采纳的底层基因。
+          </p>
+        </li>
+        <li class="verdict-item">
+          <span class="verdict-index">2</span>
+          <p class="verdict-body">
+            <span class="verdict-label">心流闭环：</span>后台仅对显式授权源做零出网预脱敏（规避 <a href="https://btlaw.com/en/insights/alerts/2026/what-the-granola-class-action-means-for-companies-building-and-deploying-conversation-capture-tools" target="_blank" rel="noopener noreferrer">Granola 窃听集体诉讼</a>）；前台靠<strong>琥珀色锁标原位预览 + <code>↵</code> 单次批准 + 流式逆映射写剪贴板 + 手按 <code>Cmd+V</code> 落字待发</strong>，<code>&lt;3s</code> 走完且零触发 <a href="https://www.macrumors.com/2026/11/16/macos-27-3-full-desk-access/" target="_blank" rel="noopener noreferrer">macOS 27.3 高危权限蓝标</a>。
+          </p>
+        </li>
+        <li class="verdict-item">
+          <span class="verdict-index">3</span>
+          <p class="verdict-body">
+            <span class="verdict-label">分歧总裁决：</span>经 Round 3 联网核实，一刀砍掉“销毁 WebView 按需冷建”（冷启实测 377ms）、废除“默认模拟粘贴”（常驻蓝标劝退）、禁塞“主进程 ONNX 小模型”（常驻 800MB），确立零概率模型热路径。
+          </p>
+        </li>
+      </ol>
+    </section>
+
+    <!-- 板块 2：硬核对比 -->
+    <section class="section" aria-labelledby="sec-2">
+      <div class="section-head">
+        <span class="section-num">02</span>
+        <h2 class="section-title" id="sec-2">硬核对比</h2>
+      </div>
+      <div class="table-wrap">
+        <table class="compare-table">
+          <colgroup>
+            <col class="col-scheme">
+            <col class="col-res">
+            <col class="col-pii">
+            <col class="col-flow">
+            <col class="col-edge">
+          </colgroup>
+          <thead>
+            <tr>
+              <th scope="col">方案维度</th>
+              <th scope="col">后台资源与唤起延迟</th>
+              <th scope="col">脱敏精度与出网边界</th>
+              <th scope="col">落字心流与权限摩擦</th>
+              <th scope="col">致命短板 / 破局收益</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>
+                <span class="scheme-name">手工查替 / 离线台</span>
+                <span class="scheme-sub"><a href="https://github.com/sophia486/pii-gui" target="_blank" rel="noopener noreferrer"><code>pii-gui</code></a></span>
+              </td>
+              <td data-label="后台资源与唤起延迟">独立大窗；INT8 耗时 <strong>573.9ms/1k tok</strong></td>
+              <td data-label="脱敏精度与出网边界">离线零出网；手工替换漏 1 处即泄密</td>
+              <td data-label="落字心流与权限摩擦">切窗→查替→复制→回粘（6+ 步）</td>
+              <td data-label="致命短板 / 破局收益">批处理思维，彻底打断 <code>&lt;3s</code> 回复心流</td>
+            </tr>
+            <tr>
+              <td>
+                <span class="scheme-name">Raycast V2 / Cursor</span>
+              </td>
+              <td data-label="后台资源与唤起延迟">Raycast 重度占 <a href="https://www.reddit.com/r/raycastapp/comments/15lvc27/performance_issues/" target="_blank" rel="noopener noreferrer">1.55GB</a>；Cursor 逐键上云</td>
+              <td data-label="脱敏精度与出网边界"><a href="https://manual.raycast.com/ai/bring-your-own-key" target="_blank" rel="noopener noreferrer">Raycast BYOK 进付费墙</a>；<a href="https://originshq.com/feeds/cursor-alternatives-on-premise-ai-coding/" target="_blank" rel="noopener noreferrer">Cursor BYOK 仍过其后端</a></td>
+              <td data-label="落字心流与权限摩擦">跨应用读取依赖辅助与自动化权限</td>
+              <td data-label="致命短板 / 破局收益">击穿“未批零出网”与直连无中转红线</td>
+            </tr>
+            <tr>
+              <td>
+                <span class="scheme-name">Granola / 标准 Tauri</span>
+              </td>
+              <td data-label="后台资源与唤起延迟">Tauri 空窗 macOS <strong>59.5MiB</strong>、Win11 <strong>142MB</strong>，冷启 <strong>377ms</strong></td>
+              <td data-label="脱敏精度与出网边界">Granola 静默抓系统音频且默认训模</td>
+              <td data-label="落字心流与权限摩擦">标准窗 macOS <a href="https://github.com/tauri-apps/tauri/issues/14102" target="_blank" rel="noopener noreferrer"><code>focusable:false</code> 抢焦</a></td>
+              <td data-label="致命短板 / 破局收益">招致 ECPA/CIPA 集体诉讼（<code>3:26-cv-07926</code>）</td>
+            </tr>
+            <tr class="row-recommended">
+              <td>
+                <span class="scheme-name">推荐破局方案</span>
+                <span class="badge-rec">定盘首选</span>
+              </td>
+              <td data-label="后台资源与唤起延迟">纯 Rust 后台 <code>&lt;15MB</code>；原生 HUD <code>&lt;40ms</code></td>
+              <td data-label="脱敏精度与出网边界">批准前 <strong>0 字节出网</strong>；假名账本 <code>&lt;0.5ms</code> 回填</td>
+              <td data-label="落字心流与权限摩擦"><code>唤起 → ↵ 批准 → Cmd+V 落字</code>（0 高危权限）</td>
+              <td data-label="致命短板 / 破局收益">零真值出境、不丢宿主焦点、肌肉记忆闭环</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 板块 3：非共识洞察与已否决废案 -->
+    <section class="section" aria-labelledby="sec-3">
+      <div class="section-head">
+        <span class="section-num">03</span>
+        <h2 class="section-title" id="sec-3">非共识洞察与已否决废案</h2>
+      </div>
+
+      <div class="duo-grid">
+        <article class="light-card">
+          <div>
+            <p class="card-eyebrow">Non-Consensus &amp; Boundaries</p>
+            <h3 class="card-title">两大非共识洞察与三大硬边界</h3>
+          </div>
+          <ul class="card-list">
+            <li>
+              <strong>语义保真假名 + 流式逆映射：</strong>用 <code>aho-corasick</code> 将 <code>王总 / 18.5万</code> 映射为 <code>&lt;联系人A_高管&gt;</code>、<code>&lt;金额_十万级&gt;</code>，保留职级与量级供云端拿捏语气，流式吐字时本地 <code>&lt;0.5ms</code> 还原真值。
+            </li>
+            <li>
+              <strong>琥珀色锁标即审批：</strong>三行 HUD 原位高亮锁标胶囊，视线一扫按 <code>↵</code> 即完成合规单次批准。
+            </li>
+          </ul>
+          <hr class="card-divider">
+          <p class="boundary-note">
+            <strong>三大硬边界：</strong>死守未按 <code>↵</code> 前 0 字节出网（直连无第三方中转）、仅读显式授权源（<a href="https://github.com/nextmail-dev/nextmail/blob/main/docs/project.md" target="_blank" rel="noopener noreferrer"><code>nextmail</code></a> 式 <code>keyring</code> + 慢 I/O 剥离写锁）、物理剥离发送键（止步落字待发）。
+          </p>
+        </article>
+
+        <article class="light-card">
+          <div>
+            <p class="card-eyebrow">Explicitly Rejected</p>
+            <h3 class="card-title">明确否决的三项废案</h3>
+          </div>
+          <ul class="card-list rejected">
+            <li>
+              <strong>否决 ① 主进程捆绑本地 LLM / Presidio / ONNX NER：</strong>内存常驻飙至 ~800MB，且 CPU 推理延迟与误报税直接击穿轻量热路径。
+            </li>
+            <li>
+              <strong>否决 ② 后台静默预请求云端或双栏 Diff 审批大窗：</strong>前者违反“批准前 0 字节出网”红线，后者将 <code>&lt;3s</code> 瞬时心流退化为低频审校流程。
+            </li>
+            <li>
+              <strong>否决 ③ 全局 AX 树轮询与目标 App DOM 悬浮球注入：</strong>触发高危辅助权限拦截与宿主界面侵入，权限摩擦与维护成本双高。
+            </li>
+          </ul>
+        </article>
+      </div>
+
+      <details class="evidence-details">
+        <summary>
+          <span>Round 3 三大 <code>[DISPUTE]</code> 联网查证裁决与原始出处</span>
+          <span class="summary-hint">详据</span>
+        </summary>
+        <div class="evidence-body">
+          <ol class="dispute-list">
+            <li class="dispute-item">
+              <span class="dispute-tag">DISPUTE 1</span>
+              <strong>WebView 内存与 <code>&lt;40ms</code> 首帧（判 B 路“销毁冷建”物理破产）：</strong>macOS 27.2 实测 Tauri 2.12 空窗占 <strong>59.5 MiB</strong>、冷启首帧中位数 <strong>377ms</strong>，且隐藏启动时 WebKit 5 次全出现 20s 零帧挂起（<a href="https://wolinski.com/blog/tauri-vs-electron-ipc-memory.html" target="_blank" rel="noopener noreferrer">Woliński 2026-11</a>）；Win11 空闲占 <strong>142 MB</strong>（<a href="https://dawloom.com/blog/tauri-vs-electron-vs-wpf-benchmark/" target="_blank" rel="noopener noreferrer">Dawloom 2026-10</a>）。<strong>裁决：</strong>严禁按键冷建 WebView；守 <code>&lt;25MB</code> + <code>&lt;40ms</code> 必须弃用 WebView，改写<strong>系统原生非激活面板</strong>（macOS <code>NSPanel</code> <code>NonactivatingPanel</code> / Win32 Layered Window）。
+            </li>
+            <li class="dispute-item">
+              <span class="dispute-tag">DISPUTE 2</span>
+              <strong>模拟粘贴 vs 手按 <code>Cmd+V</code>（判 A 路胜，废除默认模拟按键）：</strong>macOS 27.3 拆出 <code>System &amp; App Protection Override</code>，跨应用按键注入强制弹红字高危警告、逐目标 App 密码/Touch ID 审批，且控制期间菜单栏常驻不可关闭蓝标（<a href="https://support.apple.com/en-us/149699" target="_blank" rel="noopener noreferrer">Apple 官方文档</a>）。<strong>裁决：</strong>默认固定为“写剪贴板 + 收起面板归还焦点 + 手按 <code>Cmd+V</code>”，自动粘贴降为窄域实验室开关。
+            </li>
+            <li class="dispute-item">
+              <span class="dispute-tag">DISPUTE 3</span>
+              <strong>陌生中文实体脱敏（双杀主进程小模型与静态死词典）：</strong>Rust 跑 INT8 GLiNER2 仍需 ~60MB 运行时 + 283–582MB 权重、常驻 <strong>~800MB RAM</strong>、CPU 推理 <strong>150–250ms</strong> 且多语种 F1 仅 <strong>0.86</strong>（<a href="https://users.rust-lang.org/t/building-a-production-multilingual-pii-detection-system-in-rust-with-gliner2/139964" target="_blank" rel="noopener noreferrer">Rust GLiNER2 实测</a>）；Presidio 企业精确率仅 <strong>22.7%</strong>（每 1 真伴 3.4 假，<a href="https://anonym.legal/blog/false-positive-tax-pii-detection-precision-2025" target="_blank" rel="noopener noreferrer">anonym.legal</a>）。<strong>裁决：</strong>热路径零模型，后台从授权通讯录/邮件头/中文称谓（<code>X总/项目Y</code>）增量自建 SQLite 词典，配合 HUD <code>Tab</code> 1 键补锁永久入库。
+            </li>
+          </ol>
+        </div>
+      </details>
+    </section>
+
+    <!-- 板块 4：可点击切换查看详情的拍板选项 -->
+    <section class="section" aria-labelledby="sec-4">
+      <div class="section-head">
+        <span class="section-num">04</span>
+        <h2 class="section-title" id="sec-4">下一步具象可拍板选项</h2>
+      </div>
+
+      <div class="option-tabs" role="tablist" aria-label="拍板选项切换">
+        <button type="button" class="option-tab" role="tab" id="tab-a" aria-controls="panel-a" aria-selected="true" data-option="a">
+          <div class="tab-top">
+            <span class="tab-code">选项 A</span>
+            <span class="tab-tag">首推拍板</span>
+          </div>
+          <span class="tab-name">纯 Rust 守护 + 系统原生非激活 HUD</span>
+          <span class="tab-sub">2 周 MVP · 极简原生闭环</span>
+        </button>
+
+        <button type="button" class="option-tab" role="tab" id="tab-b" aria-controls="panel-b" aria-selected="false" data-option="b">
+          <div class="tab-top">
+            <span class="tab-code">选项 B</span>
+            <span class="tab-tag">快速妥协</span>
+          </div>
+          <span class="tab-name">Tauri v2 + tauri-nspanel 常驻预热单窗</span>
+          <span class="tab-sub">1 周快验 · Web 组件先行</span>
+        </button>
+
+        <button type="button" class="option-tab" role="tab" id="tab-c" aria-controls="panel-c" aria-selected="false" data-option="c">
+          <div class="tab-top">
+            <span class="tab-code">选项 C</span>
+            <span class="tab-tag">高敏增强</span>
+          </div>
+          <span class="tab-name">选项 A 底座 + 按需子进程 ONNX 扫漏</span>
+          <span class="tab-sub">4 周律所版 · 阅后即杀进程</span>
+        </button>
+      </div>
+
+      <div class="option-panel" role="tabpanel" id="panel-a" aria-labelledby="tab-a">
+        <div class="panel-header">
+          <h3 class="panel-title">选项 A（首推拍板）：纯 Rust 守护 + 系统原生非激活 HUD</h3>
+          <span class="panel-cycle">研发周期：2 周 MVP</span>
+        </div>
+        <div class="panel-specs">
+          <div class="spec-box">
+            <span class="spec-label">交付体量</span>
+            <span class="spec-value">&lt;5MB 单二进制</span>
+          </div>
+          <div class="spec-box">
+            <span class="spec-label">唤起与回填</span>
+            <span class="spec-value">&lt;30ms 浮出 · &lt;1.2s 入剪贴板</span>
+          </div>
+          <div class="spec-box">
+            <span class="spec-label">工程代价</span>
+            <span class="spec-value">~600 行双端原生 UI 代码</span>
+          </div>
+        </div>
+        <div class="panel-rows">
+          <div class="panel-row">
+            <span class="row-key">日常用法</span>
+            <p class="row-val">停在飞书/邮件按 <code>Opt+Space</code>（<code>&lt;30ms</code> 浮出三行原生面板，宿主焦点与输入法不丢）→ 扫一眼琥珀色锁标（漏词 <code>Tab</code> 补锁），敲 3 字意图按 <code>↵</code> 批准 → <code>&lt;1.2s</code> 流式还原真值入剪贴板并收起 → <code>Cmd+V</code> 落字待发。</p>
+          </div>
+          <div class="panel-row">
+            <span class="row-key">产出物与代价</span>
+            <p class="row-val"><code>&lt;5MB</code> 单二进制（假名账本 + 原生 <code>NSPanel</code>/Win32 HUD + <code>mitmproxy</code> 零越界红队脚本）；需写 ~600 行双端原生 UI 代码，放弃复杂 CSS 动效。</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="option-panel" role="tabpanel" id="panel-b" aria-labelledby="tab-b" hidden>
+        <div class="panel-header">
+          <h3 class="panel-title">选项 B（快速妥协）：Tauri v2 + <code>tauri-nspanel</code> 常驻预热单窗</h3>
+          <span class="panel-cycle">研发周期：1 周快验</span>
+        </div>
+        <div class="panel-specs">
+          <div class="spec-box">
+            <span class="spec-label">核心依赖</span>
+            <span class="spec-value">Tauri v2 + tauri-nspanel</span>
+          </div>
+          <div class="spec-box">
+            <span class="spec-label">空闲内存放宽</span>
+            <span class="spec-value">macOS ~60MB / Win11 ~142MB</span>
+          </div>
+          <div class="spec-box">
+            <span class="spec-label">核心目标</span>
+            <span class="spec-value">快速验证锁标胶囊交互</span>
+          </div>
+        </div>
+        <div class="panel-rows">
+          <div class="panel-row">
+            <span class="row-key">日常用法</span>
+            <p class="row-val">同选项 A 三步零权限流，前端用 Web 组件快速验证锁标胶囊交互。</p>
+          </div>
+          <div class="panel-row">
+            <span class="row-key">产出物与代价</span>
+            <p class="row-val">基于 <a href="https://github.com/ahkohd/tauri-nspanel" target="_blank" rel="noopener noreferrer"><code>tauri-nspanel</code></a> 的跨端包；须常驻隐藏 WebView 保 <code>&lt;40ms</code> 唤起，空闲内存放宽至 <strong>macOS ~60MB / Win11 ~142MB</strong>。</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="option-panel" role="tabpanel" id="panel-c" aria-labelledby="tab-c" hidden>
+        <div class="panel-header">
+          <h3 class="panel-title">选项 C（高敏增强）：选项 A 底座 + 按需子进程 ONNX 扫漏插件</h3>
+          <span class="panel-cycle">研发周期：4 周律所版</span>
+        </div>
+        <div class="panel-specs">
+          <div class="spec-box">
+            <span class="spec-label">插件形态</span>
+            <span class="spec-value">可卸载 gline-rs 独立子进程</span>
+          </div>
+          <div class="spec-box">
+            <span class="spec-label">首次权重下载</span>
+            <span class="spec-value">~350MB INT8 GLiNER</span>
+          </div>
+          <div class="spec-box">
+            <span class="spec-label">深度扫描耗时</span>
+            <span class="spec-value">单次多耗 200–500ms</span>
+          </div>
+        </div>
+        <div class="panel-rows">
+          <div class="panel-row">
+            <span class="row-key">日常用法</span>
+            <p class="row-val">日常短回复走选项 A；遇陌生客户长文按 <code>Cmd+Shift+L</code> 拉起独立子进程跑 INT8 GLiNER 扫漏，阅后即杀进程释放内存。</p>
+          </div>
+          <div class="panel-row">
+            <span class="row-key">产出物与代价</span>
+            <p class="row-val">主程序 + 可卸载 <a href="https://github.com/fbilhaut/gline-rs" target="_blank" rel="noopener noreferrer"><code>gline-rs</code></a> 扩展包；首次下载 ~350MB 权重，深度扫描单次多耗 200–500ms。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <footer class="report-footer">
+      <span>定盘简报 · 单文件离线自包含版</span>
+      <span>所有外部依据均已折叠归档并保留原链</span>
+    </footer>
+  </main>
+
+  <script>
+    (function () {
+      var tabs = Array.prototype.slice.call(document.querySelectorAll('.option-tab'));
+      var panels = Array.prototype.slice.call(document.querySelectorAll('.option-panel'));
+
+      function activateTab(targetTab, shouldFocus) {
+        tabs.forEach(function (tab) {
+          var isSelected = tab === targetTab;
+          tab.setAttribute('aria-selected', isSelected ? 'true' : 'false');
+          tab.setAttribute('tabindex', isSelected ? '0' : '-1');
+        });
+        panels.forEach(function (panel) {
+          panel.hidden = panel.id !== targetTab.getAttribute('aria-controls');
+        });
+        if (shouldFocus) {
+          targetTab.focus();
+        }
+      }
+
+      tabs.forEach(function (tab, index) {
+        tab.setAttribute('tabindex', tab.getAttribute('aria-selected') === 'true' ? '0' : '-1');
+        tab.addEventListener('click', function () {
+          activateTab(tab, false);
+        });
+        tab.addEventListener('keydown', function (event) {
+          var nextIndex = null;
+          if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
+            nextIndex = (index + 1) % tabs.length;
+          } else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
+            nextIndex = (index - 1 + tabs.length) % tabs.length;
+          } else if (event.key === 'Home') {
+            nextIndex = 0;
+          } else if (event.key === 'End') {
+            nextIndex = tabs.length - 1;
+          }
+          if (nextIndex !== null) {
+            event.preventDefault();
+            activateTab(tabs[nextIndex], true);
+          }
+        });
+      });
+    })();
+  </script>
+</body>
+</html>
+```

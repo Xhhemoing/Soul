@@ -173,6 +173,7 @@ describe("人脉图页", () => {
     await user.click(within(tie()).getByRole("button", { name: "强" }));
 
     expect(core.callsTo("correct_tie")[0]?.payload).toEqual({
+      correlationId: expect.any(String),
       relationshipId: TIE_ID,
       band: "strong",
     });
@@ -209,7 +210,7 @@ describe("人脉图页", () => {
 
     await user.click(within(tie()).getByRole("button", { name: "按计数重新算" }));
 
-    expect(core.callsTo("release_tie")[0]?.payload).toEqual({ relationshipId: TIE_ID });
+    expect(core.callsTo("release_tie")[0]?.payload).toEqual({ correlationId: expect.any(String), relationshipId: TIE_ID });
     await waitFor(() => expect(screen.queryByTestId(`tie-locked-${TIE_ID}`)).toBeNull());
     expect(screen.queryByTestId(`tie-machine-${TIE_ID}`)).toBeNull();
     expect(tie()).toHaveTextContent("中等：往来 6 次");
@@ -269,6 +270,7 @@ describe("人脉图页", () => {
     await user.click(within(tie()).getByRole("button", { name: "中等" }));
 
     expect(core.callsTo("correct_tie")[0]?.payload).toEqual({
+      correlationId: expect.any(String),
       relationshipId: TIE_ID,
       band: "moderate",
     });
@@ -502,6 +504,7 @@ describe("人脉图页", () => {
 
     await user.click(live);
     expect(core.callsTo("correct_tie")[0]?.payload).toEqual({
+      correlationId: expect.any(String),
       relationshipId: otherTie,
       band: "strong",
     });

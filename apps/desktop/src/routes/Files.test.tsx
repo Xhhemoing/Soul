@@ -74,7 +74,7 @@ describe("文件计划页", () => {
     await user.click(screen.getByRole("button", { name: "授权这个目录" }));
 
     expect(await screen.findByText(ROOT)).toBeVisible();
-    expect(core.callsTo("authorize_directory")[0]?.payload).toEqual({ path: ROOT });
+    expect(core.callsTo("authorize_directory")[0]?.payload).toEqual({ path: ROOT, correlationId: expect.any(String) });
   });
 
   /**

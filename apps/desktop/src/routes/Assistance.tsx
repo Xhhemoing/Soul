@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   actAssistanceItem, assistanceItem, assistanceItems, bindAssistanceGoalSource, createAssistanceGoal,
   editAssistanceGoal, getDraftSourceRevision, linkAssistanceObservation, localInsights, refreshAssistanceObservation,
@@ -35,7 +35,8 @@ export function Assistance(): React.JSX.Element {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [reading, setReading] = useState(false);
-  const [source, setSource] = useState(getDraftSourceRevision);
+  const source = useSyncExternalStore(subscribeDraftSource, getDraftSourceRevision);
+  const seenSource = useRef(source);
   const life = useRef<symbol | null>(null);
   const readTicket = useRef<symbol | null>(null);
   const writes = useAssistanceWrites();
@@ -85,12 +86,15 @@ export function Assistance(): React.JSX.Element {
 
   useEffect(() => {
     const mount = Symbol("assistance page"); life.current = mount;
-    const unsubscribe = subscribeDraftSource((next) => {
-      setSource(next); setRows(null); detailRef.current = null; detailOwner.current = null;
-      setDetail(null); storeFields(null); setBindSource(""); setCandidates(null); setCandidate("");
-    });
-    return () => { if (life.current === mount) life.current = null; unsubscribe(); };
+    return () => { if (life.current === mount) life.current = null; };
   }, []);
+
+  useLayoutEffect(() => {
+    if (seenSource.current === source) return;
+    seenSource.current = source;
+    setRows(null); detailRef.current = null; detailOwner.current = null;
+    setDetail(null); storeFields(null); setCreateSource(""); setBindSource(""); setCandidates(null); setCandidate("");
+  }, [source]);
 
   useEffect(() => {
     const mount = life.current; const expectedSource = getDraftSourceRevision(); const ticket = Symbol("assistance navigation");

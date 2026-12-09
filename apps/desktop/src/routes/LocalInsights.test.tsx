@@ -21,14 +21,14 @@ describe("本地洞察与精确实例反馈", () => {
     const core = installFakeCore({ insights: [aLocalInsight()] }); const user = userEvent.setup(); render(<LocalInsights />);
     await user.click(await screen.findByRole("button", { name: `忽略候选 ${LOCAL_INSIGHT_ID}` }));
     await waitFor(() => expect(screen.getByRole("button", { name: `忽略候选 ${LOCAL_INSIGHT_ID}` })).toBeDisabled());
-    expect(core.callsTo("ignore_local_insight")[0]?.payload).toEqual({ bundleId: LOCAL_INSIGHT_ID });
+    expect(core.callsTo("ignore_local_insight")[0]?.payload).toEqual({ bundleId: LOCAL_INSIGHT_ID, correlationId: expect.any(String) });
     await user.click(screen.getByRole("button", { name: `重新计算候选 ${LOCAL_INSIGHT_ID}` }));
     const newId = "0192f000-0000-7000-8000-000000001601";
     await screen.findByRole("heading", { name: `本地候选 ${newId}` });
     const old = screen.getByRole("heading", { name: `本地候选 ${LOCAL_INSIGHT_ID}` }).closest("article");
     expect(within(old!).getByText(/状态：invalidated；已忽略/)).toBeVisible();
     expect(screen.getByRole("button", { name: `忽略候选 ${newId}` })).toBeEnabled();
-    expect(core.callsTo("recompute_local_insight")[0]?.payload).toEqual({ bundleId: LOCAL_INSIGHT_ID });
+    expect(core.callsTo("recompute_local_insight")[0]?.payload).toEqual({ bundleId: LOCAL_INSIGHT_ID, correlationId: expect.any(String) });
     expect(core.calls.some((call) => /train|learn|correct_tie|person_summary/.test(call.cmd))).toBe(false);
   });
   it("source变化后迟到的initial read不能使旧洞察复活", async () => {

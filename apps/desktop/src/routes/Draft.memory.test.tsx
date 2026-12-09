@@ -27,6 +27,18 @@ async function preview(user: ReturnType<typeof userEvent.setup>): Promise<void> 
 }
 
 describe("本次手选记忆的真实起草UI", () => {
+  it("快捷意图保留已经生成的可编辑草稿与所用记忆", async () => {
+    const { core, user } = await page();
+    await preview(user);
+    await user.click(screen.getByRole("button", { name: "写一版草稿" }));
+    const result = await screen.findByLabelText("你可以直接改");
+    fireEvent.change(result, { target: { value: "我修改过的合成草稿" } });
+    await user.click(screen.getByRole("button", { name: "温和婉拒" }));
+    expect(screen.getByLabelText("你可以直接改")).toHaveValue("我修改过的合成草稿");
+    expect(screen.getByRole("heading", { name: "合成图书馆偏好" })).toBeVisible();
+    expect(core.callsTo("draft_reply_with_memory")).toHaveLength(1);
+  });
+
   it("本次意图统一进入Memory准备，不扩大本人原文许可", async () => {
     const { core, user } = await page();
     await user.selectOptions(screen.getByLabelText("本次模型回复意图"), "decline");

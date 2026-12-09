@@ -1,8 +1,10 @@
+import { StrictMode } from "react";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it } from "vitest";
 
 import { Draft } from "./Draft";
+import { DraftConversation } from "./DraftConversation";
 import { draftLane } from "./draftRequests";
 import { DraftSourceChangedError, selectConversationSegment, setUserEndpoint, type ConversationSegment, type ConversationTimeline } from "../core";
 import { aConversationList, aConversationSegment, aConversationTimeline, CONVERSATION_KEY, installFakeCore, type FakeCoreOptions } from "../test/fakeCore";
@@ -43,6 +45,40 @@ async function previewed(options: FakeCoreOptions = {}) {
   expect(await screen.findByText(bodyOf(eventId(3)))).toBeVisible();
   return { core, user, ...view };
 }
+
+it("空白会话起草在 StrictMode 重放和卸载时均不丢弃原生草稿", async () => {
+  const core = installFakeCore();
+  const { unmount } = render(<StrictMode><DraftConversation Confirmation={() => null} renderResult={() => null} /></StrictMode>);
+  await screen.findByRole("button", { name: /选择会话：合成联系人/ });
+  unmount(); await settle();
+  expect(core.callsTo("discard_draft")).toHaveLength(0);
+});
+
+it("来源更新后刷新会话和时间线，保留明确选择与补充说明，旧准备不可批准", async () => {
+  let updated = false;
+  const { core, user } = await previewed({
+    listingConversations: () => aConversationList({ notice: updated ? "合成新列表" : "合成旧列表" }),
+    readingConversationTimeline: () => aConversationTimeline({ messages: [row(1), row(2, "outgoing"), row(3)], notice: updated ? "合成新时间线" : "合成旧时间线" }),
+  });
+  await user.click(screen.getByLabelText(`目标消息：${eventId(1)}`));
+  const note = screen.getByLabelText("补充说明（用于模型回复）");
+  await user.type(note, "合成补充说明");
+  await user.click(previewButton());
+  await user.click(await screen.findByRole("button", { name: "用片段准备模型请求" }));
+  const staleApprove = await screen.findByRole("button", { name: "确认，开始生成" });
+
+  updated = true;
+  await act(async () => { const change = setUserEndpoint("http://127.0.0.1:9"); staleApprove.click(); await change; });
+  expect(await screen.findByText("合成新时间线")).toBeVisible();
+  expect(screen.getByText("合成新列表")).toBeVisible();
+  expect(screen.getByText("资料有更新")).toBeVisible();
+  expect(screen.getByLabelText(`目标消息：${eventId(1)}`)).toBeChecked();
+  expect(note).toHaveValue("合成补充说明");
+  expect(screen.queryByText(bodyOf(eventId(1)))).toBeNull();
+  expect(screen.queryByRole("button", { name: "确认，开始生成" })).toBeNull();
+  expect(core.callsTo("select_conversation_segment")).toHaveLength(2);
+  expect(core.callsTo("start_draft")).toHaveLength(0);
+});
 
 it("默认预览后改选目标：旧片段作废并丢弃，会话与时间线保留，再点一次预览得到新目标", async () => {
   const { core, user } = await previewed();
@@ -166,22 +202,23 @@ it("片段还在时再点同一会话、丢弃还没返回：写明在等上一�
   expect(core.callsTo("discard_draft")).toHaveLength(discards + 1);
 });
 
-it("本页丢弃期间别处也改了来源：照旧清空会话、时间线与目标", async () => {
+it("本页丢弃期间别处也改了来源：保留选择，刷新元数据，无旧片段", async () => {
   const { core } = await previewed();
   await act(async () => {
     fireEvent.change(screen.getByLabelText("包含目标前面的连续消息条数"), { target: { value: "2" } });
     await setUserEndpoint("http://127.0.0.1:9");
   });
   await settle();
-  expect(screen.queryAllByRole("radio")).toHaveLength(0);
-  expect(screen.queryByRole("button", { name: /选择会话：/ })).toBeNull();
-  expect(previewButton()).toBeDisabled();
+  expect(screen.getAllByRole("radio")).toHaveLength(3);
+  expect(screen.getByLabelText(`目标消息：${eventId(3)}`)).toBeChecked();
+  expect(previewButton()).toBeEnabled();
   expect(previewHeading()).toBeNull();
   expect(core.callsTo("select_conversation_segment")).toHaveLength(1);
-  expect(core.callsTo("list_conversations")).toHaveLength(1);
+  expect(core.callsTo("list_conversations")).toHaveLength(2);
+  expect(core.callsTo("conversation_timeline")).toHaveLength(2);
 });
 
-it("本页丢弃在途时别处只改了一次来源：丢弃返回前只剩元数据、读不了也预览不了，丢弃确认后清空", async () => {
+it("本页丢弃在途时别处只改了一次来源：确认前等候，确认后刷新元数据并保留目标", async () => {
   const pending = deferred<boolean>(); let hold = false;
   const { core } = await previewed({ discardingDraft: () => hold ? pending.promise : true });
   const discards = core.callsTo("discard_draft").length;
@@ -194,40 +231,46 @@ it("本页丢弃在途时别处只改了一次来源：丢弃返回前只剩元�
     await expect(selectConversationSegment({ conversation: CONVERSATION_KEY, target_event_id: eventId(1), preceding: 0 })).rejects.toBeInstanceOf(DraftSourceChangedError);
   });
   expect(core.callsTo("select_conversation_segment")).toHaveLength(1);
-  // It cannot be told from the discard's own second change yet, so the metadata
-  // stays; the lane is held, so nothing can be read or previewed meanwhile.
+  // Keep the selection visible while the discard still holds the lane.
   expect(screen.getAllByRole("radio")).toHaveLength(3);
   expect(previewHeading()).toBeNull();
   expect(screen.queryByText(bodyOf(eventId(3)))).toBeNull();
   expect(previewButton()).toBeDisabled();
   expect(screen.getByRole("button", { name: /选择会话：合成联系人/ })).toBeDisabled();
   expect(screen.getByRole("button", { name: "读取已导入的一对一会话" })).toBeDisabled();
+  expect(core.callsTo("list_conversations")).toHaveLength(1);
+  expect(core.callsTo("conversation_timeline")).toHaveLength(1);
 
   hold = false;
   await act(async () => { pending.resolve(true); await pending.promise; });
   await settle();
-  expect(screen.queryAllByRole("radio")).toHaveLength(0);
-  expect(screen.queryByRole("button", { name: /选择会话：/ })).toBeNull();
-  expect(previewButton()).toBeDisabled();
+  expect(screen.getAllByRole("radio")).toHaveLength(3);
+  expect(screen.getByLabelText(`目标消息：${eventId(3)}`)).toBeChecked();
+  expect(previewButton()).toBeEnabled();
+  expect(previewHeading()).toBeNull();
   expect(core.callsTo("select_conversation_segment")).toHaveLength(1);
-  expect(core.callsTo("list_conversations")).toHaveLength(1);
+  expect(core.callsTo("list_conversations")).toHaveLength(2);
+  expect(core.callsTo("conversation_timeline")).toHaveLength(2);
   expect(core.callsTo("discard_draft")).toHaveLength(discards + 1);
   expect(draftLane.snapshot()).toEqual({ busy: false, uncertain: false });
 });
 
-it("本页丢弃结束后来源再变化：照旧清空会话、时间线与目标", async () => {
+it("本页丢弃结束后来源再变化：只在外部变化后刷新元数据", async () => {
   const { core } = await previewed();
   const discards = core.callsTo("discard_draft").length;
   fireEvent.change(screen.getByLabelText("包含目标前面的连续消息条数"), { target: { value: "2" } });
   await waitFor(() => expect(core.callsTo("discard_draft")).toHaveLength(discards + 1));
   await waitFor(() => expect(previewButton()).toBeEnabled());
   expect(screen.getAllByRole("radio")).toHaveLength(3);
+  expect(core.callsTo("list_conversations")).toHaveLength(1);
+  expect(core.callsTo("conversation_timeline")).toHaveLength(1);
   await act(async () => { await setUserEndpoint("http://127.0.0.1:9"); });
   await settle();
-  expect(screen.queryAllByRole("radio")).toHaveLength(0);
-  expect(screen.queryByRole("button", { name: /选择会话：/ })).toBeNull();
-  expect(previewButton()).toBeDisabled();
-  expect(core.callsTo("list_conversations")).toHaveLength(1);
+  expect(screen.getByLabelText(`目标消息：${eventId(3)}`)).toBeChecked();
+  expect(previewButton()).toBeEnabled();
+  expect(previewHeading()).toBeNull();
+  expect(core.callsTo("list_conversations")).toHaveLength(2);
+  expect(core.callsTo("conversation_timeline")).toHaveLength(2);
 });
 
 it("本页丢弃在途时路由变化：照旧清空，丢弃确认后也不恢复", async () => {
@@ -250,7 +293,7 @@ it("本页丢弃在途时路由变化：照旧清空，丢弃确认后也不恢�
   act(() => { window.location.hash = ""; window.dispatchEvent(new HashChangeEvent("hashchange")); });
 });
 
-it("本页丢弃在途时卸载：槽照常释放，卸载触发的丢弃照旧再发一次", async () => {
+it("本页丢弃在途时卸载：槽照常释放，只执行已经开始的丢弃", async () => {
   const pending = deferred<boolean>(); let hold = false;
   const { core, unmount } = await previewed({ discardingDraft: () => hold ? pending.promise : true });
   const discards = core.callsTo("discard_draft").length;
@@ -260,8 +303,8 @@ it("本页丢弃在途时卸载：槽照常释放，卸载触发的丢弃照旧�
   unmount();
   hold = false;
   await act(async () => { pending.resolve(true); await pending.promise; });
-  await waitFor(() => expect(core.callsTo("discard_draft")).toHaveLength(discards + 2));
   await waitFor(() => expect(draftLane.snapshot()).toEqual({ busy: false, uncertain: false }));
+  expect(core.callsTo("discard_draft")).toHaveLength(discards + 1);
 });
 
 // Keep last: an unconfirmed discard leaves the shared lane paused for this file.

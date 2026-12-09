@@ -119,6 +119,24 @@ describe("提交后的明确来源选择", () => {
     expect(core.callsTo("confirm_import")).toHaveLength(1);
   });
 
+  it("核对回执失败时仍重试独立的来源列表", async () => {
+    let reads = 0;
+    const core = installFakeCore({
+      listingImportNamespaces: () => {
+        if (++reads === 1) throw new Error("synthetic source list failure");
+        return [SOURCE];
+      },
+      recentImports: () => { throw new Error("synthetic receipt failure"); },
+    });
+    render(<Import lane={new DurableImport()} />);
+    await screen.findByText(/来源列表暂时无法更新/);
+    await userEvent.setup().click(screen.getByRole("button", { name: "核对最近记录" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("synthetic receipt failure");
+    expect(await screen.findByRole("option", { name: new RegExp(IMPORT_NAMESPACE_ID) })).toBeEnabled();
+    expect(screen.queryByText(/来源列表暂时无法更新/)).toBeNull();
+    expect(core.callsTo("confirm_import")).toHaveLength(0);
+  });
+
   it.each(["success", "failure"] as const)("卸载后的迟到%s不能影响新页面", async (late) => {
     const pending = deferred<readonly ImportNamespace[]>(); let reads = 0;
     const core = installFakeCore({ listingImportNamespaces: () => ++reads === 1 ? pending.promise : [] });

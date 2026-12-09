@@ -162,14 +162,77 @@ describe("mounted routes observe foreign runtime changes", () => {
     expect(fake.callsTo("scoped_register_recipients").length).toBeGreaterThan(1);
     for (const name of ["draft_scoped_reply", "propose_scoped_register", "confirm_scoped_register"]) expect(fake.callsTo(name)).toHaveLength(0);
   });
-  it("App owns the bridge and rereads configuration/status after a foreign failed mutation", async () => {
-    const fake = installFakeCore(); window.location.hash = "#/home"; render(<App />);
+  it("App owns the bridge and rereads configuration and session status after a foreign failed mutation", async () => {
+    const fake = installFakeCore(); window.location.hash = "#/draft"; render(<App />);
     await screen.findByRole("navigation", { name: "主导航" });
     const reads = fake.callsTo("session_status").length;
+    const configs = fake.callsTo("config_snapshot").length;
     await act(async () => { deliver(event(1, "started")); deliver(event(2, "settled")); });
     await waitFor(() => expect(fake.callsTo("session_status").length).toBeGreaterThan(reads));
-    expect(fake.callsTo("config_snapshot").length).toBeGreaterThan(1);
+    expect(fake.callsTo("config_snapshot")).toHaveLength(configs + 1);
     expect(fake.callsTo("forget_memory")).toHaveLength(0);
+  });
+
+  it("publishes refreshed configuration to an overview that is already mounted", async () => {
+    mockWindows("main");
+    let roots = 0;
+    mockIPC((command) => {
+      if (command === "runtime_event_snapshot") return { epoch: "10000000-0000-4000-8000-000000000001", sequence: 0, active_operations: [] };
+      if (command === "config_snapshot") return { ...CLOSED_SNAPSHOT, authorized_root_count: roots };
+      if (command === "session_status") return OPEN_SESSION;
+      if (command === "collect_status") return COLLECT_OFF;
+      throw new Error(`unexpected synthetic command: ${command}`);
+    }, { shouldMockEvents: true });
+    window.location.hash = "#/home";
+    render(<App />);
+    expect(await screen.findByText("0 个")).toBeVisible();
+    roots = 2;
+    await act(async () => { deliver(event(1, "started")); deliver(event(2, "settled")); });
+    expect(await screen.findByText("2 个")).toBeVisible();
+    expect(screen.queryByText("0 个")).toBeNull();
+  });
+  it("a cold-start read failure can be retried from the failure screen", async () => {
+    mockWindows("main");
+    let read = 0;
+    mockIPC((command) => {
+      if (command === "runtime_event_snapshot") return { epoch: "10000000-0000-4000-8000-000000000001", sequence: 0, active_operations: [] };
+      if (command === "config_snapshot") return ++read === 1 ? Promise.reject(new Error("synthetic startup failure")) : CLOSED_SNAPSHOT;
+      if (command === "session_status") return OPEN_SESSION;
+      throw new Error(`unexpected synthetic command: ${command}`);
+    }, { shouldMockEvents: true });
+    window.location.hash = "#/draft";
+    const user = userEvent.setup(); render(<App />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("synthetic startup failure");
+    await user.click(screen.getByRole("button", { name: "重试连接" }));
+    expect(await screen.findByLabelText("原文")).toBeVisible();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+  it("a busy background status read leaves the draft mounted and the banner can retry it", async () => {
+    mockWindows("main");
+    let busy = false;
+    let configReads = 0;
+    mockIPC((command) => {
+      if (command === "runtime_event_snapshot") return { epoch: "10000000-0000-4000-8000-000000000001", sequence: 0, active_operations: [] };
+      if (command === "config_snapshot") { configReads += 1; return CLOSED_SNAPSHOT; }
+      if (command === "session_status") return busy
+        ? Promise.reject({ reason_code: "SESSION_BUSY", explanation: "合成本机忙碌" }) : OPEN_SESSION;
+      throw new Error(`unexpected synthetic command: ${command}`);
+    }, { shouldMockEvents: true });
+    window.location.hash = "#/draft";
+    const user = userEvent.setup(); render(<App />);
+    const input = await screen.findByLabelText("原文");
+    await user.type(input, "synthetic draft text");
+    busy = true;
+    await act(async () => { deliver(event(1, "started")); deliver(event(2, "settled")); });
+    const banner = await screen.findByRole("alert");
+    expect(screen.getByLabelText("原文")).toBe(input);
+    expect(input).toHaveValue("synthetic draft text");
+    expect(banner).toHaveTextContent("合成本机忙碌");
+    busy = false;
+    await user.click(within(banner).getByRole("button", { name: "重试连接" }));
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    expect(screen.getByLabelText("原文")).toBe(input);
+    expect(configReads).toBe(3);
   });
   it("App recovers after a fresh snapshot arrives before an already owned local mutation settles", async () => {
     mockWindows("main");
@@ -195,9 +258,10 @@ describe("mounted routes observe foreign runtime changes", () => {
     failNextSnapshot = true;
     await act(async () => { window.dispatchEvent(new Event("focus")); });
     expect(await screen.findByRole("alert")).toHaveTextContent("本机状态同步未连接");
+    expect(screen.getByRole("navigation", { name: "主导航" })).toBeVisible();
     let mutation!: Promise<core.ConfigSnapshot>;
     await act(async () => { mutation = core.clearUserEndpoint(); });
-    await act(async () => { window.dispatchEvent(new Event("focus")); });
+    await userEvent.click(screen.getByRole("button", { name: "重试连接" }));
     expect(core.getRuntimeSyncFailure()).toBeNull();
     expect(core.hasPendingSourceChanges()).toBe(true);
     const statusReads = calls.filter((command) => command === "session_status").length;

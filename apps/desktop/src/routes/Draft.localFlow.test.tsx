@@ -18,6 +18,7 @@ const EPOCH = "10000000-0000-4000-8000-000000000001";
 const unlisten = vi.fn();
 let calls: { command: string; payload: unknown }[];
 let draftResponse: core.Draft | Promise<core.Draft>;
+let sequence: number;
 let networkAttempts: string[];
 
 function callsTo(command: string) {
@@ -32,13 +33,14 @@ beforeEach(() => {
   networkAttempts = forbidNetwork();
   calls = [];
   draftResponse = aTemplateDraft({ text: GENERATED });
+  sequence = 0;
   unlisten.mockReset();
   vi.mocked(listen).mockReset();
   vi.mocked(listen).mockResolvedValue(unlisten);
   mockIPC((command, payload) => {
     calls.push({ command, payload });
     switch (command) {
-      case "runtime_event_snapshot": return { epoch: EPOCH, sequence: 0, active_operations: [] };
+      case "runtime_event_snapshot": return { epoch: EPOCH, sequence, active_operations: [] };
       case "config_snapshot": return CLOSED_SNAPSHOT;
       case "session_status": return OPEN_SESSION;
       case "draft_notices": return DRAFT_NOTICES;
@@ -79,6 +81,19 @@ async function unchangedSnapshot(trigger: "periodic" | "focus") {
 }
 
 describe("ordinary T1 through App and the native runtime bridge", () => {
+  it("preserves the editable pure-paste result when a focus snapshot has advanced", async () => {
+    const { user, write } = await page();
+    await user.click(write);
+    const result = await screen.findByLabelText("你可以直接改");
+    fireEvent.change(result, { target: { value: EDITED } });
+    sequence = 2;
+    const source = core.getDraftSourceRevision();
+    await act(async () => { window.dispatchEvent(new Event("focus")); });
+    expect(core.getDraftSourceRevision()).not.toBe(source);
+    expect(screen.getByLabelText("你可以直接改")).toBe(result);
+    expect(result).toHaveValue(EDITED);
+  });
+
   it("keeps a generated/edited draft across periodic snapshots and focus, and copies the edit", async () => {
     const { user, input, write } = await page();
     const clipboard = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();

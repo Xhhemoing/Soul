@@ -60,7 +60,11 @@ describe("从已导入的一对一会话起草", () => {
 
   it("默认前6条，先只读metadata；明确预览后显示完整本地片段，准备只交selection_id", async () => {
     const network = forbidNetwork(); const { core, user } = await page();
-    expect(screen.getByLabelText("包含目标前面的连续消息条数")).toHaveValue(6);
+    const range = screen.getByLabelText("包含目标前面的连续消息条数");
+    expect(range).not.toBeVisible();
+    await user.click(screen.getByText("调整前文范围"));
+    expect(range).toBeVisible();
+    expect(range).toHaveValue(6);
     await target(user);
     expect(screen.getByLabelText("包含目标前面的连续消息条数")).toHaveValue(6);
     expect(screen.queryByText("合成我先确认时间")).toBeNull();
