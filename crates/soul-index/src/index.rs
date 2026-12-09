@@ -143,10 +143,15 @@ struct DocEntry {
 /// The index. Never persisted; see the crate docs.
 #[derive(Clone, Default)]
 pub struct Index {
-    docs: HashMap<Uuid, DocEntry>,
-    /// term → (document → term frequency). A term is present only while at
-    /// least one document contains it.
-    postings: HashMap<Arc<str>, HashMap<Uuid, u32>>,
+    /// Dense slot table holding active documents (`None` = freed slot).
+    slots: Vec<Option<DocEntry>>,
+    /// Freed slot indices available for reuse on future `upsert`s.
+    free_slots: Vec<u32>,
+    /// Document UUID → dense `u32` slot index.
+    id_to_slot: HashMap<Uuid, u32>,
+    /// term → sorted `(doc_slot, term_frequency)` postings. A term is present
+    /// only while at least one document contains it.
+    postings: HashMap<Arc<str>, Vec<(u32, u32)>>,
     total_length: u64,
 }
 
@@ -161,6 +166,14 @@ impl Index {
         let id = meta.id;
         self.remove(id);
 
+        let slot = if let Some(reused) = self.free_slots.pop() {
+            reused
+        } else {
+            let next = u32::try_from(self.slots.len()).expect("document slot count fits in u32");
+            self.slots.push(None);
+            next
+        };
+
         let analysed = analyse_document(text);
         let length = u32::try_from(analysed.primary.len()).unwrap_or(u32::MAX);
         let mut frequencies: HashMap<String, u32> = HashMap::new();
@@ -170,37 +183,53 @@ impl Index {
 
         let mut terms = Vec::with_capacity(frequencies.len());
         for (term, frequency) in frequencies {
-            let key = match self.postings.get_key_value(term.as_str()) {
-                Some((existing, _)) => Arc::clone(existing),
-                None => Arc::from(term),
+            let (key, list) = match self.postings.get_key_value(term.as_str()) {
+                Some((existing, _)) => {
+                    let key = Arc::clone(existing);
+                    let list = self.postings.get_mut(&*key).expect("term key exists");
+                    (key, list)
+                }
+                None => {
+                    let key: Arc<str> = Arc::from(term);
+                    let list = self.postings.entry(Arc::clone(&key)).or_default();
+                    (key, list)
+                }
             };
-            self.postings
-                .entry(Arc::clone(&key))
-                .or_default()
-                .insert(id, frequency);
+            if list.last().is_none_or(|&(last, _)| last < slot) {
+                list.push((slot, frequency));
+            } else {
+                match list.binary_search_by_key(&slot, |&(s, _)| s) {
+                    Ok(pos) => list[pos].1 = frequency,
+                    Err(pos) => list.insert(pos, (slot, frequency)),
+                }
+            }
             terms.push(key);
         }
 
         self.total_length += u64::from(length);
-        self.docs.insert(
-            id,
-            DocEntry {
-                meta,
-                length,
-                terms,
-            },
-        );
+        self.slots[slot as usize] = Some(DocEntry {
+            meta,
+            length,
+            terms,
+        });
+        self.id_to_slot.insert(id, slot);
     }
 
     /// Drop a document and all its postings. Returns whether it was indexed.
     pub fn remove(&mut self, id: Uuid) -> bool {
-        let Some(entry) = self.docs.remove(&id) else {
+        let Some(slot) = self.id_to_slot.remove(&id) else {
             return false;
         };
+        let entry = self.slots[slot as usize]
+            .take()
+            .expect("indexed slot must be occupied");
+        self.free_slots.push(slot);
         self.total_length -= u64::from(entry.length);
         for term in entry.terms {
             if let Some(list) = self.postings.get_mut(&*term) {
-                list.remove(&id);
+                if let Ok(pos) = list.binary_search_by_key(&slot, |&(s, _)| s) {
+                    list.remove(pos);
+                }
                 if list.is_empty() {
                     self.postings.remove(&*term);
                 }
@@ -216,10 +245,11 @@ impl Index {
         F: FnMut(&DocMeta) -> bool,
     {
         let doomed: Vec<Uuid> = self
-            .docs
+            .slots
             .iter()
-            .filter(|(_, entry)| predicate(&entry.meta))
-            .map(|(id, _)| *id)
+            .flatten()
+            .filter(|entry| predicate(&entry.meta))
+            .map(|entry| entry.meta.id)
             .collect();
         for id in &doomed {
             self.remove(*id);
@@ -229,22 +259,24 @@ impl Index {
 
     /// Drop everything, e.g. when the session closes.
     pub fn clear(&mut self) {
-        self.docs.clear();
+        self.slots.clear();
+        self.free_slots.clear();
+        self.id_to_slot.clear();
         self.postings.clear();
         self.total_length = 0;
     }
 
     /// Number of indexed documents.
     pub fn len(&self) -> usize {
-        self.docs.len()
+        self.id_to_slot.len()
     }
 
     pub fn is_empty(&self) -> bool {
-        self.docs.is_empty()
+        self.id_to_slot.is_empty()
     }
 
     pub fn contains(&self, id: Uuid) -> bool {
-        self.docs.contains_key(&id)
+        self.id_to_slot.contains_key(&id)
     }
 
     /// Number of distinct terms in the dictionary. A count only; the terms
@@ -260,7 +292,7 @@ impl Index {
     /// N and the average length in BM25 are over the whole index, not the
     /// filtered subset, so a filter never changes a document's relevance.
     pub fn search(&self, query: &Query) -> Vec<Hit> {
-        if query.limit == 0 || self.docs.is_empty() {
+        if query.limit == 0 || self.id_to_slot.is_empty() {
             return Vec::new();
         }
         let mut terms = crate::tokenize::tokenize(&query.text);
@@ -270,10 +302,10 @@ impl Index {
             return Vec::new();
         }
 
-        let n = self.docs.len() as f64;
+        let n = self.id_to_slot.len() as f64;
         let average_length = self.total_length as f64 / n;
-        let mut admitted: HashMap<Uuid, bool> = HashMap::new();
-        let mut accumulated: HashMap<Uuid, (f64, usize)> = HashMap::new();
+        let mut admitted: HashMap<u32, bool> = HashMap::new();
+        let mut accumulated: HashMap<u32, (f64, usize)> = HashMap::new();
 
         // Terms are visited in sorted order, so each document's sum is formed
         // in the same order on every run.
@@ -283,10 +315,12 @@ impl Index {
             };
             let df = list.len() as f64;
             let idf = (1.0 + (n - df + 0.5) / (df + 0.5)).ln();
-            for (id, &frequency) in list {
-                let entry = &self.docs[id];
+            for &(slot, frequency) in list {
+                let entry = self.slots[slot as usize]
+                    .as_ref()
+                    .expect("posting must reference a live document slot");
                 if !*admitted
-                    .entry(*id)
+                    .entry(slot)
                     .or_insert_with(|| query.admits(&entry.meta))
                 {
                     continue;
@@ -298,22 +332,25 @@ impl Index {
                 };
                 let tf = f64::from(frequency);
                 let part = idf * tf * (K1 + 1.0) / (tf + K1 * (1.0 - B + B * relative_length));
-                let slot = accumulated.entry(*id).or_insert((0.0, 0));
-                slot.0 += part;
-                slot.1 += 1;
+                let acc = accumulated.entry(slot).or_insert((0.0, 0));
+                acc.0 += part;
+                acc.1 += 1;
             }
         }
 
         let mut ranked: Vec<(Hit, Option<i64>)> = accumulated
             .into_iter()
-            .map(|(id, (relevance, matched_terms))| {
+            .map(|(slot, (relevance, matched_terms))| {
+                let entry = self.slots[slot as usize]
+                    .as_ref()
+                    .expect("accumulated slot must be live");
                 (
                     Hit {
-                        id,
+                        id: entry.meta.id,
                         relevance,
                         matched_terms,
                     },
-                    self.docs[&id].meta.occurred_at,
+                    entry.meta.occurred_at,
                 )
             })
             .collect();
@@ -341,7 +378,7 @@ fn newest_first(a: Option<i64>, b: Option<i64>) -> Ordering {
 impl fmt::Debug for Index {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Index")
-            .field("docs", &self.docs.len())
+            .field("docs", &self.id_to_slot.len())
             .field("terms", &self.postings.len())
             .finish()
     }
@@ -374,6 +411,7 @@ mod tests {
         for term in ["独有", "有词", "独", "有", "词", "uniqueword"] {
             assert!(has_term(&index, term), "{term} indexed");
         }
+        let removed_slot = index.id_to_slot[&Uuid::from_u128(2)];
         assert!(index.remove(Uuid::from_u128(2)));
         for term in ["独有", "有词", "独", "有", "词", "uniqueword"] {
             assert!(!has_term(&index, term), "{term} purged");
@@ -385,7 +423,7 @@ mod tests {
         assert!(index
             .postings
             .values()
-            .all(|list| !list.contains_key(&Uuid::from_u128(2))));
+            .all(|list| list.binary_search_by_key(&removed_slot, |&(s, _)| s).is_err()));
     }
 
     #[test]
@@ -399,6 +437,8 @@ mod tests {
         assert!(has_term(&index, "newterm"));
         assert_eq!(index.term_count(), 1);
         assert_eq!(index.total_length, 1);
+        assert_eq!(index.slots.len(), 1);
+        assert!(index.free_slots.is_empty());
     }
 
     #[test]
@@ -411,5 +451,43 @@ mod tests {
         assert!(!has_term(&index, "drop"));
         assert!(!has_term(&index, "that"));
         assert_eq!(index.total_length, 2);
+    }
+
+    #[test]
+    fn slot_reuse_keeps_postings_strictly_sorted_and_search_exact() {
+        let mut index = Index::new();
+        index.upsert(meta(1), "alpha beta");
+        index.upsert(meta(2), "alpha gamma");
+        index.upsert(meta(3), "alpha delta");
+        assert_eq!(index.slots.len(), 3);
+
+        // Remove middle slot (slot 1) and insert doc 4 -> reuses slot 1 (out-of-order vs slot 2)
+        assert!(index.remove(Uuid::from_u128(2)));
+        index.upsert(meta(4), "alpha delta delta");
+        assert_eq!(index.slots.len(), 3);
+        assert!(index.free_slots.is_empty());
+        assert_eq!(index.len(), 3);
+
+        for list in index.postings.values() {
+            assert!(
+                list.windows(2).all(|w| w[0].0 < w[1].0),
+                "postings must remain strictly sorted by slot"
+            );
+        }
+
+        let hits = index.search(&Query::new("alpha delta", 10));
+        assert_eq!(hits.len(), 3);
+        // Doc 4 matches both alpha and delta (tf=2 on rarer term delta), doc 3 matches both (tf=1,1), doc 1 matches alpha only.
+        assert_eq!(hits[0].id, Uuid::from_u128(4));
+        assert_eq!(hits[1].id, Uuid::from_u128(3));
+        assert_eq!(hits[2].id, Uuid::from_u128(1));
+        assert_eq!(hits[0].matched_terms, 2);
+        assert_eq!(hits[2].matched_terms, 1);
+
+        index.clear();
+        assert!(index.is_empty());
+        assert_eq!(index.slots.len(), 0);
+        assert_eq!(index.free_slots.len(), 0);
+        assert_eq!(index.term_count(), 0);
     }
 }
